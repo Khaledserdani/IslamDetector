@@ -2219,6 +2219,16 @@ APK واحد يشمل الكشف والمختبر والأرشيف والمحا�
 - فحص Android Java/Manifest/Gradle وSQLite/CSV لم يكشف خطأ مصدر مؤكداً يستدعي تعديل الكود. التخزين والشبكة على executors منفصلة، مع timeouts وإغلاق الاتصال في finally.
 - توضيح هندسي جديد من ورقة TI ADS7054 SBAS859: البديل 14-bit differential ويخرج two's-complement، لكن AVDD نفسه هو المرجع (1.65–3.6V) وcommon-mode=AVDD/2±0.1V، وواجهة CS/SCLK/SDO تختلف عن تسلسل ADS8861 CONVST/SCLK/DOUT. لذلك ADS7054 ليس بديلاً plug-in لسائق PIO الحالي؛ يحتاج driver وتوقيت وpin map مستقلين، بما في ذلك 24 SCLK للـpower-up offset calibration. التفاصيل في `REV_A_ANALOG_FRONT_END_AR.md`.
 - لا تغيير في حالة العتاد: `ENABLE_ADS8861_CAPTURE=0)، وRP2040 يعلن `ADC_NONE)، ولا MEASUREMENT producer، وUART/SoftAP معطلان افتراضياً، وGPIO ESP32 TX/RX غير معينة. لا flash أو loopback أو قياسات DD32 أو حماية RX/TX معتمدة، ولا KiCad/BOM/PCB/PCBA نهائي.
-- تغييرات هذا التشغيل توثيقية فقط بعد CI #2123؛ لم يتغير Firmware أو Android، ولم يُطلق CI جديد لأن مسارات workflow الحالية لا تشغّل CI عند تغيير الوثائق وحدها.
+- تغييرات هذا التشغيل توثيقية فقط بعد CI #2123؛ لم يتغير Firmware أو Android. تزامن تحديث PR شغّل CI #2126 لأن مرشح المسارات في PR ينظر إلى مجموع الملفات المتغيرة في الطلب، وليس إلى آخر commit وحده. نجح CI #2126 في الوظائف الأربع؛ التفاصيل في القسم 31 أدناه.
 
 **الخطوة التالية:** تثبيت نسخة لوحة ESP32-S3 ومخططها، ثم continuity وUART loopback منخفض الجهد. بالتوازي قياس DD32 (طوبولوجيا اللفات، DCR، L/Q، القطبية والاقتران، transient وclip-release). لا تفعّل ADC أو TX قبل اكتمال الحماية والقياسات.
+
+
+## 31) إعادة CI بعد تحديث الوثائق — CI #2126 — 2026-11-29
+
+- [CI #2126 / run ID `46266791408`](https://github.com/Khaledserdani/IslamDetector/actions/runs/46266791408) نجح في الوظائف الأربع على رأس التوثيق `2c0d66f2fe08c06c3d8df79defa21b4eed084c4b`.
+- `protocol-tests`: 94 اختبار Python، مع C parser/session وHTTP policy strict compile/test؛ كلها نجحت.
+- Android: Gradle BUILD SUCCESSFUL وفحص APK ZIP ناجح. Artifact ID `15312327234`، الحجم 21,738 بايت، SHA-256=`76199fa03449610aaad0553f2a717fb649d45744e96c7c82b44696f2fb86b210`.
+- RP2040: UF2 صالح (150 blocks، 38,400 payload bytes، Family ID `0xE48BFF56`). Artifact ID `15312492982`، الحجم 30,262 بايت، SHA-256=`b3d3dfe9b79467ee8d374c443b8a0f638c70e0ffab949fe49f071c6342f1988b`. هذا timing-test فقط.
+- ESP32-S3: build على ESP-IDF v5.4 نجح؛ BIN=189,936 بايت، 6 segments، checksum `0xEB` صالح وvalidation hash صالح؛ 82% من قسم التطبيق متاح. Artifact build-only ID `15312019545`، الحجم 118,797 بايت، SHA-256=`cc5ba48df0029f032433612c24ee9f3b29b443a15432ad74d03fe62f50df3473`.
+- هذا CI يثبت البناء واختبارات المضيف فقط. لا flash أو UART loopback أو Wi-Fi/Android end-to-end أو ADC capture أو قياس ملف فعلي. تبقى `ADC_NONE` و`ENABLE_ADS8861_CAPTURE=0`، وUART/SoftAP disabled وESP32 GPIO غير معينة.
