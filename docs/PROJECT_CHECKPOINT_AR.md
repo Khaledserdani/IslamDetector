@@ -242,3 +242,13 @@ Artifacts المنشورة وغير منتهية الصلاحية وقت الت�
 - DD32 هو baseline الحالي؛ مواصفات TX/RX وDCR المذكورة أهداف/حسابات وليست قياسات.
 - لا قياس مادي أو شراء أو توصيل TX عالي الطاقة. وصف PR #7 حُدث ليوضح أن DD32 هو baseline الحالي وأن سجل Mono Spiral في 2026-11-18 تاريخي/بديل. الخطوة التالية: معالجة عائق Actions ثم استعادة CI حديث ناجح، وبعده MEASUREMENT producer وUART loopback منخفض الجهد.
 
+## 24. نقطة تحقق محدثة — 2026-11-29
+
+- رأس الكود الذي اجتاز التحقق الكامل: `255845a668a49bd4008d88e93c3b09f8591ba5a5`.
+- CI #2123 / run ID `46150043671` نجح في الوظائف الأربع: protocol-tests (94 Python tests + C parser/session + HTTP policy)، RP2040 UF2، Android APK، ESP32-S3 ESP-IDF v5.4.
+- Artifacts: UF2 ID `15265063219` (30,262 bytes؛ 150 blocks؛ Family ID `0xE48BFF56`)، APK ID `15266005347` (21,736 bytes)، ESP32-S3 build-only ID `15265925702` (118,796 bytes). ESP32 BIN=189,936 bytes، 6 segments، checksum/validation hash valid.
+- PR #6 مغلق وغير مدمج وفق GitHub؛ PR #7 مفتوح Draft وغير مدمج. لا إعادة فتح أو دمج أو rebase.
+- مراجعة Android/Manifest/Gradle/SQLite/CSV لم تكشف خطأ مصدر مؤكداً. لا تثبيت على هاتف ولا اتصال Wi-Fi مع لوحة.
+- ADS7054 fallback لا يشارك PIO driver ADS8861؛ يلزم CS/SCLK/SDO driver مستقل، AVDD reference، common-mode AVDD/2، وpower-up offset calibration.
+- العتاد لم يتغير: ADS8861 capture disabled، DEVICE_INFO=ADC_NONE، لا MEASUREMENT producer، UART/SoftAP disabled وESP32 GPIO غير مثبتة. لا قياس DD32 أو حماية RX/TX نهائية أو KiCad/BOM/PCB/PCBA.
+- تحديثات هذا اليوم توثيقية فقط بعد CI #2123؛ workflow path filters لا تشغل CI عند docs-only changes، ولا يوجد build جديد على commits التوثيقية.
