@@ -533,3 +533,16 @@ CI #2108 / run ID 45636028184 نجح على HEAD d00d0039c5838251f59806297907c62
 - لا تعتمد نتيجة CI على أنها اختبار عتاد أو دليل سلامة مرحلة TX.
 
 [CI #2118](https://github.com/Khaledserdani/IslamDetector/actions/runs/45845552509)
+
+## 36. إعادة تحقق Rev A — CI #2123 — 2026-11-28
+
+- HEAD المختبر: `255845a668a49bd4008d88e93c3b09f8591ba5a5` على فرع `hardware/rev-a-measurement-design`.
+- [CI #2123 / run ID `46150043671`](https://github.com/Khaledserdani/IslamDetector/actions/runs/46150043671) نجح في الوظائف الأربع: protocol-tests وRP2040 firmware وAndroid APK وESP32-S3 bridge.
+- البروتوكول: 94 اختبار Python، مع C parser/session وHTTP policy strict compile/test.
+- RP2040: UF2 صالح بنيوياً (150 blocks، 38,400 payload bytes، Family ID `0xE48BFF56`)؛ الصورة تبقى timing-test فقط وADC capture disabled.
+- Android: Gradle BUILD SUCCESSFUL وAPK ZIP verification ناجح؛ لا يوجد تثبيت/اختبار هاتف-لوحة.
+- ESP32-S3: ESP-IDF release-v5.4 بنى target esp32s3؛ BIN=189,936 bytes، 6 segments، checksum وvalidation hash صالحان. الحزمة build-only وغير مخصصة للتفليش.
+- لا يغيّر نجاح CI أي اعتماد pin أو AFE: UART/SoftAP disabled، ESP32 TX/RX GPIO=-1، RP2040 يعلن ADC_NONE، ولا MEASUREMENT producer أو اختبار مادي.
+- ADS7054 يظل بديلاً معمارياً منفصلاً: واجهته CS/SCLK/SDO وتوقيتاته لا تتوافق مباشرة مع PIO ADS8861 الحالي الذي يستخدم CONVST/SCLK/DOUT؛ لا تبديل بينهما دون driver وpin map مستقلين. راجع قسم ADS7054 في `REV_A_ANALOG_FRONT_END_AR.md`.
+
+[CI #2123](https://github.com/Khaledserdani/IslamDetector/actions/runs/46150043671)
