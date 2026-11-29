@@ -141,3 +141,21 @@ f−3dB≈1/[2π×(10Ω+10Ω)×10nF]≈796kHz.
 - ADR4540 datasheet: https://www.analog.com/media/en/technical-documentation/data-sheets/ADR4520_4525_4530_4533_4540_4550.pdf
 
 **الخلاصة:** THS4521 differential-in/differential-out هو المسار التناظري الأول للدراسة لملف DD RX، وOPA2836 dual buffer يبقى خياراً احتياطياً عند ثبوت الحاجة. لا توجد حتى الآن قيم مقاومات/مكثفات/حماية معتمدة، ولا مخطط تصنيع.
+
+## 9. بديل ADS7054 — مدخل تفاضلي لكن واجهة مستقلة
+
+راجعت ورقة TI الرسمية ADS7054، رقم الوثيقة SBAS859:
+
+- 14-bit، 1-MSPS، fully-differential، ومدى الدخل التفاضلي النظري ±AVDD.
+- AVDD=1.65–3.6V ويعمل كمرجع ADC نفسه؛ لا يستخدم مرجعاً خارجياً 4.096V مثل مسار ADS8861. DVDD مستقل ضمن1.65–3.6V.
+- common-mode للمدخلين = AVDD/2 ±0.1V، مع حدود كل مدخل −0.1V إلى AVDD+0.1V.
+- خرج two's-complement من 14 بت؛ LSB=2×AVDD/2^14.
+- الحزمة X2QFN-8 صغيرة جداً 1.5×1.5mm؛ لم يتم التحقق من توفر module محلي أو سهولة تجميعها.
+- CS falling edge يبدأ التحويل؛ SCLK يخدم التحويل ونقل البيانات. يلزم 18 SCLK falling edges لكل تحويل، وtACQ الأدنى230ns. في أول تسلسل بعد التشغيل يجب إرسال24 SCLK لتنفيذ offset calibration؛ أول إطار لا يعطي عينة طبيعية.
+- حد SCLK في ورقة البيانات 24MHz، مع high/low ضمن45–55% من الفترة.
+
+**أثر ذلك على Rev A:** ADS7054 ليس بديلاً مباشراً لسائق ADS8861 الحالي. سائق ADS8861 يستخدم CONVST/SCLK/DOUT ويقرأ16-bit في وضع3-wire CS؛ أما ADS7054 فيستخدم CS/SCLK/SDO و18-clock conversion/data pipeline. كما أن common-mode يتغير إلى AVDD/2، والمرجع يصبح AVDD (مثلاً 3.3V)، وبالتالي يجب إعادة حساب VOCM وgain وfilter/protection وADC timing وPIO state machine وpin map. لا يُعاد استخدام أرقام VREF=4.096V أو توقيت CONVST=768ns أو كلمات تأخير ADS8861 مع ADS7054.
+
+**الحالة:** يظل ADS8861 المسار الأساسي للدراسة وADS7054 خياراً بديلاً غير معتمد. لا شراء ولا تغيير BOM قبل المقارنة الكاملة ومحاكاة/قياس settling والضوضاء والاستعادة.
+
+المصدر الرسمي: https://www.ti.com/lit/ds/symlink/ads7054.pdf (SBAS859، أقسام 6 و8.3.2–8.4.3).
