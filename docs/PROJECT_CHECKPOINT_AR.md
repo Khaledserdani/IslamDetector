@@ -251,4 +251,4 @@ Artifacts المنشورة وغير منتهية الصلاحية وقت الت�
 - مراجعة Android/Manifest/Gradle/SQLite/CSV لم تكشف خطأ مصدر مؤكداً. لا تثبيت على هاتف ولا اتصال Wi-Fi مع لوحة.
 - ADS7054 fallback لا يشارك PIO driver ADS8861؛ يلزم CS/SCLK/SDO driver مستقل، AVDD reference، common-mode AVDD/2، وpower-up offset calibration.
 - العتاد لم يتغير: ADS8861 capture disabled، DEVICE_INFO=ADC_NONE، لا MEASUREMENT producer، UART/SoftAP disabled وESP32 GPIO غير مثبتة. لا قياس DD32 أو حماية RX/TX نهائية أو KiCad/BOM/PCB/PCBA.
-- تحديثات هذا اليوم توثيقية فقط بعد CI #2123؛ workflow path filters لا تشغل CI عند docs-only changes، ولا يوجد build جديد على commits التوثيقية.
+- تحديثات هذا اليوم توثيقية فقط بعد CI #2123؛ تزامن PR شغّل CI #2126 بسبب aggregate PR diff، ونجحت الوظائف الأربع. Artifacts: APK `15312327234`، UF2 `15312492982`، ESP32 build-only `15312019545`. لا توجد تغييرات Firmware أو Android.
