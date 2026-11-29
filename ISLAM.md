@@ -3,7 +3,7 @@
 > **كلمة الاسترجاع:** إسلام  
 > عند كتابة المستخدم «إسلام» أو «مشروع إسلام»، ابدأ بهذا الملف ثم استرجع أحدث حالة GitHub والمتابعة والقرارات السابقة. هذا الملف هو سجل المشروع العملي، ويُحدّث بعد كل تغيير أو اختبار مؤكد.
 
-آخر مراجعة لهذا الملف: 2026-11-27  
+آخر مراجعة لهذا الملف: 2026-11-29  
 المستودع المعتمد: https://github.com/Khaledserdani/IslamDetector  
 الفرع الأساسي: `main`  
 الاسم البرمجي للتطبيق: `Islam Detector`  
@@ -2206,3 +2206,19 @@ APK واحد يشمل الكشف والمختبر والأرشيف والمحا�
 - المقارنة الحالية مع `main`: الفرع متباعد، 635 commit ahead و6 behind. PR #7 مفتوح Draft؛ PR #6 مغلق وغير مدمج. لا rebase ولا merge تلقائي.
 - حدود العتاد لم تتغير: `ENABLE_ADS8861_CAPTURE=0`، وRP2040 يعلن `ADC_NONE`؛ UART وSoftAP معطلان افتراضياً، وGPIO الخاصة بـESP32 غير مثبتة لأن موديل لوحة التطوير/مراجعتها لم يُعرف. لا يوجد flash أو UART loopback أو Wi-Fi/Android end-to-end أو قياس ملف فعلي.
 - الخطوة التالية: تحديد اللوحة الفعلية ومخططها قبل اختيار UART GPIO، ثم loopback UART منخفض الجهد. بالتوازي، يلزم قياس DD32 الفعلي (طوبولوجيا اللفات، DCR، L/Q، القطبية والاقتران) قبل إغلاق RX protection/AFE أو حساب TX النهائي.
+ 
+## 30) تحقق يوم 2026-11-29 — CI #2123 ومراجعة بديل ADS7054
+
+- فرع العمل قبل تحديثات التوثيق: `hardware/rev-a-measurement-design`، ورأس الكود الذي اختُبر في CI هو `255845a668a49bd4008d88e93c3b09f8591ba5a5`.
+- [CI #2123 / run ID `46150043671`](https://github.com/Khaledserdani/IslamDetector/actions/runs/46150043671) اكتمل Success في الوظائف الأربع: `protocol-tests` و`rp2040-firmware` و`android-app` و`esp32-s3-bridge`.
+- اختبارات البروتوكول: 94 اختبار Python ناجحاً؛ كما نجح C parser/session واختبار سياسة HTTP مع `-Wall -Wextra -Werror -pedantic`.
+- RP2040: UF2 Artifact ID `15265063219`، 30,262 بايت، SHA-256=`582351a1705ef5e92163bce43bf08568e812ad0d6c6a727d4046f902b0fd9b35`. تحقق UF2: 150 كتلة، 38,400 payload bytes، Family ID `0xE48BFF56`، المجال `0x10000000..0x10009600`. هذا firmware اختبار توقيت منطقي؛ لا قيادة MOSFET ولا ADC capture.
+- Android: APK Artifact ID `15266005347`، 21,736 بايت، SHA-256=`7e88b98d5f59a4223252dd926c30edce2be971becc5517583801f7e05bc46f4c`. Gradle BUILD SUCCESSFUL وفحص ZIP ناجح. لا يثبت التثبيت على هاتف أو اتصالاً بلوحة.
+- ESP32-S3: Artifact ID `15265925702`، حزمة BUILD-ONLY بحجم 118,796 بايت، SHA-256=`a6b9decb95f0159099adf8e6c4e9b6a18f378398b3adb4ebb20a152ba51c1d86`. ESP-IDF v5.4 بنى هدف esp32s3؛ BIN=189,936 بايت، 6 segments، checksum وvalidation hash صالحان، و82% من قسم التطبيق متاح. الحزمة موسومة BUILD-ONLY-NOT-FOR-FLASH.
+- مراجعة GitHub: PR #6 مغلق وغير مدمج (Draft flag باقٍ في metadata)، وPR #7 مفتوح Draft وغير مدمج. لم نعد فتح #6 ولم ندمج أي PR. الفرع متباعد عن main: 636 ahead و6 behind؛ لا rebase أو مزامنة تلقائية.
+- فحص Android Java/Manifest/Gradle وSQLite/CSV لم يكشف خطأ مصدر مؤكداً يستدعي تعديل الكود. التخزين والشبكة على executors منفصلة، مع timeouts وإغلاق الاتصال في finally.
+- توضيح هندسي جديد من ورقة TI ADS7054 SBAS859: البديل 14-bit differential ويخرج two's-complement، لكن AVDD نفسه هو المرجع (1.65–3.6V) وcommon-mode=AVDD/2±0.1V، وواجهة CS/SCLK/SDO تختلف عن تسلسل ADS8861 CONVST/SCLK/DOUT. لذلك ADS7054 ليس بديلاً plug-in لسائق PIO الحالي؛ يحتاج driver وتوقيت وpin map مستقلين، بما في ذلك 24 SCLK للـpower-up offset calibration. التفاصيل في `REV_A_ANALOG_FRONT_END_AR.md`.
+- لا تغيير في حالة العتاد: `ENABLE_ADS8861_CAPTURE=0)، وRP2040 يعلن `ADC_NONE)، ولا MEASUREMENT producer، وUART/SoftAP معطلان افتراضياً، وGPIO ESP32 TX/RX غير معينة. لا flash أو loopback أو قياسات DD32 أو حماية RX/TX معتمدة، ولا KiCad/BOM/PCB/PCBA نهائي.
+- تغييرات هذا التشغيل توثيقية فقط بعد CI #2123؛ لم يتغير Firmware أو Android، ولم يُطلق CI جديد لأن مسارات workflow الحالية لا تشغّل CI عند تغيير الوثائق وحدها.
+
+**الخطوة التالية:** تثبيت نسخة لوحة ESP32-S3 ومخططها، ثم continuity وUART loopback منخفض الجهد. بالتوازي قياس DD32 (طوبولوجيا اللفات، DCR، L/Q، القطبية والاقتران، transient وclip-release). لا تفعّل ADC أو TX قبل اكتمال الحماية والقياسات.
