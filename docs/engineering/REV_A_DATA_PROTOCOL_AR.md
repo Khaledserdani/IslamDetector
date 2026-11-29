@@ -410,3 +410,13 @@ CRC يحسب من VERSION حتى آخر عينة، ولا يشمل SYNC أو ب�
 - هذه نتائج اختبارات برمجية آلية، وليست UART loopback أو قياساً كهربائياً أو إثباتاً لصحة التوقيت على لوحة فعلية.
 
 [CI #2118](https://github.com/Khaledserdani/IslamDetector/actions/runs/45845552509)
+
+## 9.15 تحقق البروتوكول على CI #2123 — 2026-11-28
+
+- نجحت 94 اختبارات Python على HEAD `255845a668a49bd4008d88e93c3b09f8591ba5a5`، ثم نجح بناء واختبار C parser/session وسياسة HTTP مع `-Wall -Wextra -Werror -pedantic`.
+- الاختبارات تغطي CRC، fragmented/concatenated/noisy/corrupt stream recovery، HELLO/GET_INFO/ACK/DEVICE_INFO، قيود ADC metadata، حفظ RAW16، وتفسير signed formats.
+- ADS7054 metadata الصحيحة هي differential input، 14-bit، two's-complement؛ حقل `ADC_VREF_UV` يحمل AVDD لأنه المرجع الداخلي للطراز، ضمن 1.65–3.6V. هذا متسق مع كود C/Python الحالي.
+- ملاحظة مهمة: نجاح metadata validation لا يعني أن RP2040 يعلن ADS7054 أو ينتج عينات؛ Firmware الحالي ما زال يرسل DEVICE_INFO بقيمة ADC_NONE، ولا توجد MEASUREMENT producer. لا تُفسر أي عينة قبل تركيب ADC والتحقق من هوية الطراز والمرجع.
+- واجهة ADS7054 التسلسلية ليست واجهة ADS8861؛ دعم metadata لا يعني أن PIO driver الحالي يدعمه.
+
+[CI #2123](https://github.com/Khaledserdani/IslamDetector/actions/runs/46150043671)
