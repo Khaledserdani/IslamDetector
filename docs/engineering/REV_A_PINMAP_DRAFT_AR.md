@@ -308,3 +308,13 @@ DIN لا يحتاج GPIO لأنه مربوط إلى DVDD. يجب إضافة مق
 - اختبار التوصيل اللاحق (بعد تحديد اللوحة فقط): افصل كل التغذيات، طابق أسماء الأرجل مع schematic، افحص continuity بين header والـGPIO، ثم اختبر TX/RX متقاطعين مع GND مشترك وإشارات 3.3V TTL فقط. لا تربط VBUS/5V بين اللوحتين، ولا تربط 3V3 rail معاً، ولا توصل GP4 أو أي GPIO ببوابة MOSFET أو ملف البحث.
 - قبل UART: تحقق من عدم تعارض GPIO مع flash/PSRAM/USB/strap/peripherals على لوحة ESP32-S3 المحددة. ابدأ loopback منخفض الجهد ومحدود التيار، ثم HELLO/ACK وGET_INFO/DEVICE_INFO. سجّل waveform وbaud framing قبل اعتماد pin map.
 - لم تُجرَ continuity أو loopback أو flash أو قياسات logic-analyzer بعد؛ لا توجد أرجل ESP32 معتمدة حتى الآن.
+
+## 20. حالة Pin Map بعد CI #2123 — 2026-11-29
+
+- CI #2123 بنى RP2040 وESP32-S3 وAndroid بنجاح، لكنه لا يثبت أي GPIO أو مستوى جهد أو اتصال فعلي.
+- RP2040-Zero في firmware الحالي: GP0/GP1 مرشحا UART0؛ GP4=TX_TEST وGP5=SAMPLE_MARKER وGP6=PIO_ECHO لاختبار المنطق فقط؛ GP8/GP9/GP10 مرشحات CONVST/SCLK/DOUT لمسار ADS8861. لا يوجد continuity أو loopback أو قياس logic-analyzer.
+- ESP32-S3: UART1 مرشح، لكن TX/RX GPIO=-1 وKconfig UART disabled؛ Wi-Fi SoftAP disabled افتراضياً. لا تعتمد GPIO قبل معرفة رقم/مراجعة لوحة التطوير ومخططها الرسمي.
+- ADS7054 لا يستخدم CONVST مثل ADS8861؛ واجهته CS/SCLK/SDO ويحتاج تسلسلاً وpin assignment مستقلين. لا تعِد تسمية GP8 أو GP10 أو تثبيت أي رجل له قبل تصميم driver منفصل ومراجعة التوقيت.
+- لا توصل GP4 ببوابة MOSFET أو ملف البحث، ولا توصل 5V إلى GPIO. نجاح UF2 build ليس إذناً بالتوصيل أو التشغيل.
+
+[CI #2123](https://github.com/Khaledserdani/IslamDetector/actions/runs/46150043671)
