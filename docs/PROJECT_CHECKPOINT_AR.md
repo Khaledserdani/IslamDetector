@@ -252,3 +252,17 @@ Artifacts المنشورة وغير منتهية الصلاحية وقت الت�
 - ADS7054 fallback لا يشارك PIO driver ADS8861؛ يلزم CS/SCLK/SDO driver مستقل، AVDD reference، common-mode AVDD/2، وpower-up offset calibration.
 - العتاد لم يتغير: ADS8861 capture disabled، DEVICE_INFO=ADC_NONE، لا MEASUREMENT producer، UART/SoftAP disabled وESP32 GPIO غير مثبتة. لا قياس DD32 أو حماية RX/TX نهائية أو KiCad/BOM/PCB/PCBA.
 - تحديثات هذا اليوم توثيقية فقط بعد CI #2123؛ تزامن PR شغّل CI #2126 بسبب aggregate PR diff، ونجحت الوظائف الأربع. Artifacts: APK `15312327234`، UF2 `15312492982`، ESP32 build-only `15312019545`. لا توجد تغييرات Firmware أو Android.
+
+
+## 25. متابعة يوم 2026-11-30 — CI #2127
+
+- HEAD الذي فُحص: `d96507cce2bb4e00e3523e1bbae6d767211c01fe` على `hardware/rev-a-measurement-design`.
+- [CI #2127 / run ID `46267319165`](https://github.com/Khaledserdani/IslamDetector/actions/runs/46267319165) نجح في الوظائف الأربع: 94 اختبار Python، C parser/session وHTTP policy، RP2040 UF2، Android APK، وESP32-S3 ESP-IDF v5.4.
+- Artifacts: UF2 `15311759162` (30,262 bytes؛ 150 blocks؛ Family ID `0xE48BFF56`)، APK `15311873940` (21,734 bytes)، ESP32-S3 BUILD-ONLY `15311779286` (118,791 bytes). تفاصيل SHA-256 وحدود كل ملف في `docs/engineering/REV_A_CHECKPOINT_2026-11-30_CI2127_AR.md`.
+- Android source/Manifest/Gradle راجعت؛ لم يظهر خطأ مصدر مؤكد. ظهر تحذير API deprecated فقط. لا تثبيت هاتف أو اختبار Wi-Fi end-to-end.
+- ESP32 UART/SoftAP ما زالا disabled افتراضياً وGPIO=-1؛ RP2040 يعلن ADC_NONE؛ `ENABLE_ADS8861_CAPTURE=0`؛ لا MEASUREMENT producer ولا loopback أو قياس عتاد.
+- DD32 يبقى baseline، لكن DCR/L/Q/القطبية/الاقتران وRX transient/clip-release لم تُقَس. لا KiCad/BOM/PCB/PCBA نهائي ولا تشغيل TX عالي الطاقة.
+- GitHub: PR #6 مغلق وغير مدمج مع بقاء Draft flag؛ PR #7 مفتوح Draft وغير مدمج. مقارنة الفرع مع main: 644 ahead و6 behind. لا إعادة فتح أو merge أو rebase تلقائي.
+- الخطوة التالية: تثبيت طراز ومراجعة لوحة ESP32-S3 ومخططها الرسمي، ثم continuity وUART loopback منخفض الجهد؛ بالتوازي قياس DD32 الفعلي قبل اعتماد AFE والحماية.
+
+[التقرير التفصيلي](engineering/REV_A_CHECKPOINT_2026-11-30_CI2127_AR.md)
