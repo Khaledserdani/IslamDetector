@@ -2232,3 +2232,18 @@ APK واحد يشمل الكشف والمختبر والأرشيف والمحا�
 - RP2040: UF2 صالح (150 blocks، 38,400 payload bytes، Family ID `0xE48BFF56`). Artifact ID `15312492982`، الحجم 30,262 بايت، SHA-256=`b3d3dfe9b79467ee8d374c443b8a0f638c70e0ffab949fe49f071c6342f1988b`. هذا timing-test فقط.
 - ESP32-S3: build على ESP-IDF v5.4 نجح؛ BIN=189,936 بايت، 6 segments، checksum `0xEB` صالح وvalidation hash صالح؛ 82% من قسم التطبيق متاح. Artifact build-only ID `15312019545`، الحجم 118,797 بايت، SHA-256=`cc5ba48df0029f032433612c24ee9f3b29b443a15432ad74d03fe62f50df3473`.
 - هذا CI يثبت البناء واختبارات المضيف فقط. لا flash أو UART loopback أو Wi-Fi/Android end-to-end أو ADC capture أو قياس ملف فعلي. تبقى `ADC_NONE` و`ENABLE_ADS8861_CAPTURE=0`، وUART/SoftAP disabled وESP32 GPIO غير معينة.
+
+
+## 32) تحقق Rev A يوم 2026-11-30 — CI #2127
+
+- HEAD الذي فُحص: `d96507cce2bb4e00e3523e1bbae6d767211c01fe` على فرع `hardware/rev-a-measurement-design`.
+- [CI #2127 / run ID `46267319165`](https://github.com/Khaledserdani/IslamDetector/actions/runs/46267319165) نجح 4/4: 94 اختبار Python، C parser/session وHTTP policy، RP2040 firmware/UF2 verification، Android APK، وESP32-S3 ESP-IDF v5.4.
+- Artifacts: RP2040 UF2 ID `15311759162` (30,262 bytes؛ 150 blocks؛ Family ID `0xE48BFF56`)، Android APK ID `15311873940` (21,734 bytes)، ESP32-S3 BUILD-ONLY ID `15311779286` (118,791 bytes؛ BIN 189,936 bytes؛ 6 segments؛ checksum وvalidation hash صالحان). تفاصيل SHA-256 في `docs/engineering/REV_A_CHECKPOINT_2026-11-30_CI2127_AR.md`.
+- راجعت MainActivity وManifest وGradle: الشبكة والتخزين منفصلان، timeouts=2.5s، وإغلاق HttpURLConnection داخل finally، وSQLite/CSV موجودان. لم يظهر خطأ مصدر مؤكد؛ يوجد تحذير API deprecated غير مانع للبناء. لم يحدث تثبيت أو اتصال هاتف-لوحة فعلي.
+- ESP32 UART وSoftAP معطلان افتراضياً وGPIO TX/RX=-1؛ RP2040 GP0/GP1 مؤقتان؛ GP4/GP5/GP6 اختبار منطقي؛ GP8/GP9/GP10 مقترحة لـADS8861.
+- `ENABLE_ADS8861_CAPTURE=0` وDEVICE_INFO=`ADC_NONE`؛ لا MEASUREMENT producer ولا UART loopback أو Flash أو Wi-Fi/HTTP اختبار فعلي.
+- DD32 baseline الحالي؛ أهداف اللفات وDCR تقديرات فقط. لا قياسات L/DCR/Q/القطبية/الاقتران أو RX transient/clip-release، ولا حماية TX/RX نهائية أو KiCad/BOM/PCB/PCBA.
+- PR #6 مغلق وغير مدمج (Draft flag باقٍ)، وPR #7 مفتوح Draft وغير مدمج. المقارنة مع main: 644 ahead و6 behind. لم نعد فتح #6 ولم ندمج أو نعمل rebase.
+- الخطوة التالية: تثبيت رقم ومراجعة لوحة ESP32-S3 ومخططها، ثم continuity وUART loopback 3.3V منخفض الجهد، وقياس DD32 الفعلي قبل إغلاق AFE والحماية.
+
+**التقرير التفصيلي:** `docs/engineering/REV_A_CHECKPOINT_2026-11-30_CI2127_AR.md`
