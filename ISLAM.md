@@ -2247,3 +2247,16 @@ APK واحد يشمل الكشف والمختبر والأرشيف والمحا�
 - الخطوة التالية: تثبيت رقم ومراجعة لوحة ESP32-S3 ومخططها، ثم continuity وUART loopback 3.3V منخفض الجهد، وقياس DD32 الفعلي قبل إغلاق AFE والحماية.
 
 **التقرير التفصيلي:** `docs/engineering/REV_A_CHECKPOINT_2026-11-30_CI2127_AR.md`
+
+
+## متابعة Rev A — 2026-12-01 بعد CI #2137
+
+- الرأس الذي اجتاز CI السابق: `4dc404d13fb376535bc7459e9b1ad4684cae4f16`. CI #2137 / run ID `46583371975` نجح في 4 وظائف؛ 95 اختبار Python، C parser/session وHTTP policy، RP2040 UF2 (156 كتلة، Family ID `0xE48BFF56`)، Android APK، وESP32-S3 build-only. Artifacts: UF2 `15456241314`، APK `15455766880`، ESP32 bundle `15455891768`.
+- أُعيد فصل تكوين MEASUREMENT frame في `firmware/rp2040_timing_test/src/rev_a_measurement_producer.c/.h`، مع اختبار C مضيف `firmware/esp32_s3_bridge/tests/test_rev_a_measurement_producer.c`. الاختبار يغطي round-trip وCRC وraw16 وsentinels وsequence وعدم استهلاك sequence عند الفشل. أضيفت الوحدة إلى RP2040 CMake وإلى CI.
+- CI #2137 لا يغطي التعديل الجديد لأنه سبق commits الفصل؛ لا نسجل نجاحه قبل ظهور تشغيل جديد على الرأس المحدّث.
+- بوابات ADC/TX لا تزال مغلقة: `ENABLE_ADS8861_CAPTURE=0` و`ADS8861_HARDWARE_VALIDATED=0` و`REV_A_PHYSICAL_TX_VALIDATED=0`. لا MEASUREMENT فعلي، وDEVICE_INFO=ADC_NONE. ESP32 UART/SoftAP disabled وGPIO=-1.
+- إرسال UART الحالي blocking، وtimestamp من GPIO ISR غير معاير؛ يلزم قياس زمن الإرسال/الالتقاط قبل قبول producer على العتاد.
+- PR #6 مغلق وغير مدمج حسب GitHub؛ PR #7 مفتوح Draft وغير مدمج. لا إعادة فتح أو دمج أو rebase.
+- لا قياس فعلي لملف DD32 أو حماية RX/TX، ولا KiCad/BOM/PCB/PCBA نهائي. الخطوة التالية: مراجعة CI الجديد، ثم تحديد لوحة ESP32-S3 ومخططها الرسمي لاختيار UART GPIO، ثم UART loopback منخفض الجهد بالتوازي مع قياس DD32.
+
+التفاصيل: `docs/PROJECT_CHECKPOINT_AR.md` و`docs/engineering/REV_A_ADC_CAPTURE_INTEGRATION_PLAN_AR.md`.
