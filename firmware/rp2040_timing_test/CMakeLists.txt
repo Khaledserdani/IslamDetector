@@ -19,6 +19,7 @@ pico_sdk_init()
 add_executable(islam_rev_a_timing_test
     src/main.c
     src/ads8861_capture.c
+    src/rev_a_measurement_producer.c
     ../esp32_s3_bridge/components/rev_a_protocol/rev_a_protocol.c
 )
 
