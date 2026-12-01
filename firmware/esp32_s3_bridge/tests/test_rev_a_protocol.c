@@ -99,6 +99,8 @@ static void collect_frame(void *context, const rev_a_frame_t *frame) {
 }
 
 int main(void) {
+    CHECK(REV_A_FLAG_PROFILE_VALID == 0x0040u);
+    CHECK(REV_A_INVALID_SUPPLY_MV == 0xFFFFu);
     CHECK(rev_a_crc16_ccitt_false((const uint8_t *)"123456789", 9u) == 0x29B1u);
     uint8_t command_frame[REV_A_MAX_COMMAND_FRAME_SIZE];
     size_t command_length = 0u;
