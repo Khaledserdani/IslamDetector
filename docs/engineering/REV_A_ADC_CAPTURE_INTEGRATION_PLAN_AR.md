@@ -93,7 +93,7 @@
 
 ## 6. تحديث تنفيذ مسار الإرسال البرمجي — 2026-12-01
 
-أضيف إلى `firmware/rp2040_timing_test/src/main.c` producer مشروط يحول sweep الثماني إلى `rev_a_measurement_t` ويستخدم `rev_a_encode_measurement()` الحالي ويرسل الإطار عبر UART0. الإطار يحمل sequence، وtimestamp من مقاطعة حافة GP4 الهابطة، وPROFILE_VALID وSWEEP_COMPLETE، وVALID_MASK، والعينات الخام. جرى تعريف `REV_A_INVALID_SUPPLY_MV=0xFFFF` لتمييز جهد التغذية غير المقاس، مع إبقاء current/temperature على sentinels الموجودة.
+أُضيف مسار producer مشروط في `main.c`، ثم فُصل تكوين إطار MEASUREMENT في وحدة C مستقلة قابلة للاختبار على المضيف: `src/rev_a_measurement_producer.c/.h`. الدالة `rev_a_measurement_encode_sweep()` تنسخ ثماني كلمات raw16 كما هي، وتضع sequence وtimestamp وprofile وpulse metadata، وPROFILE_VALID/SWEEP_COMPLETE وVALID_MASK، وتستخدم sentinels للجهد والتيار والحرارة غير المقاسة. لا تحول العينات إلى signed أو volts داخل RP2040؛ تفسيرها يظل معتمداً على DEVICE_INFO.
 
 **حواجز التفعيل بقيت مغلقة عمداً:** `ENABLE_ADS8861_CAPTURE=0` و`ADS8861_HARDWARE_VALIDATED=0` و`REV_A_PHYSICAL_TX_VALIDATED=0`. لذلك لا يرسل firmware قياسات فعلية، ولا يعلن ADC على أنه مركب. كما لا يسمح هذا التعديل بتشغيل TX؛ أمر START ما زال مرفوضاً. timestamp البرمجي هو وقت خدمة مقاطعة GPIO وليس قياساً زمنياً دقيقاً حتى تتم معايرته بالراسم.
 
@@ -110,3 +110,13 @@
 - سجل مستقل لقياسات الملف وclip-release وsettling.
 
 **الحالة عند إنشاء هذه المذكرة:** التوقيت الرقمي متسق حسابياً، وكود الالتقاط موجود ومبني سابقاً في CI وفق سجل المشروع، لكنه معطل افتراضياً ولم يثبت على عتاد ADC. لا يوجد قياس تناظري أو اتصال لوحتين أو بث MEASUREMENT فعلي. لا شراء أو تشغيل TX عالي الطاقة بناءً على هذه المذكرة.
+
+
+## 6.1 اختبار producer بمعزل عن عتاد ADC — 2026-12-01
+
+- أضيف `firmware/esp32_s3_bridge/tests/test_rev_a_measurement_producer.c` ليبني ويختبر نفس وحدة producer المستخدمة في RP2040، مع strict C11 flags: `-Wall -Wextra -Werror -pedantic`.
+- يغطي الاختبار round-trip عبر `rev_a_decode_measurement()`، CRC، ترتيب الثماني كلمات raw16 بما فيها `0x8000` و`0xFFFF`، flags، metadata، sentinels، وعدم استهلاك sequence عند فشل السعة أو المدخلات.
+- أضيفت الوحدة إلى CMake الخاص بـRP2040 وإلى وظيفة CI كمكوّن portable. هذا يجعل كود بناء الإطار يُترجم ويُختبر حتى مع بقاء capture معطلاً.
+- CI #2137 السابق نجح 4/4 على الرأس السابق، وشغّل 95 اختبار Python وفحوص C وUF2 وAndroid وESP32. لكنه سبق فصل producer؛ لذلك لا يُحسب نجاحاً لاختبار الوحدة الجديدة. تشغيل CI الناتج عن هذه التغييرات هو الذي سيحسمها.
+- بوابات العتاد بقيت مغلقة: `ENABLE_ADS8861_CAPTURE=0` و`ADS8861_HARDWARE_VALIDATED=0` و`REV_A_PHYSICAL_TX_VALIDATED=0`. لا تنتج هذه الاختبارات قياسات ولا تسمح بتشغيل TX.
+- timestamp المرسل يظل وقت خدمة GPIO ISR وليس لحظة الحافة المعايرة. كما أن إرسال UART في مسار القياس ما زال blocking؛ يلزم قياس زمنه وإثبات عدم فقد sweep قبل اعتماد producer النهائي.
