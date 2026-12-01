@@ -25,6 +25,14 @@
 // Enable only after ADS8861 hardware and analog protection are fitted.
 #define ENABLE_ADS8861_CAPTURE 0
 
+// Set to 1 only after ADC rails/reference/input protection and real capture
+// have passed the hardware acceptance checklist. Never infer this from a build.
+#define ADS8861_HARDWARE_VALIDATED 0
+// Physical TX validation is separate from the GP4 logic-only timing test.
+#define REV_A_PHYSICAL_TX_VALIDATED 0
+#define ENABLE_MEASUREMENT_UART_STREAM \
+    (ENABLE_ADS8861_CAPTURE && ADS8861_HARDWARE_VALIDATED && REV_A_PHYSICAL_TX_VALIDATED)
+
 #define PWM_WRAP_VALUE    62499u
 #define START_PULSE_US    20u
 #define START_RATE_HZ     100u
@@ -128,13 +136,22 @@ static void protocol_send_device_info(void) {
     rev_a_device_info_t info = {0};
     info.hw_rev = 0u;
     info.fw_major = 0u;
-    info.fw_minor = 1u;
+    info.fw_minor = 2u;
     info.fw_patch = 0u;
+#if ADS8861_HARDWARE_VALIDATED
+    info.adc_model_id = REV_A_ADC_ADS8861;
+    info.sample_format_id = REV_A_SAMPLE_TWOS_COMPLEMENT;
+    info.adc_resolution_bits = 16u;
+    info.adc_input_mode_id = REV_A_INPUT_DIFFERENTIAL;
+    // Zero is the protocol's explicit unknown/unmeasured reference sentinel.
+    info.adc_vref_uv = 0u;
+#else
     info.adc_model_id = REV_A_ADC_NONE;
     info.sample_format_id = REV_A_SAMPLE_UNKNOWN;
     info.adc_resolution_bits = 0u;
     info.adc_input_mode_id = REV_A_INPUT_UNKNOWN;
     info.adc_vref_uv = 0u;
+#endif
     info.active_profile_id = REV_A_ACTIVE_PROFILE_ID;
     info.profile_crc32 = active_profile_crc32();
 
@@ -144,6 +161,37 @@ static void protocol_send_device_info(void) {
         uart_write_blocking(PROTOCOL_UART, frame, frame_length);
     }
 }
+
+#if ENABLE_MEASUREMENT_UART_STREAM
+static uint32_t measurement_sequence = 0u;
+
+static void protocol_send_measurement(const uint16_t samples[ADS8861_SWEEP_SAMPLES]) {
+    if (samples == NULL) return;
+
+    rev_a_measurement_t measurement = {0};
+    measurement.sequence = measurement_sequence++;
+    measurement.timestamp_us = time_us_32();
+    measurement.profile_id = REV_A_ACTIVE_PROFILE_ID;
+    measurement.flags = REV_A_FLAG_SWEEP_COMPLETE;
+    measurement.pulse_width_ns = START_PULSE_US * 1000u;
+    measurement.pulse_rate_hz = START_RATE_HZ;
+    measurement.supply_mv = 0u;
+    measurement.tx_current_ma = REV_A_INVALID_CURRENT_MA;
+    measurement.temp_centi_c = REV_A_INVALID_TEMPERATURE;
+    measurement.valid_mask = 0xFFu;
+    measurement.sample_count = ADS8861_SWEEP_SAMPLES;
+    for (uint8_t i = 0u; i < ADS8861_SWEEP_SAMPLES; ++i) {
+        measurement.samples[i] = samples[i];
+    }
+
+    uint8_t frame[REV_A_MAX_FRAME_SIZE];
+    size_t frame_length = 0u;
+    if (rev_a_encode_measurement(
+            &measurement, frame, sizeof(frame), &frame_length)) {
+        uart_write_blocking(PROTOCOL_UART, frame, frame_length);
+    }
+}
+#endif
 
 static void protocol_command_callback(void *context, const rev_a_frame_t *frame) {
     (void)context;
@@ -347,6 +395,9 @@ int main(void) {
                     printf("%s%04X", (i == 0u) ? "" : ",", ads8861_sweep[i]);
                 }
                 printf("\n");
+#if ENABLE_MEASUREMENT_UART_STREAM
+                protocol_send_measurement(ads8861_sweep);
+#endif
             }
             if (sweep_result == ADS8861_SWEEP_READY_REARM_FAILED) {
                 printf("ERROR: ADS8861 sweep captured, but re-arm failed; stopping timing outputs.\n");
