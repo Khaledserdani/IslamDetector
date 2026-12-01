@@ -49,6 +49,7 @@ static uint16_t sample_compare_ticks[8];
 static volatile uint8_t active_profile_index = 0u;
 static volatile uint8_t queued_profile_index = 1u;
 static volatile bool running = false;
+static volatile uint32_t last_tx_fall_timestamp_us = 0u;
 #if ENABLE_ADS8861_CAPTURE
 static uint ads8861_sm;
 static bool ads8861_ready = false;
@@ -170,7 +171,7 @@ static void protocol_send_measurement(const uint16_t samples[ADS8861_SWEEP_SAMPL
 
     rev_a_measurement_t measurement = {0};
     measurement.sequence = measurement_sequence++;
-    measurement.timestamp_us = time_us_32();
+    measurement.timestamp_us = last_tx_fall_timestamp_us;
     measurement.profile_id = REV_A_ACTIVE_PROFILE_ID;
     measurement.flags = REV_A_FLAG_PROFILE_VALID | REV_A_FLAG_SWEEP_COMPLETE;
     measurement.pulse_width_ns = START_PULSE_US * 1000u;
@@ -232,6 +233,14 @@ static void protocol_command_callback(void *context, const rev_a_frame_t *frame)
             protocol_send_ack(command->type, REV_A_ACK_STATUS_UNSUPPORTED,
                               REV_A_ACK_REASON_COMMAND_UNSUPPORTED);
             break;
+    }
+}
+
+static void tx_test_gpio_callback(uint gpio, uint32_t events) {
+    if (gpio == TX_TEST_PIN && (events & GPIO_IRQ_EDGE_FALL) != 0u) {
+        // Timestamp the falling edge that starts the eight-window decay sweep.
+        // Scope-based characterization is still required for ISR latency.
+        last_tx_fall_timestamp_us = time_us_32();
     }
 }
 
@@ -341,6 +350,9 @@ int main(void) {
     gpio_init(TX_TEST_PIN);
     gpio_set_dir(TX_TEST_PIN, GPIO_OUT);
     gpio_put(TX_TEST_PIN, 0);
+    gpio_set_input_enabled(TX_TEST_PIN, true);
+    gpio_set_irq_enabled_with_callback(
+        TX_TEST_PIN, GPIO_IRQ_EDGE_FALL, true, tx_test_gpio_callback);
 
     gpio_init(SAMPLE_MARKER_PIN);
     gpio_set_dir(SAMPLE_MARKER_PIN, GPIO_OUT);
