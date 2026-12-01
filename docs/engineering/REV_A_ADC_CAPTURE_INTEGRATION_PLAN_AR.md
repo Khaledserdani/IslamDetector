@@ -91,7 +91,15 @@
 - لا يُرفع رفض START قبل وجود one-shot عتادي مستقل، comparator تيار سريع، fault latch، repetition guard، Power-Good/UVLO، watchdog عتادي، Gate pulldown واختبار fault injection.
 - تُختبر مرحلة القدرة أولاً بحمل بديل محدود التيار مع قياس VGS/VDS والتيار والحرارة والارتداد؛ ثم فقط تُراجع إمكانية ربط DD32.
 
-## 6. معيار إغلاق هذه الحزمة
+## 6. تحديث تنفيذ مسار الإرسال البرمجي — 2026-12-01
+
+أضيف إلى `firmware/rp2040_timing_test/src/main.c` producer مشروط يحول sweep الثماني إلى `rev_a_measurement_t` ويستخدم `rev_a_encode_measurement()` الحالي ويرسل الإطار عبر UART0. الإطار يحمل sequence، وtimestamp من مقاطعة حافة GP4 الهابطة، وPROFILE_VALID وSWEEP_COMPLETE، وVALID_MASK، والعينات الخام. جرى تعريف `REV_A_INVALID_SUPPLY_MV=0xFFFF` لتمييز جهد التغذية غير المقاس، مع إبقاء current/temperature على sentinels الموجودة.
+
+**حواجز التفعيل بقيت مغلقة عمداً:** `ENABLE_ADS8861_CAPTURE=0` و`ADS8861_HARDWARE_VALIDATED=0` و`REV_A_PHYSICAL_TX_VALIDATED=0`. لذلك لا يرسل firmware قياسات فعلية، ولا يعلن ADC على أنه مركب. كما لا يسمح هذا التعديل بتشغيل TX؛ أمر START ما زال مرفوضاً. timestamp البرمجي هو وقت خدمة مقاطعة GPIO وليس قياساً زمنياً دقيقاً حتى تتم معايرته بالراسم.
+
+لم يظهر CI أو status check مرتبط بهذه commits حتى وقت التحديث. لا تدّعِ نجاح بناء أو اختبار لهذا التعديل قبل تشغيل CI.
+
+## 7. معيار إغلاق هذه الحزمة
 
 لا تعتبر حزمة ADS8861/RP2040 مغلقة إلا بعد وجود:
 - pin map مطابق للوحة المادية والموصل الفعلي.
