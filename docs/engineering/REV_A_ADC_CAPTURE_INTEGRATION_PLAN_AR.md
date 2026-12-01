@@ -54,7 +54,7 @@
 
 1. `ENABLE_ADS8861_CAPTURE` في `main.c` مضبوط على 0 افتراضياً.
 2. `protocol_send_device_info()` يعلن `ADC_NONE` وحقول دقة/مرجع صفرية دائماً.
-3. عند تفعيل الالتقاط، تُطبع العينات بصيغة `ADS8861_SWEEP_RAW16` على console فقط؛ لا يوجد حالياً منتج إطار MEASUREMENT موثق يرسل الثماني عينات إلى ESP32-S3.
+3. بروتوكول MEASUREMENT نفسه موجود ومحدد في `docs/engineering/REV_A_DATA_PROTOCOL_AR.md`، كما أن encoder/parser/session في C ومرجع Python يدعمونه. لكن RP2040 لا ينتج هذا الإطار حالياً؛ عند تفعيل الالتقاط تُطبع العينات بصيغة `ADS8861_SWEEP_RAW16` على console فقط.
 4. أمر START مرفوض عمداً بسبب `TX_NOT_ARMED`؛ لا يجوز تغيير هذا الرفض قبل إغلاق interlock عتادي مستقل.
 5. UART على RP2040 محدد برمجياً، لكن GPIO الخاصة بجهة ESP32-S3 معطلة افتراضياً حتى مطابقة لوحة التطوير الفعلية.
 6. لا توجد قراءة فعلية من ADS8861 ولا loopback ولا تسجيل logic-analyzer أو قياس settling/clip-release.
@@ -72,9 +72,9 @@
 - تنفيذ التقاط 10,000 sweep على الأقل، وتسجيل متوسط وتشتت وأقصى jitter لكل نافذة.
 
 ### المرحلة B — بروتوكول البيانات
-- تعريف رسالة MEASUREMENT تحمل 8 عينات raw16، ومعرف ملف القياس/النافذة، وحالة صلاحية القياس، وعداد sequence وCRC.
+- استخدام عقد MEASUREMENT v1 الموجود دون اختراع صيغة جديدة: 8 عينات raw16، PROFILE_ID، VALID_MASK، FLAGS، SEQUENCE، TIMESTAMP، وCRC16.
 - إبقاء `DEVICE_INFO=ADC_NONE` إلى أن ينجح اختبار ADC المادي، ولا يعلن ADS8861 لمجرد تفعيل macro.
-- إضافة producer غير حاجب يقرأ DMA ويصدر الإطار عبر UART مع سياسة واضحة لمنع فقد الإطارات.
+- إضافة producer غير حاجب في RP2040 يحول DMA sweep إلى `rev_a_measurement_t` ثم يستخدم encoder الموجود ويرسل الإطار عبر UART؛ تحديد سياسة فقد/تراكم الإطارات وعدم حجب التوقيت.
 - إضافة اختبارات Python/C للترميز، فك الترميز، ترتيب العينات، signed two's-complement، CRC، sequence gaps، ورفض payload غير الصحيح.
 - إضافة اختبار تكامل بين RP2040 parser وESP32-S3 UART session، ثم ربط GET /status وواجهة Android.
 
