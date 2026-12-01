@@ -266,3 +266,18 @@ Artifacts المنشورة وغير منتهية الصلاحية وقت الت�
 - الخطوة التالية: تثبيت طراز ومراجعة لوحة ESP32-S3 ومخططها الرسمي، ثم continuity وUART loopback منخفض الجهد؛ بالتوازي قياس DD32 الفعلي قبل اعتماد AFE والحماية.
 
 [التقرير التفصيلي](engineering/REV_A_CHECKPOINT_2026-11-30_CI2127_AR.md)
+
+
+## 26. متابعة 2026-12-01 — CI #2137 وفصل Measurement Producer
+
+- الرأس السابق قبل هذا التعديل: `4dc404d13fb376535bc7459e9b1ad4684cae4f16`.
+- [CI #2137 / run ID `46583371975`](https://github.com/Khaledserdani/IslamDetector/actions/runs/46583371975) نجح في الوظائف الأربع. وظيفة البروتوكول شغّلت 95 اختبار Python، واختبارات C parser/session وHTTP policy؛ RP2040 بنى UF2 صالحاً (156 كتلة، 39,936 بايت payload، Family ID `0xE48BFF56`, SHA-256 `6f2d51ceb07f0fe8f50b91d9507920bdebf1ea3c98f6f9298c8537354398b49c`). Android `BUILD SUCCESSFUL` وAPK صالح؛ ESP32-S3 image checksum valid، لكن artifact موسوم BUILD-ONLY-NOT-FOR-FLASH.
+- Artifacts: RP2040 UF2 ID `15456241314` (31,349 bytes)، Android APK ID `15455766880` (21,736 bytes)، ESP32-S3 build-only ID `15455891768` (118,855 bytes).
+- في هذا التشغيل ظهر producer مشروط داخل `main.c`، لكن macros الثلاثة بقيت صفراً؛ لذلك لا يُنتج MEASUREMENT فعلي ولا يعلن ADC. CI #2137 بنى المسار الافتراضي فقط ولم يختبر helper producer المنفصل الذي أضيف بعده.
+- التغيير الحالي فصل تكوين الإطار في `rev_a_measurement_producer.c/.h` وأضاف C host test للـround-trip، raw16، sentinels، CRC، sequence failure semantics. أضيفت الوحدة إلى CMake وإلى CI؛ ينتظر هذا الرأس تشغيل CI جديداً.
+- مراجعة Android: `MainActivity.java` يستخدم طلبات HTTP بمهلة connect/read 2500ms ويفصل الاتصال في `finally`، ويعزل SQLite/CSV عن خيط الواجهة. Manifest يطلب INTERNET وACCESS_NETWORK_STATE فقط؛ لا تثبيت أو Wi-Fi end-to-end.
+- الحالة المادية لم تتغير: RP2040 capture disabled وDEVICE_INFO=ADC_NONE؛ ESP32 UART/SoftAP disabled وGPIO=-1؛ لا loopback أو flash أو قياسات DD32 أو RX transient/clip-release. لا KiCad/BOM تصنيع نهائي أو تشغيل TX.
+- PR #6 مغلق وغير مدمج وفق GitHub (Draft flag باقٍ). PR #7 مفتوح Draft وغير مدمج. لم يُفتح #6 ولم يدمج أي PR ولم يُعدل main.
+- العائق التالي: تثبيت طراز/مراجعة لوحة ESP32-S3 ومخططها الرسمي قبل تحديد UART GPIO، ثم loopback 3.3V منخفض الجهد؛ بالتوازي قياس DD32. بعد نجاح CI الجديد، راجع اختبار producer ووقت إرسال UART blocking قبل أي تفعيل.
+
+[CI #2137](https://github.com/Khaledserdani/IslamDetector/actions/runs/46583371975)
