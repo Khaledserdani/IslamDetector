@@ -3,6 +3,7 @@ import unittest
 from rev_a_protocol import (
     FLAG_SWEEP_COMPLETE,
     INVALID_CURRENT_MA,
+    INVALID_SUPPLY_MV,
     INVALID_TEMPERATURE_CENTI_C,
     MeasurementStreamDecoder,
     SAMPLE_FORMAT_UNKNOWN,
@@ -75,12 +76,13 @@ class ProtocolTests(unittest.TestCase):
     def test_invalid_sensor_sentinels(self):
         frame = encode_measurement(
             sequence=1, timestamp_us=2, profile_id=0, flags=0,
-            pulse_width_ns=20_000, pulse_rate_hz=100, supply_mv=12_000,
+            pulse_width_ns=20_000, pulse_rate_hz=100, supply_mv=INVALID_SUPPLY_MV,
             tx_current_ma=INVALID_CURRENT_MA,
             temp_centi_c=INVALID_TEMPERATURE_CENTI_C,
             valid_mask=0x01, samples=[0x1234],
         )
         decoded = decode_measurement(frame)
+        self.assertEqual(decoded["supply_mv"], INVALID_SUPPLY_MV)
         self.assertEqual(decoded["tx_current_ma"], INVALID_CURRENT_MA)
         self.assertEqual(decoded["temp_centi_c"], INVALID_TEMPERATURE_CENTI_C)
 
