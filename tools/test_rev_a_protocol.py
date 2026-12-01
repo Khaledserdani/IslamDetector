@@ -1,6 +1,7 @@
 import unittest
 
 from rev_a_protocol import (
+    FLAG_PROFILE_VALID,
     FLAG_SWEEP_COMPLETE,
     INVALID_CURRENT_MA,
     INVALID_SUPPLY_MV,
@@ -50,7 +51,7 @@ class ProtocolTests(unittest.TestCase):
             sequence=0x12345678,
             timestamp_us=0x01020304,
             profile_id=2,
-            flags=0x0040 | FLAG_SWEEP_COMPLETE,
+            flags=FLAG_PROFILE_VALID | FLAG_SWEEP_COMPLETE,
             pulse_width_ns=20_000,
             pulse_rate_hz=100,
             supply_mv=12_000,
@@ -59,6 +60,9 @@ class ProtocolTests(unittest.TestCase):
             valid_mask=0xFF,
             samples=[1200, 1100, 900, 700, 500, 300, 200, 100],
         )
+
+    def test_profile_valid_flag_value(self):
+        self.assertEqual(FLAG_PROFILE_VALID, 0x0040)
 
     def test_crc_known_vector(self):
         self.assertEqual(crc16_ccitt_false(b"123456789"), 0x29B1)
