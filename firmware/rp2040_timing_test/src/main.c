@@ -9,6 +9,7 @@
 #include "hardware/pwm.h"
 #include "hardware/uart.h"
 #include "rev_a_protocol.h"
+#include "rev_a_measurement_producer.h"
 
 #include "sample_marker_echo.pio.h"
 #include "ads8861_capture.h"
@@ -167,28 +168,18 @@ static void protocol_send_device_info(void) {
 static uint32_t measurement_sequence = 0u;
 
 static void protocol_send_measurement(const uint16_t samples[ADS8861_SWEEP_SAMPLES]) {
-    if (samples == NULL) return;
-
-    rev_a_measurement_t measurement = {0};
-    measurement.sequence = measurement_sequence++;
-    measurement.timestamp_us = last_tx_fall_timestamp_us;
-    measurement.profile_id = REV_A_ACTIVE_PROFILE_ID;
-    measurement.flags = REV_A_FLAG_PROFILE_VALID | REV_A_FLAG_SWEEP_COMPLETE;
-    measurement.pulse_width_ns = START_PULSE_US * 1000u;
-    measurement.pulse_rate_hz = START_RATE_HZ;
-    measurement.supply_mv = REV_A_INVALID_SUPPLY_MV;
-    measurement.tx_current_ma = REV_A_INVALID_CURRENT_MA;
-    measurement.temp_centi_c = REV_A_INVALID_TEMPERATURE;
-    measurement.valid_mask = 0xFFu;
-    measurement.sample_count = ADS8861_SWEEP_SAMPLES;
-    for (uint8_t i = 0u; i < ADS8861_SWEEP_SAMPLES; ++i) {
-        measurement.samples[i] = samples[i];
-    }
-
     uint8_t frame[REV_A_MAX_FRAME_SIZE];
     size_t frame_length = 0u;
-    if (rev_a_encode_measurement(
-            &measurement, frame, sizeof(frame), &frame_length)) {
+    if (rev_a_measurement_encode_sweep(
+            &measurement_sequence,
+            last_tx_fall_timestamp_us,
+            REV_A_ACTIVE_PROFILE_ID,
+            START_PULSE_US * 1000u,
+            START_RATE_HZ,
+            samples,
+            frame,
+            sizeof(frame),
+            &frame_length)) {
         uart_write_blocking(PROTOCOL_UART, frame, frame_length);
     }
 }
