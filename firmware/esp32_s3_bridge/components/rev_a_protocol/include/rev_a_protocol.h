@@ -26,7 +26,9 @@ extern "C" {
 #define REV_A_MAX_SAMPLES             8u
 #define REV_A_MAX_FRAME_SIZE          49u
 #define REV_A_PARSER_CAPACITY         64u
+#define REV_A_FLAG_PROFILE_VALID      (1u << 6)
 #define REV_A_FLAG_SWEEP_COMPLETE     (1u << 8)
+#define REV_A_INVALID_SUPPLY_MV       0xFFFFu
 #define REV_A_INVALID_CURRENT_MA      0xFFFFu
 #define REV_A_INVALID_TEMPERATURE     0x7FFF
 
