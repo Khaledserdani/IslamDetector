@@ -2276,3 +2276,10 @@ APK واحد يشمل الكشف والمختبر والأرشيف والمحا�
 - الحالة المادية لم تتغير: ENABLE_ADS8861_CAPTURE=0 وDEVICE_INFO=ADC_NONE في firmware الافتراضي؛ UART وSoftAP disabled، وESP32 GPIO=-1. لا flash أو loopback أو ADC/coil measurements.
 - PR #6 مغلق وغير مدمج وفق GitHub، مع بقاء Draft flag؛ لم يُفتح أو يُدمج. PR #7 مفتوح Draft وغير مدمج. الفرع متباعد 671 ahead و6 behind عن main؛ لا rebase ولا merge.
 - الخطوة التالية: مراجعة CI الناتج عن بوابة Android الجديدة، ثم تثبيت موديل/مراجعة لوحة ESP32-S3 ومخططها الرسمي قبل اختيار UART GPIO؛ بالتوازي قياس DD32 فعلياً. لا شراء ولا تشغيل TX.
+
+
+### تصحيح اختبار CI #2145
+
+- CI #2145 كشف خطأً في تعبير regex داخل اختبار source-contract الجديد: تم تهريب النقطة والأقواس مرتين، لذلك فشل الاختبار نفسه رغم أن شرط Java موجود كما هو مقصود.
+- راجعنا سجل الوظيفة protocol-tests وتأكدنا أن الفشل محصور في assertion الاختبار؛ لم يكن خطأ Java أو Firmware. استبدلنا regex المعقد بتحققين نصيين مباشرين من شرط measurement_available وشرطي device_info_valid/adc_present.
+- وظائف RP2040 وESP32-S3 وAndroid في #2145 كانت لا تزال قيد التنفيذ عند الفحص؛ لن ننسب لها نجاحاً أو فشلاً قبل اكتمالها. CI الجديد بعد التصحيح هو المرجع التالي.

@@ -68,10 +68,11 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("cfg->tx_gpio_num == cfg->rx_gpio_num", self.uart_driver)
 
     def test_android_requires_accepted_adc_identity_before_showing_or_saving_measurements(self):
-        self.assertRegex(
+        self.assertIn(
+            'measurementAvailable = data.optBoolean("measurement_available", false)',
             self.android_main,
-            r'measurementAvailable = data\\.optBoolean\\("measurement_available", false\\)\\s*&& deviceInfoValid && adcPresent;',
         )
+        self.assertIn('&& deviceInfoValid && adcPresent;', self.android_main)
         self.assertIn(
             'double signal = measurementAvailable\n                ? number(data, "signal", "raw", "amplitude") : Double.NaN;',
             self.android_main,
