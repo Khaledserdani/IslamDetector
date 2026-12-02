@@ -2260,3 +2260,19 @@ APK واحد يشمل الكشف والمختبر والأرشيف والمحا�
 - لا قياس فعلي لملف DD32 أو حماية RX/TX، ولا KiCad/BOM/PCB/PCBA نهائي. الخطوة التالية: مراجعة CI الجديد، ثم تحديد لوحة ESP32-S3 ومخططها الرسمي لاختيار UART GPIO، ثم UART loopback منخفض الجهد بالتوازي مع قياس DD32.
 
 التفاصيل: `docs/PROJECT_CHECKPOINT_AR.md` و`docs/engineering/REV_A_ADC_CAPTURE_INTEGRATION_PLAN_AR.md`.
+
+
+## متابعة 2026-12-02 — CI #2144 وتحصين بوابة Android
+
+- الرأس الذي فُحص قبل هذا التحديث: a0dea7271d7cfb4273db245333ff3ea59ee1e65d، والفرع hardware/rev-a-measurement-design.
+- CI #2144 / run ID 46660780249 اكتمل بنجاح 4/4:
+  - Protocol: 95 اختبار Python، واختبارات C للـparser/session وMeasurement Producer وHTTP policy.
+  - RP2040: build ناجح وUF2 صالح: 156 كتلة، 39,936 بايت payload، Family ID 0xE48BFF56، SHA-256 3657b353802ae3f68e78a4918ddf149d86421486a7f016b40d5d2589be2e4a77.
+  - Android: BUILD SUCCESSFUL، APK artifact ID 15493589465 بحجم 21,733 بايت.
+  - ESP32-S3: build/image validation ناجح؛ artifact ID 15493269555 هو BUILD-ONLY وليس ملفاً للتفليش.
+- UF2 artifact ID 15495510062، ملف ZIP مرفوع بحجم 31,350 بايت؛ تحقق UF2 من السجل أعلاه. هذا Firmware اختبار توقيت منطقي وليس ADC/TX.
+- مراجعة Android وجدت فجوة سلامة: كان ممكناً عرض/حفظ حقل signal رقمي حتى مع عدم تأكيد ADC. عُدلت البوابة لتتطلب معاً measurement_available وdevice_info_valid وadc_present، وإلا تعرض القيم -- ولا تحفظها SQLite. أضيف regression test.
+- Manifest يحتوي فعلاً على INTERNET وACCESS_NETWORK_STATE وusesCleartextTraffic=true؛ لم نضف صلاحيات جديدة. بقي تحذير deprecated API غير حاجب للبناء.
+- الحالة المادية لم تتغير: ENABLE_ADS8861_CAPTURE=0 وDEVICE_INFO=ADC_NONE في firmware الافتراضي؛ UART وSoftAP disabled، وESP32 GPIO=-1. لا flash أو loopback أو ADC/coil measurements.
+- PR #6 مغلق وغير مدمج وفق GitHub، مع بقاء Draft flag؛ لم يُفتح أو يُدمج. PR #7 مفتوح Draft وغير مدمج. الفرع متباعد 671 ahead و6 behind عن main؛ لا rebase ولا merge.
+- الخطوة التالية: مراجعة CI الناتج عن بوابة Android الجديدة، ثم تثبيت موديل/مراجعة لوحة ESP32-S3 ومخططها الرسمي قبل اختيار UART GPIO؛ بالتوازي قياس DD32 فعلياً. لا شراء ولا تشغيل TX.

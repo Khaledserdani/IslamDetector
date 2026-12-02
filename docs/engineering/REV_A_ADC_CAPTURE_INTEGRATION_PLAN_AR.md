@@ -120,3 +120,12 @@
 - CI #2137 السابق نجح 4/4 على الرأس السابق، وشغّل 95 اختبار Python وفحوص C وUF2 وAndroid وESP32. لكنه سبق فصل producer؛ لذلك لا يُحسب نجاحاً لاختبار الوحدة الجديدة. تشغيل CI الناتج عن هذه التغييرات هو الذي سيحسمها.
 - بوابات العتاد بقيت مغلقة: `ENABLE_ADS8861_CAPTURE=0` و`ADS8861_HARDWARE_VALIDATED=0` و`REV_A_PHYSICAL_TX_VALIDATED=0`. لا تنتج هذه الاختبارات قياسات ولا تسمح بتشغيل TX.
 - timestamp المرسل يظل وقت خدمة GPIO ISR وليس لحظة الحافة المعايرة. كما أن إرسال UART في مسار القياس ما زال blocking؛ يلزم قياس زمنه وإثبات عدم فقد sweep قبل اعتماد producer النهائي.
+
+
+## 6.2 بوابة عرض وتخزين القياسات في Android — 2026-12-02
+
+- راجعنا MainActivity.java مقابل عقد DEVICE_INFO وMEASUREMENT. كان التطبيق يقرأ حقول signal/confidence/depth ويعرضها أو يخزن الإشارة إذا ظهرت رقمياً، حتى لو كانت measurement_available=false أو لم تُقبل هوية ADC.
+- شددنا البوابة: لا تصبح measurementAvailable فعالة إلا باجتماع measurement_available=true وdevice_info_valid=true وadc_present=true. عند غياب أي شرط، تعرض القيم الرقمية -- ولا تدخل SQLite.
+- أضيف اختبار regression ثابت في tools/test_rev_a_safety_gates.py لمنع إزالة هذه الشروط مستقبلاً.
+- هذا دفاع عن سلامة البيانات، وليس تنفيذاً لمسار القياس. HTTP policy الحالي يرسل signal/confidence/depth=null وmeasurement_available=false حتى اكتمال مستهلك MEASUREMENT؛ لذلك لا تظهر قراءات أو تحفظ قبل وصول بيانات صالحة.
+- فحص Manifest أكد أن INTERNET وACCESS_NETWORK_STATE هما الصلاحيتان المطلوبتان وأن usesCleartextTraffic=true موجود لدعم HTTP المحلي إلى 192.168.4.1. لم نغير الصلاحيات.

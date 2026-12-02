@@ -12,6 +12,7 @@ ESP32_SDKCONFIG_DEFAULTS = ROOT / "firmware/esp32_s3_bridge/sdkconfig.defaults"
 ESP32_WORKFLOW = ROOT / ".github/workflows/main.yml"
 UART_APP_MAIN = ROOT / "firmware/esp32_s3_bridge/main/app_main.c"
 UART_DRIVER = ROOT / "firmware/esp32_s3_bridge/components/rev_a_uart_bridge/rev_a_uart_bridge.c"
+ANDROID_MAIN = ROOT / "app/src/main/java/com/islamdetector/app/MainActivity.java"
 TX_INTERLOCK_SPEC = ROOT / "docs/engineering/REV_A_TX_INTERLOCK_SPEC_AR.md"
 TX_CURRENT_LIMIT_CANDIDATES = ROOT / "docs/engineering/REV_A_TX_CURRENT_LIMIT_CANDIDATES_AR.md"
 TX_CLAMP_SCHEMATIC = ROOT / "docs/engineering/REV_A_TX_POWER_STAGE_BLOCK_SCHEMATIC_AR.md"
@@ -29,6 +30,7 @@ class RevASafetyGateTests(unittest.TestCase):
         cls.esp32_workflow = ESP32_WORKFLOW.read_text(encoding="utf-8")
         cls.app_main = UART_APP_MAIN.read_text(encoding="utf-8")
         cls.uart_driver = UART_DRIVER.read_text(encoding="utf-8")
+        cls.android_main = ANDROID_MAIN.read_text(encoding="utf-8")
         cls.tx_interlock_spec = TX_INTERLOCK_SPEC.read_text(encoding="utf-8")
         cls.tx_current_limit_candidates = TX_CURRENT_LIMIT_CANDIDATES.read_text(encoding="utf-8")
         cls.tx_clamp_schematic = TX_CLAMP_SCHEMATIC.read_text(encoding="utf-8")
@@ -64,6 +66,25 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("cfg->tx_gpio_num < 0", self.uart_driver)
         self.assertIn("cfg->rx_gpio_num < 0", self.uart_driver)
         self.assertIn("cfg->tx_gpio_num == cfg->rx_gpio_num", self.uart_driver)
+
+    def test_android_requires_accepted_adc_identity_before_showing_or_saving_measurements(self):
+        self.assertRegex(
+            self.android_main,
+            r'measurementAvailable = data\\.optBoolean\\("measurement_available", false\\)\\s*&& deviceInfoValid && adcPresent;',
+        )
+        self.assertIn(
+            'double signal = measurementAvailable\n                ? number(data, "signal", "raw", "amplitude") : Double.NaN;',
+            self.android_main,
+        )
+        self.assertIn(
+            'double confidence = measurementAvailable\n                ? number(data, "confidence", "confidence_percent") : Double.NaN;',
+            self.android_main,
+        )
+        self.assertIn(
+            'double depth = measurementAvailable\n                ? number(data, "depth_cm", "depth") : Double.NaN;',
+            self.android_main,
+        )
+        self.assertIn('if (measurementAvailable && !Double.isNaN(signal)', self.android_main)
 
     def test_logic_only_timing_output_starts_low_and_requires_manual_start(self):
         self.assertIn("gpio_put(TX_TEST_PIN, 0);", self.rp_main)

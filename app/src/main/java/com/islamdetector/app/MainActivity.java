@@ -343,14 +343,20 @@ public class MainActivity extends Activity {
         JSONObject data = root.optJSONObject("data");
         if (data == null) data = root;
         txArmed = data.optBoolean("tx_armed", false);
-        measurementAvailable = data.optBoolean("measurement_available", false);
         boolean uartRunning = data.optBoolean("uart_running", false);
         boolean deviceInfoValid = data.optBoolean("device_info_valid", false);
         boolean adcPresent = data.optBoolean("adc_present", false);
         int adcModelId = data.optInt("adc_model_id", 0);
-        double signal = number(data, "signal", "raw", "amplitude");
-        double confidence = number(data, "confidence", "confidence_percent");
-        double depth = number(data, "depth_cm", "depth");
+        // Never expose or persist numeric readings unless the ADC identity and
+        // a valid measurement pipeline are both explicitly confirmed.
+        measurementAvailable = data.optBoolean("measurement_available", false)
+                && deviceInfoValid && adcPresent;
+        double signal = measurementAvailable
+                ? number(data, "signal", "raw", "amplitude") : Double.NaN;
+        double confidence = measurementAvailable
+                ? number(data, "confidence", "confidence_percent") : Double.NaN;
+        double depth = measurementAvailable
+                ? number(data, "depth_cm", "depth") : Double.NaN;
         signalText.setText(Double.isNaN(signal) ? "--" : format(signal));
         confidenceText.setText(Double.isNaN(confidence) ? "--" : format(confidence) + "%");
         depthText.setText(Double.isNaN(depth) ? "--" : format(depth) + " سم");
@@ -379,7 +385,8 @@ public class MainActivity extends Activity {
         lastUpdateText.setText("آخر تحديث: " + timeFormat.format(new Date()) +
                 (data.has("device") ? " • " + data.optString("device") : "") +
                 "\n" + rp2040State);
-        if (!Double.isNaN(signal) && System.currentTimeMillis() - lastSavedAt > 5000) {
+        if (measurementAvailable && !Double.isNaN(signal)
+                && System.currentTimeMillis() - lastSavedAt > 5000) {
             lastSavedAt = System.currentTimeMillis();
             final double savedSignal = signal;
             final double savedConfidence = confidence;
