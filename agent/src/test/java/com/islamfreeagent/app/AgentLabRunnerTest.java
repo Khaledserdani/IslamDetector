@@ -137,8 +137,9 @@ public class AgentLabRunnerTest {
                 .put("resistors", new JSONArray()
                         .put(new JSONObject().put("a", "vcc").put("b", "floating").put("ohms", 1000.0)));
         try {
-            AgentLabRunner.validate(plan);
-            fail("floating network must not be accepted");
+            AgentTaskToolRunner.validate(plan);
+            new AgentTaskToolRunner(context).execute(plan);
+            fail("floating network must not be accepted by the numerical engine");
         } catch (IllegalArgumentException expected) {
             assertTrue(expected.getMessage().contains("singular"));
         }
