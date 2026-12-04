@@ -64,7 +64,7 @@ internal class OnDeviceAiEngine(
             }
             engine = candidate
             try {
-                conversation = candidate.createConversation(
+                val candidateConversation = candidate.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(systemInstruction),
                         thinkingConfig = com.google.ai.edge.litertlm.ThinkingConfig(
@@ -74,8 +74,12 @@ internal class OnDeviceAiEngine(
                         maxOutputToken = 512
                     )
                 )
+                // Match VIP X's acceptance gate: readiness requires one real local inference.
+                val smokeReply = candidateConversation.sendMessage("أجب بكلمة واحدة: جاهز").toString().trim()
+                check(smokeReply.isNotBlank()) { "تم تحميل النموذج لكن اختبار الاستدلال المحلي لم يُنتج إجابة" }
+                conversation = candidateConversation
                 loadedPath = modelPath
-                callback.onSuccess("النموذج المحلي جاهز على الهاتف")
+                callback.onSuccess("النموذج المحلي جاهز؛ نجح اختبار الاستدلال على الهاتف")
             } catch (error: Exception) {
                 closeModel()
                 callback.onFailure(error.message ?: "تعذر إنشاء المحادثة المحلية")
