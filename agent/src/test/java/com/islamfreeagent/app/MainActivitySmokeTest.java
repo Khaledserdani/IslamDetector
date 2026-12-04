@@ -22,6 +22,14 @@ public class MainActivitySmokeTest {
             View root = activity.findViewById(android.R.id.content);
             assertNotNull(root);
             assertTrue(findText(root, "ISLAM FREE AGENT"));
+            assertTrue(findText(root, "مصمم الدارات متعدد الأرجل — محلي"));
+            assertTrue(findButton(root, "تحقق من الدارة وتوليد BOM وNetlist"));
+            assertTrue(findButton(root, "عرض مكتبة المكونات والأرجل"));
+            assertTrue(findButton(root, "فتح المختبر الهندسي"));
+            assertTrue(findText(root, "خريطة المسح ثلاثية الأبعاد"));
+            assertTrue(findButton(root, "+ تكبير"));
+            assertTrue(findButton(root, "- تصغير"));
+            assertTrue(findButton(root, "مقياس تلقائي"));
             assertTrue(findText(root, "مختبر DC المحلي — يعمل دون كمبيوتر أو إنترنت"));
             assertTrue(findButton(root, "تشغيل محاكاة DC على الهاتف"));
             assertTrue(findButton(root, "حفظ التجربة لتعمل ليلاً"));
