@@ -67,6 +67,13 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (modelDownloadObserver != null) {
+            androidx.work.WorkManager.getInstance(getApplicationContext())
+                    .getWorkInfosForUniqueWorkLiveData(ModelDownloadWorker.UNIQUE_WORK_NAME)
+                    .removeObserver(modelDownloadObserver);
+            modelDownloadObserver = null;
+            modelDownloadObserverAttached = false;
+        }
         if (resumableDownloader != null) resumableDownloader.cancel();
         localAi.close();
         modelExecutor.shutdownNow();
@@ -331,13 +338,12 @@ public class MainActivity extends Activity {
     private ResumableModelDownloader resumableDownloader;
     private boolean modelDownloadRunning = false;
     private boolean modelDownloadObserverAttached = false;
+    private androidx.lifecycle.Observer<List<androidx.work.WorkInfo>> modelDownloadObserver;
 
     private void observeModelDownloadWork() {
         if (modelDownloadObserverAttached) return;
         modelDownloadObserverAttached = true;
-        androidx.work.WorkManager.getInstance(getApplicationContext())
-                .getWorkInfosForUniqueWorkLiveData(ModelDownloadWorker.UNIQUE_WORK_NAME)
-                .observe(this, workInfos -> {
+        modelDownloadObserver = workInfos -> {
                     boolean active = false;
                     int progress = 0;
                     if (workInfos != null) {
@@ -360,7 +366,10 @@ public class MainActivity extends Activity {
                     } else if (aiStatusText != null) {
                         refreshModelStatus();
                     }
-                });
+                };
+        androidx.work.WorkManager.getInstance(getApplicationContext())
+                .getWorkInfosForUniqueWorkLiveData(ModelDownloadWorker.UNIQUE_WORK_NAME)
+                .observeForever(modelDownloadObserver);
     }
 
 
