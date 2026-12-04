@@ -22,7 +22,7 @@ public class AgentCircuitDesignerTest {
         assertTrue(result.getBoolean("valid"));
         assertEquals(1,result.getInt("component_count"));
         assertEquals(2,result.getInt("pin_count"));
-        assertEquals("R1 VIN GND 1000\\n",result.getString("spice_netlist"));
+        assertEquals("R1 VIN GND 1000\n",result.getString("spice_netlist"));
         assertFalse(result.getBoolean("simulation_ready"));
         assertFalse(result.getBoolean("build_ready"));
         assertEquals(1,result.getJSONArray("bom").length());
