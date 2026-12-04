@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
     private TextView countText;
     private EditText dcVoltageInput;
     private EditText dcResistorsInput;
-    private TextView dcResultText;
+    private TextView dcResultText;\n    private EditText circuitSpecInput;\n    private TextView circuitResultText;
     private TextView aiStatusText;
     private TextView aiReplyText;
     private EditText aiPromptInput;
@@ -167,6 +167,30 @@ public class MainActivity extends Activity {
         dcLab.addView(dcResultText, dr);
         addPanel(page, dcLab, 12);
 
+        LinearLayout circuitPanel = panel();
+        circuitPanel.addView(text("مصمم الدارات متعدد الأرجل — محلي", 17, Color.WHITE, true), matchWrap());
+        TextView circuitHelp = text("أدخل مواصفة JSON بالإصدار 2. يراجع أنواع العناصر والأرجل وأرقام الحزمة والشبكات، ثم يولّد BOM وNetlist أولياً. لا يخمّن أرقام الأرجل ولا يشغّل KiCad أو SPICE على الهاتف في هذه المرحلة.", 12, MUTED, false);
+        LinearLayout.LayoutParams ch = matchWrap(); ch.topMargin = dp(7);
+        circuitPanel.addView(circuitHelp, ch);
+        circuitSpecInput = textInput("JSON: schema_version, name, ground, components", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        circuitSpecInput.setSingleLine(false); circuitSpecInput.setMinLines(5);
+        circuitSpecInput.setGravity(Gravity.TOP | Gravity.LEFT);
+        circuitSpecInput.setText("{\\"schema_version\\":2,\\"name\\":\\"Islam circuit\\",\\"ground\\":\\"GND\\",\\"components\\":[{\\"ref\\":\\"R1\\",\\"type\\":\\"resistor\\",\\"pins\\":{\\"1\\":\\"VIN\\",\\"2\\":\\"GND\\"},\\"pin_numbers\\":{\\"1\\":\\"1\\",\\"2\\":\\"2\\"},\\"value\\":1000,\\"unit\\":\\"ohm\\",\\"rating\\":{\\"power_w\\":0.25}}]}");
+        addInput(circuitPanel, circuitSpecInput);
+        Button compileCircuit = actionButton("تحقق من الدارة وتوليد BOM وNetlist");
+        compileCircuit.setOnClickListener(v -> compileCircuitSpec());
+        circuitPanel.addView(compileCircuit, actionButtonParams());
+        Button showCatalog = actionButton("عرض مكتبة المكونات والأرجل");
+        showCatalog.setOnClickListener(v -> {
+            try { new AlertDialog.Builder(this).setTitle("مكتبة المكونات").setMessage(AgentCircuitDesigner.catalog().toString(2)).setPositiveButton("إغلاق", null).show(); }
+            catch (Exception error) { circuitResultText.setText("تعذر عرض المكتبة: " + error.getMessage()); }
+        });
+        circuitPanel.addView(showCatalog, actionButtonParams());
+        circuitResultText = text("لم يتم فحص أي مخطط بعد.", 12, MUTED, false);
+        LinearLayout.LayoutParams cr = matchWrap(); cr.topMargin = dp(8);
+        circuitPanel.addView(circuitResultText, cr);
+        addPanel(page, circuitPanel, 12);
+
         addLocalAiPanel(page);
         addGitHubPanel(page);
 
@@ -198,6 +222,16 @@ public class MainActivity extends Activity {
         page.addView(footer, fp);
         setContentView(scroll);
         scroll.requestApplyInsets();
+    }
+
+    private void compileCircuitSpec() {
+        try {
+            JSONObject spec = new JSONObject(circuitSpecInput.getText().toString());
+            JSONObject result = AgentCircuitDesigner.compile(spec);
+            circuitResultText.setText(result.toString(2));
+        } catch (Exception error) {
+            circuitResultText.setText("رفض المخطط: " + error.getMessage());
+        }
     }
 
     private void addLocalAiPanel(LinearLayout page) {
