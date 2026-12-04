@@ -66,6 +66,40 @@ public class AgentTaskToolRunnerTest {
         assertTrue(directory.isDirectory());
     }
 
+    @Test public void approvedCircuitDesignPlanRunsSchemaValidationAndReturnsBom() throws Exception {
+        JSONObject design = new JSONObject().put("schema_version", 2).put("name", "test circuit").put("ground", "GND")
+            .put("components", new JSONArray().put(new JSONObject().put("ref", "R1").put("type", "resistor")
+                .put("pins", new JSONObject().put("1", "VIN").put("2", "GND"))
+                .put("pin_numbers", new JSONObject().put("1", "1").put("2", "2"))
+                .put("value", 1000).put("unit", "ohm")
+                .put("rating", new JSONObject().put("power_w", 0.25))));
+        JSONObject plan = new JSONObject().put("action", "design_circuit").put("design", design);
+        AgentTaskToolRunner.validate(plan);
+        JSONObject result = new AgentTaskToolRunner(temporary.getRoot()).execute(plan);
+        assertFalse(result.getBoolean("verified"));
+        assertEquals("schema_validated_only", result.getString("status"));
+        JSONObject compiled = result.getJSONObject("design_result");
+        assertTrue(compiled.getBoolean("valid"));
+        assertEquals(1, compiled.getJSONArray("bom").length());
+        assertFalse(compiled.getBoolean("simulation_ready"));
+        assertFalse(compiled.getBoolean("build_ready"));
+    }
+
+    @Test public void circuitDesignRejectsMissingPhysicalPinMap() throws Exception {
+        JSONObject design = new JSONObject().put("schema_version", 2).put("name", "test circuit").put("ground", "GND")
+            .put("components", new JSONArray().put(new JSONObject().put("ref", "R1").put("type", "resistor")
+                .put("pins", new JSONObject().put("1", "VIN").put("2", "GND"))
+                .put("pin_numbers", new JSONObject().put("1", "1"))
+                .put("value", 1000).put("unit", "ohm")
+                .put("rating", new JSONObject().put("power_w", 0.25))));
+        try {
+            AgentTaskToolRunner.validate(new JSONObject().put("action", "design_circuit").put("design", design));
+            fail("incomplete physical pin map must be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("خريطة كاملة"));
+        }
+    }
+
     @Test public void rejectsExtraFieldsAndEmptyFileLists() throws Exception {
         JSONObject extra=new JSONObject().put("action","write_and_read_text_files").put("files",new JSONArray()).put("command","rm -rf /");
         try { AgentTaskToolRunner.validate(extra); fail("extra fields must be rejected"); }
