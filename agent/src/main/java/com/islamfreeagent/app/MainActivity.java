@@ -35,7 +35,9 @@ public class MainActivity extends Activity {
     private TextView countText;
     private EditText dcVoltageInput;
     private EditText dcResistorsInput;
-    private TextView dcResultText;\n    private EditText circuitSpecInput;\n    private TextView circuitResultText;
+    private TextView dcResultText;
+    private EditText circuitSpecInput;
+    private TextView circuitResultText;
     private TextView aiStatusText;
     private TextView aiReplyText;
     private EditText aiPromptInput;
