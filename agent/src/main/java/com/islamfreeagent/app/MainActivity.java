@@ -1,6 +1,7 @@
 package com.islamfreeagent.app;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -192,6 +193,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams cr = matchWrap(); cr.topMargin = dp(8);
         circuitPanel.addView(circuitResultText, cr);
         addPanel(page, circuitPanel, 12);
+
+        LinearLayout fullLabPanel = panel();
+        fullLabPanel.addView(text("مختبر ISLAM الهندسي المتكامل", 17, Color.WHITE, true), matchWrap());
+        TextView fullLabHelp = text("افتح محركات النبضة PI وAFE وتحليل هندسة ملفات TX/RX ثلاثية الأبعاد، مع سجل التجارب ومصادر النتائج وحدود كل نموذج.", 12, MUTED, false);
+        fullLabPanel.addView(fullLabHelp, matchWrap());
+        Button openFullLab = actionButton("فتح المختبر الهندسي");
+        openFullLab.setOnClickListener(v -> startActivity(new Intent(this, com.islamlab.app.MainActivity.class)));
+        fullLabPanel.addView(openFullLab, actionButtonParams());
+        addPanel(page, fullLabPanel, 12);
 
         addLocalAiPanel(page);
         addGitHubPanel(page);
