@@ -12,6 +12,7 @@ on:
       - release/islam-unified-local-ai-lab
     paths:
       - 'agent/**'
+      - 'lab/**'
       - 'build.gradle'
       - 'settings.gradle'
       - 'gradle.properties'
@@ -42,7 +43,7 @@ concurrency:
 
 jobs:
   build-agent:
-    name: Test, build and verify the standalone Android assistant
+    name: Test, build and verify the unified assistant and embedded lab
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -111,7 +112,7 @@ jobs:
         run: |
           set -euo pipefail
           java -version
-          gradle --no-daemon --stacktrace :agent:testDebugUnitTest :agent:assembleDebug
+          gradle --no-daemon --stacktrace :lab:testDebugUnitTest :agent:testDebugUnitTest :agent:assembleDebug
 
       - name: Verify APK package, version, ZIP integrity and checksum
         id: verify
@@ -160,6 +161,6 @@ jobs:
             echo "- Version: 0.6.0"
             echo "- APK size: $APK_SIZE bytes"
             echo "- SHA-256: $APK_SHA256"
-            echo "- Third-party GitHub Actions were not used; repository policy permits only owner-controlled actions."
-            echo "- The APK was built and verified on the runner; artifact publication is intentionally not enabled until an owner-controlled upload path is configured."
+            echo "- Embedded ISLAM LAB unit tests and ISLAM FREE AGENT unit tests were both requested."
+            echo "- APK is a debug candidate, not a production-signed release."
           } >> "$GITHUB_STEP_SUMMARY"
