@@ -11,6 +11,7 @@ on:
       - release/islam-unified-local-ai-lab
     paths:
       - 'agent/**'
+      - 'lab/**'
       - 'tools/islam_agent/**'
       - 'build.gradle'
       - 'settings.gradle'
@@ -22,6 +23,7 @@ on:
       - feature/islam-free-agent-foundation
       - feature/islam-free-agent-schedule-labs
       - feature/islam-free-agent-phone-only-v6
+      - release/islam-unified-local-ai-lab
     paths:
       - 'agent/**'
       - 'tools/islam_agent/**'
