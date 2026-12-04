@@ -69,7 +69,7 @@ class SafeToolRunnerTests(unittest.TestCase):
         self.assertEqual(kwargs["timeout"], 120)
         self.assertEqual(command[1:4], ["-m", "unittest", "-v"])
         self.assertEqual(tuple(command[4:]), AGENT_TEST_MODULES)
-        self.assertEqual(len(AGENT_TEST_MODULES), 22)
+        self.assertEqual(len(AGENT_TEST_MODULES), 24)
         self.assertIn("test_agent_cycle", AGENT_TEST_MODULES)
         self.assertIn("test_orchestrator", AGENT_TEST_MODULES)
         self.assertIn("test_review_pending", AGENT_TEST_MODULES)
@@ -89,7 +89,7 @@ class SafeToolRunnerTests(unittest.TestCase):
         command = run.call_args.args[0]
         self.assertEqual(command, [
             "gradle", "--no-daemon",
-            ":agent:testDebugUnitTest", ":agent:assembleDebug",
+            ":lab:testDebugUnitTest", ":agent:testDebugUnitTest", ":agent:assembleDebug",
         ])
         self.assertIs(run.call_args.kwargs["shell"], False)
         self.assertEqual(run.call_args.kwargs["timeout"], 900)
