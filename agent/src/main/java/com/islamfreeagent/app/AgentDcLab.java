@@ -1,6 +1,9 @@
 package com.islamfreeagent.app;
 
+import java.util.ArrayDeque;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +66,24 @@ final class AgentDcLab {
         }
         if (!touchesSource(resistors, sourceNode)) {
             throw new IllegalArgumentException("source node is not connected to the resistor network");
+        }
+        // Every resistor node must have a conductive path to the reference ground.
+        // A branch attached only to the ideal source terminal is a floating island.
+        Set<String> grounded = new HashSet<>();
+        ArrayDeque<String> frontier = new ArrayDeque<>();
+        grounded.add(ground);
+        frontier.add(ground);
+        while (!frontier.isEmpty()) {
+            String current = frontier.removeFirst();
+            for (Resistor r : resistors) {
+                if (r.a.equals(current) && grounded.add(r.b)) frontier.addLast(r.b);
+                if (r.b.equals(current) && grounded.add(r.a)) frontier.addLast(r.a);
+            }
+        }
+        for (Resistor r : resistors) {
+            if (!grounded.contains(r.a) || !grounded.contains(r.b)) {
+                throw new IllegalArgumentException("network is floating or singular: node has no path to ground");
+            }
         }
 
         int n = indexes.size();

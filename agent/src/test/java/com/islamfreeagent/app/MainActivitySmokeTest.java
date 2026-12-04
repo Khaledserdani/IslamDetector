@@ -5,9 +5,14 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
 
+import androidx.work.Configuration;
+import androidx.work.testing.WorkManagerTestInitHelper;
+
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 
@@ -15,6 +20,11 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 public class MainActivitySmokeTest {
+    @Before public void initializeWorkManagerForActivityStartup() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+                RuntimeEnvironment.getApplication(), new Configuration.Builder().build());
+    }
+
     @Test public void activityLaunchesAndShowsOfflineLabControls() {
         try (ActivityController<MainActivity> controller =
                      Robolectric.buildActivity(MainActivity.class).setup()) {
@@ -22,6 +32,14 @@ public class MainActivitySmokeTest {
             View root = activity.findViewById(android.R.id.content);
             assertNotNull(root);
             assertTrue(findText(root, "ISLAM FREE AGENT"));
+            assertTrue(findText(root, "مصمم الدارات متعدد الأرجل — محلي"));
+            assertTrue(findButton(root, "تحقق من الدارة وتوليد BOM وNetlist"));
+            assertTrue(findButton(root, "عرض مكتبة المكونات والأرجل"));
+            assertTrue(findButton(root, "فتح المختبر الهندسي"));
+            assertTrue(findText(root, "خريطة المسح ثلاثية الأبعاد"));
+            assertTrue(findButton(root, "+ تكبير"));
+            assertTrue(findButton(root, "- تصغير"));
+            assertTrue(findButton(root, "مقياس تلقائي"));
             assertTrue(findText(root, "مختبر DC المحلي — يعمل دون كمبيوتر أو إنترنت"));
             assertTrue(findButton(root, "تشغيل محاكاة DC على الهاتف"));
             assertTrue(findButton(root, "حفظ التجربة لتعمل ليلاً"));

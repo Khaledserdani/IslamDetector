@@ -1,0 +1,65 @@
+name: ISLAM KiCad schematic validation
+
+on:
+  push:
+    branches:
+      - feature/islam-circuit-designer
+      - feature/islam-circuit-designer-pro
+      - release/islam-unified-local-ai-lab
+      - feature/islam-kicad-erc
+      - release/islam-unified-local-ai-lab
+    paths:
+      - 'tools/islam_agent/**'
+      - '.github/workflows/islam-kicad-validation.yml'
+  pull_request:
+    branches:
+      - feature/islam-circuit-designer
+      - feature/islam-circuit-designer-pro
+    paths:
+      - 'tools/islam_agent/**'
+      - '.github/workflows/islam-kicad-validation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: islam-kicad-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kicad-cli-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Fetch exact source commit
+        env:
+          SOURCE_REF: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$REPOSITORY.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+
+      - name: Install KiCad command-line tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y kicad
+          kicad-cli version
+
+      - name: Validate generated schematic with KiCad itself
+        working-directory: source/tools/islam_agent
+        run: |
+          set -euo pipefail
+          python3 --version
+          python3 -m unittest -v \
+            test_task_queue test_ollama_client test_agent_policy test_tool_runner \
+            test_checkpoint test_checkpointed_runner test_local_agent test_local_workflow \
+            test_agent_cycle test_orchestrator test_review_pending test_bridge_server \
+            test_safe_writer test_work_schedule test_bridge_health test_ollama_preflight \
+            test_lab_manager test_lab_catalog test_transient_circuit test_ac_network \
+            test_circuit_design test_circuit_components test_kicad_export test_kicad_validation \
+            test_kicad_cli

@@ -9,8 +9,10 @@ on:
       - feature/islam-free-agent-phone-only-v6
       - feature/islam-free-agent-task-execution
       - feature/islam-free-agent-task-execution-fix
+      - release/islam-unified-local-ai-lab
     paths:
       - 'agent/**'
+      - 'lab/**'
       - 'build.gradle'
       - 'settings.gradle'
       - 'gradle.properties'
@@ -23,6 +25,7 @@ on:
       - feature/islam-free-agent-phone-only-v6
       - feature/islam-free-agent-task-execution
       - feature/islam-free-agent-task-execution-fix
+      - release/islam-unified-local-ai-lab
     paths:
       - 'agent/**'
       - 'build.gradle'
@@ -32,7 +35,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: islam-free-agent-apk-${{ github.ref }}
@@ -40,7 +43,7 @@ concurrency:
 
 jobs:
   build-agent:
-    name: Test, build and verify the standalone Android assistant
+    name: Test, build and verify the unified assistant and embedded lab
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -109,7 +112,7 @@ jobs:
         run: |
           set -euo pipefail
           java -version
-          gradle --no-daemon --stacktrace :agent:testDebugUnitTest :agent:assembleDebug
+          gradle --no-daemon --stacktrace :lab:testDebugUnitTest :agent:testDebugUnitTest :agent:assembleDebug
 
       - name: Verify APK package, version, ZIP integrity and checksum
         id: verify
@@ -124,11 +127,26 @@ jobs:
           AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n1)"
           test -x "$AAPT"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.islamfreeagent.app'"
-          "$AAPT" dump badging "$APK" | grep -F "versionName='0.5.0'"
+          "$AAPT" dump badging "$APK" | grep -F "versionName='0.6.0'"
           SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
           echo "$SHA256  $APK" | tee agent-apk-sha256.txt
           echo "apk_sha256=$SHA256" >> "$GITHUB_OUTPUT"
           echo "apk_size=$(stat -c%s "$APK")" >> "$GITHUB_OUTPUT"
+
+      - name: Publish verified APK candidate for direct download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/islam-unified-local-ai-lab'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:12}"
+          TAG="islam-free-agent-candidate-${SHORT_SHA}"
+          gh release create "$TAG" agent/build/outputs/apk/debug/agent-debug.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "ISLAM FREE AGENT unified candidate ${SHORT_SHA}" \
+            --notes "Verified Android candidate built from ${GITHUB_SHA}. Install/test candidate; not a production-signed release." \
+            --prerelease
 
       - name: Write verification summary
         env:
@@ -140,9 +158,9 @@ jobs:
             echo "## ISLAM FREE AGENT APK verification"
             echo "- Source commit: $GITHUB_SHA"
             echo "- Package: com.islamfreeagent.app"
-            echo "- Version: 0.5.0"
+            echo "- Version: 0.6.0"
             echo "- APK size: $APK_SIZE bytes"
             echo "- SHA-256: $APK_SHA256"
-            echo "- Third-party GitHub Actions were not used; repository policy permits only owner-controlled actions."
-            echo "- The APK was built and verified on the runner; artifact publication is intentionally not enabled until an owner-controlled upload path is configured."
+            echo "- Embedded ISLAM LAB unit tests and ISLAM FREE AGENT unit tests were both requested."
+            echo "- APK is a debug candidate, not a production-signed release."
           } >> "$GITHUB_STEP_SUMMARY"
