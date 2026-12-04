@@ -150,8 +150,18 @@ public class MainActivity extends Activity {
         });
         dcLab.addView(disableNight, actionButtonParams());
         Button queueStatus = actionButton("تحديث حالة تجارب المختبر");
-        queueStatus.setOnClickListener(v -> dcResultText.setText(AgentLabQueue.summary(this)));
+        queueStatus.setOnClickListener(v -> dcResultText.setText(
+                AgentLabQueue.summary(this) + "\n" + AgentLabRunStore.summary(this)));
         dcLab.addView(queueStatus, actionButtonParams());
+        Button historyButton = actionButton("عرض سجل نتائج المختبر");
+        historyButton.setOnClickListener(v -> showLabRunHistory());
+        dcLab.addView(historyButton, actionButtonParams());
+        Button catalogButton = actionButton("عرض خريطة قدرات المختبر");
+        catalogButton.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("قدرات ISLAM LAB")
+                .setMessage(AgentLabCatalog.describe())
+                .setPositiveButton("إغلاق", null).show());
+        dcLab.addView(catalogButton, actionButtonParams());
         dcResultText = text("لم تُشغّل محاكاة بعد.", 13, MUTED, false);
         LinearLayout.LayoutParams dr = matchWrap(); dr.topMargin = dp(9);
         dcLab.addView(dcResultText, dr);
@@ -421,6 +431,10 @@ public class MainActivity extends Activity {
             if (task.id.equals(activeExecutionTaskId)) activeExecutionTaskId = null;
             return;
         }
+        if ("simulate_lab".equals(plan.optString("action", ""))) {
+            showLabPlanConfirmation(task, plan);
+            return;
+        }
         StringBuilder preview = new StringBuilder("العملية: إنشاء الملفات وقراءتها للتحقق\n")
                 .append("المجلد: مساحة عمل التطبيق الخاصة\n\n");
         JSONArray plannedFiles = plan.optJSONArray("files");
@@ -492,6 +506,68 @@ public class MainActivity extends Activity {
                     activeExecutionTaskId = null;
                     aiReplyText.setText("أُلغي تنفيذ المهمة دون كتابة ملفات.");
                 })
+                .show();
+    }
+
+    private void showLabPlanConfirmation(AgentTaskStore.Task task, JSONObject plan) {
+        if (!store.contains(task.id) || !task.id.equals(activeExecutionTaskId)) {
+            if (task.id.equals(activeExecutionTaskId)) activeExecutionTaskId = null;
+            return;
+        }
+        String preview;
+        try { preview = plan.toString(2); }
+        catch (Exception error) { preview = plan.toString(); }
+        new AlertDialog.Builder(this)
+                .setTitle("مراجعة محاكاة المختبر")
+                .setMessage("هذه محاكاة DC حسابية لشبكة مقاومات ومصدر مثالي واحد، وليست اختباراً مادياً.\n\n" + preview)
+                .setPositiveButton("موافقة وتشغيل المحاكاة", (dialog, which) -> {
+                    if (!store.contains(task.id) || !task.id.equals(activeExecutionTaskId)) {
+                        activeExecutionTaskId = null;
+                        showMessage("المهمة تغيّرت", "أُلغيت المحاكاة لأن المهمة لم تعد موجودة.");
+                        return;
+                    }
+                    aiReplyText.setText("جارٍ تشغيل محرك DC المحلي…");
+                    networkExecutor.execute(() -> {
+                        try {
+                            JSONObject result = new AgentTaskToolRunner(this).execute(plan);
+                            String report = result.toString(2);
+                            if (!store.setExecutionResult(task.id, true, report))
+                                throw new IllegalStateException("تعذر حفظ نتيجة المحاكاة في المهمة.");
+                            runOnUiThread(() -> {
+                                if (!task.id.equals(activeExecutionTaskId)) return;
+                                activeExecutionTaskId = null;
+                                aiReplyText.setText("اكتملت المحاكاة الحسابية وحُفظت في سجل المختبر.\n" + report);
+                                dcResultText.setText(AgentLabRunStore.summary(this));
+                                renderTasks();
+                            });
+                        } catch (Exception error) {
+                            String message = error.getMessage() == null ? "تعذر تشغيل محرك المختبر" : error.getMessage();
+                            store.setExecutionResult(task.id, false, "فشلت المحاكاة: " + message);
+                            runOnUiThread(() -> {
+                                if (!task.id.equals(activeExecutionTaskId)) return;
+                                activeExecutionTaskId = null;
+                                aiReplyText.setText("تعذر تشغيل المحاكاة: " + message);
+                                renderTasks();
+                            });
+                        }
+                    });
+                })
+                .setNegativeButton("إلغاء", (dialog, which) -> {
+                    activeExecutionTaskId = null;
+                    aiReplyText.setText("أُلغيت المحاكاة دون تشغيل.");
+                }).show();
+    }
+
+    private void showLabRunHistory() {
+        JSONArray history = AgentLabRunStore.recent(this, 20);
+        String message;
+        try { message = history.toString(2); }
+        catch (Exception error) { message = history.toString(); }
+        if (history.length() == 0) message = "لا توجد نتائج محفوظة حتى الآن.";
+        new AlertDialog.Builder(this)
+                .setTitle("آخر نتائج ISLAM LAB")
+                .setMessage(message)
+                .setPositiveButton("إغلاق", null)
                 .show();
     }
 
