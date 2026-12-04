@@ -8,7 +8,7 @@ import java.security.MessageDigest;
 final class OnDeviceModelSpec {
     static final String FILE_NAME = "Qwen3-0.6B.litertlm";
     static final String DOWNLOAD_URL =
-            "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm";
+            "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/e6687177e00897731e7716267eebd4eba0dde7c2/Qwen3-0.6B.litertlm";
     static final long EXPECTED_BYTES = 613722264L;
     static final String EXPECTED_SHA256 =
             "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108";
