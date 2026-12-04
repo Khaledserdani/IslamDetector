@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
         circuitSpecInput = textInput("JSON: schema_version, name, ground, components", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         circuitSpecInput.setSingleLine(false); circuitSpecInput.setMinLines(5);
         circuitSpecInput.setGravity(Gravity.TOP | Gravity.LEFT);
-        circuitSpecInput.setText("{\\"schema_version\\":2,\\"name\\":\\"Islam circuit\\",\\"ground\\":\\"GND\\",\\"components\\":[{\\"ref\\":\\"R1\\",\\"type\\":\\"resistor\\",\\"pins\\":{\\"1\\":\\"VIN\\",\\"2\\":\\"GND\\"},\\"pin_numbers\\":{\\"1\\":\\"1\\",\\"2\\":\\"2\\"},\\"value\\":1000,\\"unit\\":\\"ohm\\",\\"rating\\":{\\"power_w\\":0.25}}]}");
+        circuitSpecInput.setText("{\"schema_version\":2,\"name\":\"Islam circuit\",\"ground\":\"GND\",\"components\":[{\"ref\":\"R1\",\"type\":\"resistor\",\"pins\":{\"1\":\"VIN\",\"2\":\"GND\"},\"pin_numbers\":{\"1\":\"1\",\"2\":\"2\"},\"value\":1000,\"unit\":\"ohm\",\"rating\":{\"power_w\":0.25}}]}");
         addInput(circuitPanel, circuitSpecInput);
         Button compileCircuit = actionButton("تحقق من الدارة وتوليد BOM وNetlist");
         compileCircuit.setOnClickListener(v -> compileCircuitSpec());
