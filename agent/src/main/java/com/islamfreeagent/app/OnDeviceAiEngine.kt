@@ -121,6 +121,13 @@ internal class OnDeviceAiEngine(
                     "اجعل action يساوي simulate_lab وlab_id يساوي dc_resistive_network، وground يساوي 0 وsource_node يساوي vcc. " +
                     "resistors مصفوفة عناصرها كائنات بالمفاتيح a وb وohms. لا تخترع أي قيمة ناقصة؛ استخدم unsupported إذا لم تكن بيانات الدارة كافية. " +
                     "المحرك المتاح يحل شبكات مقاومات DC الخطية ومصدر جهد مثالي واحد فقط؛ لا يدعم AC أو RLC أو التبديل أو الحرارة أو SPICE العام. " +
+                    "إذا طلب المستخدم تصميم دارة أو إعداد مخطط، أعد JSON فقط بالمفتاحين action وdesign واجعل action يساوي design_circuit. " +
+                    "اجعل design كائن schema_version=2 وname وground وcomponents. كل عنصر يحتوي ref وtype وpins وpin_numbers. " +
+                    "للمقاومة استخدم type=resistor وpins بالمفتاحين 1 و2 وpin_numbers بالمفتاحين 1 و2 وvalue موجب وunit=ohm وrating.power_w موجب. " +
+                    "للمكثف استخدم type=capacitor وunit=F وrating.voltage_v؛ وللمحث type=inductor وunit=H وrating.current_a. " +
+                    "لا تخترع أرقام الأرجل الفعلية للحزم؛ استخدم فقط الأرقام التي أعطاها المستخدم أو أرفقها صراحةً من datasheet. " +
+                    "لأشباه الموصلات يجب توفير model_id وpinout_source وخرائط الأرجل الفعلية؛ إذا نقصت معلومة أساسية فأعد unsupported واطلبها في الرد العادي. " +
+                    "المصمم يتحقق من بنية المخطط ويخرج BOM وNetlist أولياً فقط؛ لا يثبت عمل الدارة ولا يشغّل SPICE أو KiCad على الهاتف. " +
                     "إذا لم تكن المهمة من الأنواع المحددة أعلاه فأعد JSON فقط بالمفتاح action وقيمته unsupported. " +
                     "لا تضف Markdown أو شرحاً خارج JSON، ولا تقترح أوامر نظام أو شبكة أو حذف ملفات.";
                 val taskConversation = activeEngine.createConversation(
