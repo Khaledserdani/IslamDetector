@@ -9,6 +9,7 @@ on:
       - feature/islam-free-agent-phone-only-v6
       - feature/islam-free-agent-task-execution
       - feature/islam-free-agent-task-execution-fix
+      - release/islam-unified-local-ai-lab
     paths:
       - 'agent/**'
       - 'build.gradle'
@@ -32,7 +33,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: islam-free-agent-apk-${{ github.ref }}
@@ -129,6 +130,21 @@ jobs:
           echo "$SHA256  $APK" | tee agent-apk-sha256.txt
           echo "apk_sha256=$SHA256" >> "$GITHUB_OUTPUT"
           echo "apk_size=$(stat -c%s "$APK")" >> "$GITHUB_OUTPUT"
+
+      - name: Publish verified APK candidate for direct download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/islam-unified-local-ai-lab'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:12}"
+          TAG="islam-free-agent-candidate-${SHORT_SHA}"
+          gh release create "$TAG" agent/build/outputs/apk/debug/agent-debug.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "ISLAM FREE AGENT unified candidate ${SHORT_SHA}" \
+            --notes "Verified Android candidate built from ${GITHUB_SHA}. Install/test candidate; not a production-signed release." \
+            --prerelease
 
       - name: Write verification summary
         env:
