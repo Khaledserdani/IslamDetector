@@ -8,6 +8,7 @@ on:
       - feature/islam-free-agent-schedule-labs
       - feature/islam-free-agent-android-native
       - feature/islam-free-agent-phone-only-v6
+      - release/islam-unified-local-ai-lab
     paths:
       - 'agent/**'
       - 'tools/islam_agent/**'
@@ -78,7 +79,7 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          gradle --no-daemon :agent:testDebugUnitTest :agent:assembleDebug
+          gradle --no-daemon :lab:testDebugUnitTest :agent:testDebugUnitTest :agent:assembleDebug
           test -s agent/build/outputs/apk/debug/agent-debug.apk
           unzip -t agent/build/outputs/apk/debug/agent-debug.apk
 
@@ -116,6 +117,10 @@ jobs:
             test_lab_manager \
             test_lab_catalog \
             test_transient_circuit \
-            test_ac_network
+            test_ac_network \
+            test_task_queue test_ollama_client test_agent_policy test_tool_runner \
+            test_checkpoint test_checkpointed_runner test_local_agent test_local_workflow \
+            test_agent_cycle test_orchestrator test_review_pending test_bridge_server \
+            test_safe_writer test_work_schedule test_bridge_health test_ollama_preflight
 
 # Fresh push-triggered validation attempt after prior GitHub runner startup failures.
