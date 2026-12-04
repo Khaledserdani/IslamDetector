@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
         store = new AgentTaskStore(this);
         localAi = new OnDeviceAiEngine(getCacheDir().getAbsolutePath());
         buildScreen();
+        observeModelDownloadWork();
         loadSavedGitHubSettings();
         renderTasks();
     }
@@ -329,6 +330,39 @@ public class MainActivity extends Activity {
 
     private ResumableModelDownloader resumableDownloader;
     private boolean modelDownloadRunning = false;
+    private boolean modelDownloadObserverAttached = false;
+
+    private void observeModelDownloadWork() {
+        if (modelDownloadObserverAttached) return;
+        modelDownloadObserverAttached = true;
+        androidx.work.WorkManager.getInstance(getApplicationContext())
+                .getWorkInfosForUniqueWorkLiveData(ModelDownloadWorker.UNIQUE_WORK_NAME)
+                .observe(this, workInfos -> {
+                    boolean active = false;
+                    int progress = 0;
+                    if (workInfos != null) {
+                        for (androidx.work.WorkInfo info : workInfos) {
+                            androidx.work.WorkInfo.State state = info.getState();
+                            if (state == androidx.work.WorkInfo.State.ENQUEUED
+                                    || state == androidx.work.WorkInfo.State.RUNNING
+                                    || state == androidx.work.WorkInfo.State.BLOCKED) {
+                                active = true;
+                            }
+                            if (state == androidx.work.WorkInfo.State.RUNNING) {
+                                progress = Math.max(progress, info.getProgress()
+                                        .getInt(ModelDownloadWorker.KEY_PROGRESS, 0));
+                            }
+                        }
+                    }
+                    modelDownloadRunning = active;
+                    if (active && aiStatusText != null) {
+                        aiStatusText.setText("تنزيل Qwen3 جارٍ في الخلفية: " + progress + "%.");
+                    } else if (aiStatusText != null) {
+                        refreshModelStatus();
+                    }
+                });
+    }
+
 
     private void startModelDownload() {
         File file = modelFile();
