@@ -5,9 +5,14 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
 
+import androidx.work.Configuration;
+import androidx.work.testing.WorkManagerTestInitHelper;
+
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 
@@ -15,6 +20,11 @@ import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 public class MainActivitySmokeTest {
+    @Before public void initializeWorkManagerForActivityStartup() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+                RuntimeEnvironment.getApplication(), new Configuration.Builder().build());
+    }
+
     @Test public void activityLaunchesAndShowsOfflineLabControls() {
         try (ActivityController<MainActivity> controller =
                      Robolectric.buildActivity(MainActivity.class).setup()) {
