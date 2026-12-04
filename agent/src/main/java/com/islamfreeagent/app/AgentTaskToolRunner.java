@@ -16,11 +16,13 @@ final class AgentTaskToolRunner {
     private static final Pattern SAFE_NAME=Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,59}\\.txt");
     private static final int MAX_CONTENT_BYTES=16*1024, MAX_FILES=20;
     private final File workspace;
+    private final Context context;
     AgentTaskToolRunner(Context context) {
+        this.context = context.getApplicationContext();
         File external=context.getExternalFilesDir("agent_workspace");
         workspace=external!=null?external:new File(context.getFilesDir(),"agent_workspace");
     }
-    AgentTaskToolRunner(File workspace) { this.workspace=workspace; }
+    AgentTaskToolRunner(File workspace) { this.context = null; this.workspace=workspace; }
 
     static void validate(JSONObject plan) throws Exception {
         if(plan==null) throw new IllegalArgumentException("خطة التنفيذ فارغة");
