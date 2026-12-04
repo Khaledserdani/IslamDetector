@@ -620,6 +620,30 @@ public class MainActivity extends Activity {
         networkExecutor.execute(() -> {
             try {
                 AgentDcLab.Result result = AgentDcLab.solve("0", "vcc", volts, resistors);
+                JSONObject labInputs = new JSONObject();
+                JSONObject labOutputs = new JSONObject();
+                JSONArray resistorRows = new JSONArray();
+                JSONObject nodeVoltages = new JSONObject();
+                for (AgentDcLab.Resistor resistor : resistors) {
+                    resistorRows.put(new JSONObject().put("a", resistor.a)
+                            .put("b", resistor.b).put("ohms", resistor.ohms));
+                }
+                for (java.util.Map.Entry<String, Double> entry : result.nodeVoltages.entrySet()) {
+                    nodeVoltages.put(entry.getKey(), entry.getValue());
+                }
+                labInputs.put("lab_id", AgentLabRunner.DC_LAB_ID);
+                labInputs.put("ground", "0");
+                labInputs.put("source_node", "vcc");
+                labInputs.put("source_voltage_v", volts);
+                labInputs.put("resistors", resistorRows);
+                labOutputs.put("node_voltages_v", nodeVoltages);
+                labOutputs.put("source_current_a", result.sourceCurrentAmps);
+                labOutputs.put("max_kcl_residual_a", result.maximumKclResidualAmps);
+                boolean numericallyVerified = result.maximumKclResidualAmps <= 1.0e-8;
+                AgentLabRunStore.record(this, AgentLabRunner.DC_LAB_ID,
+                        AgentLabRunner.DC_ENGINE_VERSION, "manual_ui", labInputs, labOutputs,
+                        numericallyVerified, "فحص KCL؛ أقصى متبقي تيار = "
+                                + String.format(java.util.Locale.US, "%.6e A", result.maximumKclResidualAmps));
                 StringBuilder report = new StringBuilder("النتيجة — جهد العقد:\n");
                 for (java.util.Map.Entry<String, Double> entry : result.nodeVoltages.entrySet()) {
                     report.append(entry.getKey()).append(" = ")
