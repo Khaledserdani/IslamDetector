@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private TextView dcResultText;
     private EditText circuitSpecInput;
     private TextView circuitResultText;
+    private AgentGroundMapView groundMapView;
     private TextView aiStatusText;
     private TextView aiReplyText;
     private EditText aiPromptInput;
@@ -202,6 +203,27 @@ public class MainActivity extends Activity {
         openFullLab.setOnClickListener(v -> startActivity(new Intent(this, com.islamlab.app.MainActivity.class)));
         fullLabPanel.addView(openFullLab, actionButtonParams());
         addPanel(page, fullLabPanel, 12);
+
+        LinearLayout mapPanel = panel();
+        mapPanel.addView(text("خريطة المسح ثلاثية الأبعاد", 17, Color.WHITE, true), matchWrap());
+        mapPanel.addView(text("شبكة مرجعية نسبية مع تكبير ومقياس يدوي/تلقائي. لا تعرض طبقات تربة أو فراغات أو معادن قبل وصول قراءات مكانية حقيقية ومعايرة.", 12, MUTED, false), matchWrap());
+        groundMapView = new AgentGroundMapView(this);
+        LinearLayout.LayoutParams mapParams = matchWrap();
+        mapParams.height = dp(250);
+        mapPanel.addView(groundMapView, mapParams);
+        LinearLayout mapControls = new LinearLayout(this);
+        mapControls.setOrientation(LinearLayout.HORIZONTAL);
+        Button zoomIn = actionButton("+ تكبير");
+        zoomIn.setOnClickListener(v -> groundMapView.zoomIn());
+        Button zoomOut = actionButton("- تصغير");
+        zoomOut.setOnClickListener(v -> groundMapView.zoomOut());
+        Button autoScale = actionButton("مقياس تلقائي");
+        autoScale.setOnClickListener(v -> groundMapView.useAutomaticScale());
+        mapControls.addView(zoomIn, new LinearLayout.LayoutParams(0, dp(46), 1));
+        mapControls.addView(zoomOut, new LinearLayout.LayoutParams(0, dp(46), 1));
+        mapControls.addView(autoScale, new LinearLayout.LayoutParams(0, dp(46), 1));
+        mapPanel.addView(mapControls, matchWrap());
+        addPanel(page, mapPanel, 12);
 
         addLocalAiPanel(page);
         addGitHubPanel(page);
