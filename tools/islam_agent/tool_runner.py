@@ -37,7 +37,7 @@ AGENT_TEST_MODULES = (
     "test_task_queue", "test_ollama_client", "test_agent_policy",
     "test_tool_runner", "test_checkpoint", "test_checkpointed_runner",
     "test_local_agent", "test_local_workflow", "test_agent_cycle",
-    "test_orchestrator", "test_review_pending", "test_bridge_server",
+    "test_orchestrator", "test_review_pending", "test_bridge_server", "test_bridge_health", "test_ollama_preflight",
     "test_safe_writer", "test_work_schedule", "test_lab_manager", "test_lab_catalog", "test_transient_circuit", "test_ac_network", "test_circuit_design", "test_circuit_components", "test_kicad_export", "test_kicad_validation",
 )
 
@@ -127,7 +127,7 @@ class SafeToolRunner:
         elif target == "android_unit_tests":
             if not shutil.which("gradle"):
                 raise ToolExecutionError("Gradle is not installed; Android source changes cannot be approved for upload")
-            command = ["gradle", "--no-daemon", ":agent:testDebugUnitTest", ":agent:assembleDebug"]
+            command = ["gradle", "--no-daemon", ":lab:testDebugUnitTest", ":agent:testDebugUnitTest", ":agent:assembleDebug"]
             cwd = self.root
             timeout = ANDROID_TEST_TIMEOUT_SECONDS
         else:
