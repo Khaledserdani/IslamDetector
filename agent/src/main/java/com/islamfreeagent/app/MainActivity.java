@@ -1,6 +1,8 @@
 package com.islamfreeagent.app;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -26,6 +28,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
+    private static final int REQUEST_IMPORT_MODEL = 7104;
     private static final int BG = Color.rgb(8, 16, 29);
     private static final int PANEL = Color.rgb(19, 33, 51);
     private static final int MUTED = Color.rgb(157, 177, 199);
@@ -198,7 +201,11 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams detailsLp = matchWrap(); detailsLp.topMargin = dp(7);
         ai.addView(details, detailsLp);
 
-        Button importVipX = actionButton("استيراد النموذج الموجود في VIP X دون إعادة تنزيله");\n        importVipX.setOnClickListener(v -> importModelFromVipX());\n        ai.addView(importVipX, actionButtonParams());\n\n        Button download = actionButton("تنزيل / استكمال النموذج دون فقدان التقدم");
+        Button importLocal = actionButton("استيراد ملف النموذج المحلي من الهاتف");
+        importLocal.setOnClickListener(v -> chooseLocalModelFile());
+        ai.addView(importLocal, actionButtonParams());
+
+        Button download = actionButton("تنزيل / استكمال النموذج دون فقدان التقدم");
         download.setOnClickListener(v -> startModelDownload());
         ai.addView(download, actionButtonParams());
 
@@ -253,48 +260,53 @@ public class MainActivity extends Activity {
     private ResumableModelDownloader resumableDownloader;
     private boolean modelDownloadRunning = false;
 
-    private void importModelFromVipX() {
-        File file = modelFile();
-        if (file == null) {
-            aiStatusText.setText("مساحة ملفات التطبيق غير متاحة.");
-            return;
-        }
+    private void chooseLocalModelFile() {
         if (modelDownloadRunning) {
             aiStatusText.setText("هناك عملية نموذج جارية بالفعل؛ لن نبدأ عملية ثانية.");
             return;
         }
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/octet-stream");
+        intent.putExtra(Intent.EXTRA_TITLE, OnDeviceModelSpec.FILE_NAME);
+        startActivityForResult(intent, REQUEST_IMPORT_MODEL);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_IMPORT_MODEL || resultCode != RESULT_OK || data == null) return;
+        Uri selected = data.getData();
+        if (selected == null) {
+            aiStatusText.setText("لم يتم اختيار ملف.");
+            return;
+        }
+        File destination = modelFile();
+        if (destination == null) {
+            aiStatusText.setText("مساحة ملفات التطبيق غير متاحة.");
+            return;
+        }
         modelDownloadRunning = true;
-        aiStatusText.setText("جارٍ البحث عن نموذج Qwen3 المحفوظ داخل VIP X…");
+        aiStatusText.setText("جارٍ استيراد ملف النموذج المحلي وفحصه…");
         modelExecutor.execute(() -> {
-            try {
-                if (file.isFile() && OnDeviceModelSpec.isValid(file)) {
-                    runOnUiThread(() -> {
-                        modelDownloadRunning = false;
-                        aiStatusText.setText("النموذج موجود وسليم داخل إسلام بالفعل.");
-                        verifyAndLoadModel();
-                    });
-                    return;
-                }
-                VipxModelImporter.importModel(this, file, (copied, total) -> {
+            try (java.io.InputStream input = getContentResolver().openInputStream(selected)) {
+                if (input == null) throw new java.io.IOException("تعذر فتح الملف المختار");
+                LocalModelFileImporter.importModel(input, destination, (copied, total) -> {
                     long percent = total > 0 ? copied * 100L / total : 0L;
-                    runOnUiThread(() -> {
-                        if (aiStatusText != null) {
-                            aiStatusText.setText("استيراد النموذج من VIP X دون إنترنت: "
-                                    + percent + "% • " + copied / (1024 * 1024) + " / "
-                                    + total / (1024 * 1024) + " MB");
-                        }
-                    });
+                    runOnUiThread(() -> aiStatusText.setText(
+                            "استيراد النموذج: " + percent + "% • "
+                                    + copied / (1024 * 1024) + " / " + total / (1024 * 1024) + " MB"));
                 });
                 runOnUiThread(() -> {
                     modelDownloadRunning = false;
-                    aiStatusText.setText("تم نقل ملف النموذج من VIP X وفحص بصمته. جارٍ تشغيله…");
+                    aiStatusText.setText("تم استيراد النموذج والتحقق من بصمته. جارٍ اختبار الذكاء المحلي…");
                     verifyAndLoadModel();
                 });
             } catch (Exception error) {
                 modelDownloadRunning = false;
                 runOnUiThread(() -> aiStatusText.setText(
-                        "تعذر استيراد النموذج من VIP X: " + error.getMessage()
-                                + "\nإذا لم يكن النموذج منزّلاً هناك، يمكنك تنزيله هنا مرة واحدة."));
+                        "تعذر استيراد ملف النموذج: " + error.getMessage()
+                                + "\nاختر ملف Qwen3 الصحيح أو استخدم التنزيل المباشر."));
             }
         });
     }
