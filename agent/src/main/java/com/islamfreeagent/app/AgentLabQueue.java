@@ -29,6 +29,7 @@ final class AgentLabQueue {
         String id = UUID.randomUUID().toString();
         try {
             job.put("id", id);
+            job.put("job_type", "dc_resistive");
             job.put("volts", volts);
             job.put("status", "pending");
             job.put("attempts", 0);
@@ -47,6 +48,68 @@ final class AgentLabQueue {
         }
         save(prefs, jobs);
         return id;
+    }
+
+    /** Persist a validated shared-coil Mono Spiral calculation for automatic, non-actuating lab work. */
+    static synchronized String enqueueMonoSpiral(Context context, MonoSpiralPiPulseInput input) {
+        if (input == null) throw new IllegalArgumentException("إعداد محاكاة Mono Spiral مطلوب");
+        input.validate();
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        JSONArray jobs = read(prefs);
+        if (jobs.length() >= MAX_JOBS) throw new IllegalStateException("قائمة المختبر ممتلئة (100 تجربة)");
+        String id = UUID.randomUUID().toString();
+        JSONObject job = new JSONObject();
+        try {
+            job.put("id", id);
+            job.put("job_type", "mono_spiral_pi");
+            job.put("model_version", "shared_mono_spiral_rl_v1");
+            job.put("status", "pending");
+            job.put("attempts", 0);
+            job.put("coil_resistance_ohm", input.coilResistanceOhm);
+            job.put("coil_inductance_h", input.coilInductanceH);
+            job.put("target_resistance_ohm", input.targetResistanceOhm);
+            job.put("target_inductance_h", input.targetInductanceH);
+            job.put("mutual_inductance_h", input.mutualInductanceH);
+            job.put("supply_voltage_v", input.supplyVoltageV);
+            job.put("pulse_width_s", input.pulseWidthS);
+            job.put("clamp_resistance_ohm", input.clampResistanceOhm == null
+                    ? JSONObject.NULL : input.clampResistanceOhm);
+            job.put("clamp_voltage_v", input.clampVoltageV == null
+                    ? JSONObject.NULL : input.clampVoltageV);
+            job.put("driver_series_resistance_ohm", input.driverSeriesResistanceOhm);
+            job.put("afe_recovery_s", input.afeRecoveryS);
+            job.put("sample_start_s", input.sampleStartS);
+            job.put("sample_stop_s", input.sampleStopS);
+            job.put("time_step_s", input.timeStepS);
+            jobs.put(job);
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+        save(prefs, jobs);
+        return id;
+    }
+
+    static MonoSpiralPiPulseInput monoSpiralInputFromJob(JSONObject job) throws JSONException {
+        Object clampRValue = job.opt("clamp_resistance_ohm");
+        Object clampVValue = job.opt("clamp_voltage_v");
+        Double clampR = clampRValue == null || clampRValue == JSONObject.NULL
+                ? null : ((Number) clampRValue).doubleValue();
+        Double clampV = clampVValue == null || clampVValue == JSONObject.NULL
+                ? null : ((Number) clampVValue).doubleValue();
+        return new MonoSpiralPiPulseInput(
+                job.getDouble("coil_resistance_ohm"),
+                job.getDouble("coil_inductance_h"),
+                job.getDouble("target_resistance_ohm"),
+                job.getDouble("target_inductance_h"),
+                job.getDouble("mutual_inductance_h"),
+                job.getDouble("supply_voltage_v"),
+                job.getDouble("pulse_width_s"),
+                clampR, clampV,
+                job.getDouble("driver_series_resistance_ohm"),
+                job.getDouble("afe_recovery_s"),
+                job.getDouble("sample_start_s"),
+                job.getDouble("sample_stop_s"),
+                job.getDouble("time_step_s"));
     }
 
     static synchronized JSONObject nextPending(Context context) {
