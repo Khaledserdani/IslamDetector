@@ -83,7 +83,9 @@ public final class MonoSpiralPiPulseEngine {
 
     private static State derivative(double i1, double i2, MonoSpiralPiPulseInput p,
                                      double sourceV, double seriesR, double clampDropV) {
-        double a = sourceV - seriesR * i1 - clampDropV;
+        // A one-way voltage clamp conducts only while primary current is positive.
+        double activeClampDrop = i1 > 0.0 ? clampDropV : 0.0;
+        double a = sourceV - seriesR * i1 - activeClampDrop;
         double b = -p.targetResistanceOhm * i2;
         double determinant = p.coilInductanceH * p.targetInductanceH
                 - p.mutualInductanceH * p.mutualInductanceH;
@@ -137,14 +139,27 @@ public final class MonoSpiralPiPulseEngine {
                 10.0 * p.coilInductanceH / (p.coilResistanceOhm + clampR), 20e-6);
         int clampSteps = (int)Math.ceil(clampDuration / p.timeStepS);
         double clampElapsed = 0.0;
+        boolean primaryIsolated = false;
+        double targetTauForClamp = p.targetInductanceH / p.targetResistanceOhm;
         for (int n = 0; n < clampSteps; n++) {
             double h = Math.min(p.timeStepS, clampDuration - clampElapsed);
-            double drop = p.clampVoltageV == null ? 0.0 : p.clampVoltageV;
-            State next = rk4(i1, i2, h, p, 0.0,
-                    p.coilResistanceOhm + clampR, drop);
-            i1 = next.coil;
-            i2 = next.target;
-            if (i1 < 0.0) i1 = 0.0; // one-way clamp; no reverse primary current
+            if (primaryIsolated) {
+                // Once a one-way clamp extinguishes primary current, isolate
+                // the shared winding; only target eddy current continues.
+                i1 = 0.0;
+                i2 *= Math.exp(-h / targetTauForClamp);
+            } else {
+                double drop = p.clampVoltageV == null ? 0.0 : p.clampVoltageV;
+                State next = rk4(i1, i2, h, p, 0.0,
+                        p.coilResistanceOhm + clampR, drop);
+                i2 = next.target;
+                if (next.coil <= 0.0) {
+                    i1 = 0.0;
+                    primaryIsolated = true;
+                } else {
+                    i1 = next.coil;
+                }
+            }
             clampElapsed += h;
             elapsed = p.pulseWidthS + clampElapsed;
             add(rows, elapsed, i1, i2, 0.0, 1.0, false, p.pulseWidthS);
