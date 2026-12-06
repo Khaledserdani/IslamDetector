@@ -389,7 +389,7 @@ public class MainActivity extends Activity {
                     + percent + "% • " + saved / (1024 * 1024) + " / "
                     + OnDeviceModelSpec.EXPECTED_BYTES / (1024 * 1024) + " MB");
         } else {
-            aiStatusText.setText("النموذج غير موجود هنا بعد. جرّب استيراده من VIP X أولاً، أو نزّله عبر Wi-Fi.");
+            aiStatusText.setText("النموذج غير موجود داخل إسلام بعد. اختر ملفه المحلي أو نزّله عبر Wi-Fi.");
         }
     }
 
