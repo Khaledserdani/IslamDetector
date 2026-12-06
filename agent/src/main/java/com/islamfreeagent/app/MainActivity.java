@@ -580,22 +580,7 @@ public class MainActivity extends Activity {
         run.setOnClickListener(v -> {
             final MonoSpiralPiPulseInput input;
             try {
-                Double clampResistance = optionalValue(clampR);
-                Double clampVoltage = optionalValue(clampV);
-                input = new MonoSpiralPiPulseInput(
-                        requiredValue(coilR, "Rcoil"),
-                        requiredValue(coilL, "Lcoil") * 1e-6,
-                        requiredValue(targetR, "Rtarget"),
-                        requiredValue(targetL, "Ltarget") * 1e-6,
-                        requiredValue(mutual, "M") * 1e-6,
-                        requiredValue(supply, "جهد التغذية"),
-                        requiredValue(pulse, "عرض النبضة") * 1e-6,
-                        clampResistance, clampVoltage,
-                        requiredValue(driverR, "مقاومة السائق"),
-                        requiredValue(recovery, "تعافي AFE") * 1e-6,
-                        requiredValue(sampleStart, "بداية نافذة الاستقبال") * 1e-6,
-                        requiredValue(sampleStop, "نهاية نافذة الاستقبال") * 1e-6,
-                        requiredValue(step, "dt") * 1e-6);
+                input = readMonoSpiralInput(fields);
             } catch (Exception error) {
                 output.setText("مدخلات غير صالحة: " + error.getMessage());
                 return;
@@ -606,11 +591,11 @@ public class MainActivity extends Activity {
                     MonoSpiralPiPulseEngine.Result result = MonoSpiralPiPulseEngine.simulate(input);
                     int activeSamples = 0;
                     for (boolean active : result.rxSampleActive) if (active) activeSamples++;
-                    String report = "نتيجة النموذج الحسابي — ليست نتيجة قياس عتادي\n"
+                    String report = "نتيجة النموذج الحسابي — ليست نتيجة قياس عتادي\\n"
                             + String.format(java.util.Locale.US,
-                            "تيار الملف عند إطفاء النبضة: %.6f A\nأقصى تيار الملف: %.6f A\n"
-                                    + "أقصى تيار هدف مكافئ: %.6f A\nأقصى جهد RX داخل نافذة العينة: %.9f V\n"
-                                    + "عدد عينات الاستقبال: %d\n",
+                            "تيار الملف عند إطفاء النبضة: %.6f A\\nأقصى تيار الملف: %.6f A\\n"
+                                    + "أقصى تيار هدف مكافئ: %.6f A\\nأقصى جهد RX داخل نافذة العينة: %.9f V\\n"
+                                    + "عدد عينات الاستقبال: %d\\n",
                             result.coilCurrentAtTurnoffA, result.peakCoilCurrentA,
                             result.peakTargetCurrentA, result.peakRxVoltageV, activeSamples)
                             + "ملاحظة: لا تستخدم هذه الأرقام لضبط مرحلة القدرة قبل نمذجة MOSFET/TVS والحرارة والتحقق العتادي.";
@@ -621,7 +606,41 @@ public class MainActivity extends Activity {
             });
         });
         mono.addView(run, actionButtonParams());
+        Button queue = actionButton("إضافة المحاكاة إلى التشغيل التلقائي");
+        queue.setOnClickListener(v -> {
+            try {
+                MonoSpiralPiPulseInput input = readMonoSpiralInput(fields);
+                String id = AgentLabQueue.enqueueMonoSpiral(this, input);
+                AgentLabScheduler.kick(this);
+                output.setText("حُفظت المحاكاة في الطابور وبدأ طلب تشغيلها عبر Android WorkManager. المعرّف: "
+                        + id + "\\n" + AgentLabQueue.summary(this)
+                        + "\\nالتنفيذ خاضع لجدولة Android وتوفير الطاقة.");
+            } catch (Exception error) {
+                output.setText("تعذر إدراج المحاكاة: " + error.getMessage());
+            }
+        });
+        mono.addView(queue, actionButtonParams());
         addPanel(parent, mono, 12);
+    }
+
+    private MonoSpiralPiPulseInput readMonoSpiralInput(EditText[] fields) {
+        if (fields == null || fields.length != 14) {
+            throw new IllegalArgumentException("حقول Mono Spiral غير مكتملة");
+        }
+        return new MonoSpiralPiPulseInput(
+                requiredValue(fields[0], "Rcoil"),
+                requiredValue(fields[1], "Lcoil") * 1e-6,
+                requiredValue(fields[2], "Rtarget"),
+                requiredValue(fields[3], "Ltarget") * 1e-6,
+                requiredValue(fields[4], "M") * 1e-6,
+                requiredValue(fields[5], "جهد التغذية"),
+                requiredValue(fields[6], "عرض النبضة") * 1e-6,
+                optionalValue(fields[7]), optionalValue(fields[8]),
+                requiredValue(fields[9], "مقاومة السائق"),
+                requiredValue(fields[10], "تعافي AFE") * 1e-6,
+                requiredValue(fields[11], "بداية نافذة الاستقبال") * 1e-6,
+                requiredValue(fields[12], "نهاية نافذة الاستقبال") * 1e-6,
+                requiredValue(fields[13], "dt") * 1e-6);
     }
 
     private double requiredValue(EditText field, String label) {
