@@ -32,8 +32,10 @@ public class AgentLabQueueTest {
         assertEquals(id, pending.getString("id"));
         assertEquals("pending", pending.getString("status"));
 
+        JSONObject claim = AgentLabQueue.claimNext(context, 1000L);
+        assertNotNull(claim);
         JSONObject result = new JSONObject().put("mid_voltage_v", 5.0);
-        AgentLabQueue.finish(context, id, result, null);
+        assertTrue(AgentLabQueue.finish(context, id, claim.getString("claim_token"), result, null));
         assertNull(AgentLabQueue.nextPending(context));
         assertTrue(AgentLabQueue.summary(context).contains("مكتملة: 1"));
     }
@@ -53,19 +55,35 @@ public class AgentLabQueueTest {
     @Test public void staleClaimIsRecoveredAfterWorkerInterruption() throws Exception {
         String id = AgentLabQueue.enqueue(context, 10.0, Arrays.asList(
                 new AgentDcLab.Resistor("vcc", "0", 1000.0)));
-        assertNotNull(AgentLabQueue.claimNext(context, 1000L));
+        JSONObject first = AgentLabQueue.claimNext(context, 1000L);
+        assertNotNull(first);
         assertNull(AgentLabQueue.claimNext(context, 1000L + AgentLabQueue.CLAIM_TIMEOUT_MS - 1L));
         JSONObject recovered = AgentLabQueue.claimNext(context, 1000L + AgentLabQueue.CLAIM_TIMEOUT_MS);
         assertNotNull(recovered);
         assertEquals(id, recovered.getString("id"));
         assertEquals("running", recovered.getString("status"));
+        assertNotEquals(first.getString("claim_token"), recovered.getString("claim_token"));
         assertEquals(1000L + AgentLabQueue.CLAIM_TIMEOUT_MS, recovered.getLong("claimed_at_ms"));
+    }
+
+    @Test public void staleWorkerCannotOverwriteRecoveredClaim() throws Exception {
+        String id = AgentLabQueue.enqueue(context, 10.0, Arrays.asList(
+                new AgentDcLab.Resistor("vcc", "0", 1000.0)));
+        JSONObject oldClaim = AgentLabQueue.claimNext(context, 1000L);
+        JSONObject newClaim = AgentLabQueue.claimNext(context, 1000L + AgentLabQueue.CLAIM_TIMEOUT_MS);
+        assertNotNull(newClaim);
+        assertFalse(AgentLabQueue.finish(context, id, oldClaim.getString("claim_token"),
+                new JSONObject().put("wrong", true), null));
+        assertTrue(AgentLabQueue.finish(context, id, newClaim.getString("claim_token"),
+                new JSONObject().put("correct", true), null));
     }
 
     @Test public void failedExperimentIsRecordedAndNotRepeated() throws Exception {
         String id = AgentLabQueue.enqueue(context, 5.0, Arrays.asList(
                 new AgentDcLab.Resistor("vcc", "0", 1000.0)));
-        AgentLabQueue.finish(context, id, null, "simulated failure");
+        JSONObject claim = AgentLabQueue.claimNext(context, 1000L);
+        assertTrue(AgentLabQueue.finish(context, id, claim.getString("claim_token"), null,
+                "simulated failure"));
         assertNull(AgentLabQueue.nextPending(context));
         assertTrue(AgentLabQueue.summary(context).contains("فاشلة: 1"));
     }
@@ -79,5 +97,25 @@ public class AgentLabQueueTest {
         } catch (IllegalArgumentException expected) {
             assertTrue(AgentLabQueue.summary(context).contains("انتظار: 0"));
         }
+    }
+
+    @Test public void corruptQueueIsNotSilentlyResetOrOverwritten() {
+        context.getSharedPreferences("islam_free_agent_lab", Context.MODE_PRIVATE)
+                .edit().putString("dc_queue", "{broken-json").commit();
+        try {
+            AgentLabQueue.summary(context);
+            fail("corrupt queue must be surfaced rather than silently treated as empty");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("تالفة"));
+        }
+        assertEquals("{broken-json", context.getSharedPreferences(
+                "islam_free_agent_lab", Context.MODE_PRIVATE).getString("dc_queue", ""));
+    }
+
+    @Test public void clockMovingBackwardsDoesNotStealAClaim() throws Exception {
+        AgentLabQueue.enqueue(context, 10.0, Arrays.asList(
+                new AgentDcLab.Resistor("vcc", "0", 1000.0)));
+        assertNotNull(AgentLabQueue.claimNext(context, 5000L));
+        assertNull(AgentLabQueue.claimNext(context, 1000L));
     }
 }
