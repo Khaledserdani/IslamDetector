@@ -25,7 +25,7 @@ static void test_nonzero_coil_current_blocks_arm(void)
 }
 static void test_bad_sequence_latches_fault(void)
 {
-    islam2_pi_fsm_t f; islam2_pi_interlocks_t i = safe_inputs();
+    islam2_pi_fsm_t f;
     islam2_pi_fsm_init(&f, 100U);
     assert(!islam2_pi_fsm_turnoff(&f));
     assert(f.state == ISLAM2_PI_FAULT_LATCHED);
