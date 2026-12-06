@@ -90,4 +90,26 @@ public class ResumableModelDownloaderTest {
             assertTrue(second.getHeader("Range").startsWith("bytes="));
         }
     }
+
+    @Test public void replacesExistingModelWithoutDeletingItBeforeAtomicRename() throws Exception {
+        File directory = Files.createTempDirectory("islam-atomic-model").toFile();
+        File destination = new File(directory, OnDeviceModelSpec.FILE_NAME);
+        Files.write(destination.toPath(), "old-model".getBytes(StandardCharsets.UTF_8));
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(200).setBody("new-model!"));
+            server.start();
+            AtomicReference<File> completed = new AtomicReference<>();
+            AtomicReference<String> failure = new AtomicReference<>();
+            new ResumableModelDownloader(directory, server.url("/model").toString(), 10L)
+                    .download(new ResumableModelDownloader.Listener() {
+                        @Override public void onProgress(long downloaded, long total, String message) {}
+                        @Override public void onComplete(File modelFile) { completed.set(modelFile); }
+                        @Override public void onFailure(String message, long preservedBytes) { failure.set(message); }
+                    });
+            assertNull(failure.get());
+            assertNotNull(completed.get());
+            assertEquals("new-model!", new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
+            assertFalse(new File(directory, OnDeviceModelSpec.FILE_NAME + ".part").exists());
+        }
+    }
 }
