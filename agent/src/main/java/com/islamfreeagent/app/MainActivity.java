@@ -133,11 +133,11 @@ public class MainActivity extends Activity {
         Button queueDc = actionButton("حفظ التجربة لتعمل ليلاً");
         queueDc.setOnClickListener(v -> enqueueDcLab());
         dcLab.addView(queueDc, actionButtonParams());
-        Button enableNight = actionButton("تفعيل الجدولة الليلية 20:00–06:00");
+        Button enableNight = actionButton("تفعيل التشغيل التلقائي المستمر");
         enableNight.setOnClickListener(v -> {
             try {
                 AgentLabScheduler.enable(this);
-                dcResultText.setText("تم تفعيل الجدولة الدورية؛ التنفيذ داخل نافذة الجزائر الليلية فقط، وقد يؤخر Android وقت التشغيل.");
+                dcResultText.setText("تم تفعيل التشغيل التلقائي؛ يفحص قائمة التجارب دورياً كل 15 دقيقة تقريباً دون توقف عند الساعة 06:00. قد يؤخر Android وقت التشغيل حسب البطارية والنظام.");
             } catch (Exception error) {
                 dcResultText.setText("تعذر تفعيل الجدولة: " + error.getMessage());
             }
