@@ -11,7 +11,7 @@ import java.util.concurrent.Executors
 
 /**
  * Owns LiteRT-LM on one worker thread. No network inference, cloud API, or computer bridge.
- * Reuses the verified Qwen3 LiteRT-LM artifact shared by VIP X or downloaded once locally.
+ * Runs the pinned Qwen3 LiteRT-LM artifact from ISLAM's own private app storage.
  */
 internal class OnDeviceAiEngine(
     private val cacheDirectory: String
