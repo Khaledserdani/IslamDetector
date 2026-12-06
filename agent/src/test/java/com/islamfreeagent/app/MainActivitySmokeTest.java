@@ -26,7 +26,7 @@ public class MainActivitySmokeTest {
             assertTrue(findButton(root, "تشغيل محاكاة DC على الهاتف"));
             assertTrue(findButton(root, "إضافة التجربة إلى قائمة التشغيل التلقائي"));
             assertTrue(findButton(root, "تفعيل التشغيل التلقائي المستمر"));
-            assertTrue(findButton(root, "إيقاف التشغيل التلقائي"));
+            assertTrue(findButton(root, "إيقاف الجدولة الليلية"));
             assertTrue(findText(root, "الذكاء الاصطناعي المحلي — Qwen3 0.6B"));
             assertTrue(findButton(root, "تنزيل / استكمال النموذج دون فقدان التقدم"));
             assertTrue(findTextContaining(root, "التنزيل قابل للاستكمال بعد انقطاع الإنترنت"));
