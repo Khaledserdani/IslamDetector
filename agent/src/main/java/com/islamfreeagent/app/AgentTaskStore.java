@@ -19,17 +19,26 @@ final class AgentTaskStore {
         preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
     synchronized List<Task> all() {
-        ArrayList<Task> tasks = new ArrayList<>();
+        final JSONArray array;
         try {
-            JSONArray array = new JSONArray(preferences.getString(KEY_TASKS, "[]"));
-            for (int i=0;i<array.length();i++) {
-                JSONObject item=array.optJSONObject(i); if(item==null) continue;
-                String id=item.optString("id",""), title=item.optString("title","").trim();
-                String description=item.optString("description",title);
-                if(id.isEmpty()||title.isEmpty()) continue;
-                tasks.add(new Task(id,title,description,item.optBoolean("done",false),item.optString("result","")));
+            array = new JSONArray(preferences.getString(KEY_TASKS, "[]"));
+        } catch (JSONException error) {
+            throw new IllegalStateException("تعذر قراءة سجل المهام المحفوظ؛ لم نحذف البيانات أو نستبدلها.", error);
+        }
+        ArrayList<Task> tasks = new ArrayList<>();
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject item = array.optJSONObject(i);
+            if (item == null) {
+                throw new IllegalStateException("سجل المهام يحتوي عنصراً غير صالح عند الموضع " + i + "؛ حُفظت البيانات الأصلية.");
             }
-        } catch(JSONException ignored) { }
+            String id = item.optString("id", "").trim();
+            String title = item.optString("title", "").trim();
+            String description = item.optString("description", title);
+            if (id.isEmpty() || title.isEmpty()) {
+                throw new IllegalStateException("سجل المهام يحتوي مهمة ناقصة عند الموضع " + i + "؛ حُفظت البيانات الأصلية.");
+            }
+            tasks.add(new Task(id, title, description, item.optBoolean("done", false), item.optString("result", "")));
+        }
         return tasks;
     }
     synchronized Task add(String title) { return add(title,title); }
