@@ -82,7 +82,9 @@ bool islam2_pi_fsm_begin_rx(islam2_pi_fsm_t *fsm, const islam2_pi_interlocks_t *
         islam2_pi_fsm_latch_fault(fsm, ISLAM2_PI_FAULT_BAD_SEQUENCE);
         return false;
     }
-    if (interlocks == NULL || !interlocks->rx_input_safe || !interlocks->hardware_kill_clear) {
+    /* RX is not enabled until the primary current is confirmed at zero
+       and every shared safety interlock is still healthy. */
+    if (!interlocks_allow_arm(interlocks) || !interlocks->rx_input_safe) {
         islam2_pi_fsm_latch_fault(fsm, ISLAM2_PI_FAULT_INTERLOCK);
         return false;
     }
