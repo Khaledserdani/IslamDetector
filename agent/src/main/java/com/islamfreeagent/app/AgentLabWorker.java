@@ -26,7 +26,7 @@ public final class AgentLabWorker extends Worker {
                 AgentWorkWindow.DEFAULT_START, AgentWorkWindow.DEFAULT_END)) {
             return Result.success();
         }
-        JSONObject job = AgentLabQueue.nextPending(getApplicationContext());
+        JSONObject job = AgentLabQueue.claimNext(getApplicationContext(), System.currentTimeMillis());
         if (job == null) return Result.success();
         String id = job.optString("id", "");
         try {
