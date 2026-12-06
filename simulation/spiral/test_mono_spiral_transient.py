@@ -51,6 +51,37 @@ class CoupledTransientTests(unittest.TestCase):
         rows = simulate(self.coil, target, self.pulse)
         self.assertEqual(window_peak_abs(rows, 0.0, 1e-9), 0.0)
 
+    def test_afe_recovery_blanks_rx_and_target_current_decays(self):
+        target = Target(0.05, 20e-6, 5e-6)
+        pulse = Pulse(
+            sample_start_s=5e-6,
+            sample_stop_s=80e-6,
+            afe_recovery_s=40e-6,
+            time_step_s=0.5e-6,
+        )
+        rows = simulate(self.coil, target, pulse)
+        recovery = [row for row in rows if row["phase"] == 1.5]
+        rx_rows = [row for row in rows if row["phase"] == 2.0]
+        self.assertGreater(len(recovery), 0)
+        self.assertTrue(all(not row["rx_sample_active"] for row in recovery))
+        self.assertTrue(all("rx_voltage_v" not in row for row in recovery))
+        self.assertLess(
+            abs(recovery[-1]["target_current_a"]),
+            abs(recovery[0]["target_current_a"]),
+        )
+        self.assertGreater(len(rx_rows), 0)
+        self.assertGreaterEqual(
+            rx_rows[0]["time_s"] - recovery[-1]["time_s"], 0.0
+        )
+        active = [row for row in rx_rows if row["rx_sample_active"]]
+        self.assertGreater(len(active), 0)
+        self.assertGreaterEqual(active[0]["rx_elapsed_s"], pulse.sample_start_s)
+
+    def test_negative_afe_recovery_is_rejected(self):
+        pulse = Pulse(afe_recovery_s=-1e-6)
+        with self.assertRaises(ValueError):
+            pulse.validate()
+
 
 if __name__ == "__main__":
     unittest.main()
