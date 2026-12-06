@@ -141,29 +141,45 @@ def simulate(coil: Coil, target: Target, pulse: Pulse) -> list[dict[str, float]]
         (coil.resistance_ohm + pulse.clamp_resistance_ohm),
         20e-6,
     )
-    total = pulse.on_time_s + t_decay
-    steps = math.ceil(total / dt)
     i1 = 0.0
     i2 = 0.0
-    rows: list[dict[str, float]] = []
+    rows: list[dict[str, float]] = [{
+        "time_s": 0.0,
+        "phase": 0.0,
+        "coil_current_a": i1,
+        "target_current_a": i2,
+    }]
 
-    for n in range(steps + 1):
-        t = n * dt
-        if t < pulse.on_time_s:
-            source_v = pulse.voltage_v
-            series_r = coil.resistance_ohm + pulse.driver_series_resistance_ohm
-            phase = 0.0
-        else:
-            source_v = 0.0
-            series_r = coil.resistance_ohm + pulse.clamp_resistance_ohm
-            phase = 1.0
-
-        if n > 0:
-            i1, i2 = _rk4_step(i1, i2, dt, coil, target, source_v, series_r)
-
+    # Integrate drive and clamp as separate intervals so both phase boundaries
+    # are exact even when on_time or t_decay is not an integer multiple of dt.
+    drive_steps = math.ceil(pulse.on_time_s / dt)
+    elapsed = 0.0
+    for _ in range(drive_steps):
+        step_dt = min(dt, pulse.on_time_s - elapsed)
+        i1, i2 = _rk4_step(
+            i1, i2, step_dt, coil, target, pulse.voltage_v,
+            coil.resistance_ohm + pulse.driver_series_resistance_ohm,
+        )
+        elapsed += step_dt
         rows.append({
-            "time_s": t,
-            "phase": phase,
+            "time_s": elapsed,
+            "phase": 0.0,
+            "coil_current_a": i1,
+            "target_current_a": i2,
+        })
+
+    clamp_steps = math.ceil(t_decay / dt)
+    clamp_elapsed = 0.0
+    for _ in range(clamp_steps):
+        step_dt = min(dt, t_decay - clamp_elapsed)
+        i1, i2 = _rk4_step(
+            i1, i2, step_dt, coil, target, 0.0,
+            coil.resistance_ohm + pulse.clamp_resistance_ohm,
+        )
+        clamp_elapsed += step_dt
+        rows.append({
+            "time_s": pulse.on_time_s + clamp_elapsed,
+            "phase": 1.0,
             "coil_current_a": i1,
             "target_current_a": i2,
         })
