@@ -42,8 +42,14 @@ class CoupledTransientTests(unittest.TestCase):
 
     def test_rx_sample_gate_honours_configured_relative_window(self):
         target = Target(0.05, 20e-6, 5e-6)
-        pulse = Pulse(sample_start_s=30e-6, sample_stop_s=90e-6,
-                      time_step_s=0.5e-6)
+        pulse = Pulse(
+            voltage_v=1.0,
+            on_time_s=100e-6,
+            clamp_resistance_ohm=20.0,
+            sample_start_s=30e-6,
+            sample_stop_s=90e-6,
+            time_step_s=0.5e-6,
+        )
         rows = simulate(self.coil, target, pulse)
         rx_rows = [r for r in rows if r["phase"] == 2.0]
         self.assertFalse(rx_rows[0]["rx_sample_active"])
