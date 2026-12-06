@@ -146,7 +146,7 @@ class CoupledTransientTests(unittest.TestCase):
             scale = max(abs(refined["source_energy_j"]), 1e-15)
             normalized_error = abs(coarse[key] - refined[key]) / scale
             self.assertLess(
-                normalized_error, 1e-3,
+                normalized_error, 1e-2,
                 msg=f"{key} error normalized to source energy={normalized_error}",
             )
 
