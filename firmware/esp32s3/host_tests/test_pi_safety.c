@@ -13,6 +13,25 @@ static void test_zero_limit_fails_closed(void)
     assert(!islam2_pi_fsm_arm(&f, &i));
     assert(f.state == ISLAM2_PI_SAFE_IDLE && !f.tx_enable && !f.rx_connect);
 }
+static void test_nonzero_coil_current_blocks_arm(void)
+{
+    islam2_pi_fsm_t f; islam2_pi_interlocks_t i = safe_inputs();
+    islam2_pi_fsm_init(&f, 100U);
+    i.current_zero = false;
+    assert(!islam2_pi_fsm_arm(&f, &i));
+    assert(f.state == ISLAM2_PI_FAULT_LATCHED);
+    assert(f.fault == ISLAM2_PI_FAULT_INTERLOCK);
+    assert(!f.tx_enable && !f.rx_connect);
+}
+static void test_bad_sequence_latches_fault(void)
+{
+    islam2_pi_fsm_t f; islam2_pi_interlocks_t i = safe_inputs();
+    islam2_pi_fsm_init(&f, 100U);
+    assert(!islam2_pi_fsm_turnoff(&f));
+    assert(f.state == ISLAM2_PI_FAULT_LATCHED);
+    assert(f.fault == ISLAM2_PI_FAULT_BAD_SEQUENCE);
+    assert(!f.tx_enable && !f.rx_connect);
+}
 static void test_full_cycle(void)
 {
     islam2_pi_fsm_t f; islam2_pi_interlocks_t i = safe_inputs();
@@ -71,6 +90,8 @@ static void test_bad_rx_interlock(void)
 int main(void)
 {
     test_zero_limit_fails_closed();
+    test_nonzero_coil_current_blocks_arm();
+    test_bad_sequence_latches_fault();
     test_full_cycle();
     test_over_limit_latches_fault();
     test_fault_during_tx_keeps_clamp();
