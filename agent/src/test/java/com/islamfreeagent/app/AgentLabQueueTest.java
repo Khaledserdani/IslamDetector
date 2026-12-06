@@ -38,6 +38,30 @@ public class AgentLabQueueTest {
         assertTrue(AgentLabQueue.summary(context).contains("مكتملة: 1"));
     }
 
+    @Test public void claimIsExclusiveUntilFinished() throws Exception {
+        String id = AgentLabQueue.enqueue(context, 10.0, Arrays.asList(
+                new AgentDcLab.Resistor("vcc", "0", 1000.0)));
+        JSONObject claimed = AgentLabQueue.claimNext(context, 1000L);
+        assertNotNull(claimed);
+        assertEquals(id, claimed.getString("id"));
+        assertEquals("running", claimed.getString("status"));
+        assertNull("a second worker must not claim the same running job",
+                AgentLabQueue.claimNext(context, 2000L));
+        assertTrue(AgentLabQueue.summary(context).contains("قيد التنفيذ: 1"));
+    }
+
+    @Test public void staleClaimIsRecoveredAfterWorkerInterruption() throws Exception {
+        String id = AgentLabQueue.enqueue(context, 10.0, Arrays.asList(
+                new AgentDcLab.Resistor("vcc", "0", 1000.0)));
+        assertNotNull(AgentLabQueue.claimNext(context, 1000L));
+        assertNull(AgentLabQueue.claimNext(context, 1000L + AgentLabQueue.CLAIM_TIMEOUT_MS - 1L));
+        JSONObject recovered = AgentLabQueue.claimNext(context, 1000L + AgentLabQueue.CLAIM_TIMEOUT_MS);
+        assertNotNull(recovered);
+        assertEquals(id, recovered.getString("id"));
+        assertEquals("running", recovered.getString("status"));
+        assertEquals(1000L + AgentLabQueue.CLAIM_TIMEOUT_MS, recovered.getLong("claimed_at_ms"));
+    }
+
     @Test public void failedExperimentIsRecordedAndNotRepeated() throws Exception {
         String id = AgentLabQueue.enqueue(context, 5.0, Arrays.asList(
                 new AgentDcLab.Resistor("vcc", "0", 1000.0)));
