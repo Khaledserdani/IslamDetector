@@ -15,6 +15,7 @@ final class AgentLabQueue {
     private static final String PREFS = "islam_free_agent_lab";
     private static final String KEY_QUEUE = "dc_queue";
     private static final int MAX_JOBS = 100;
+    static final long CLAIM_TIMEOUT_MS = 30L * 60L * 1000L;
 
     private AgentLabQueue() {}
 
@@ -56,6 +57,50 @@ final class AgentLabQueue {
         return null;
     }
 
+    /**
+     * Atomically claims one pending job. A worker killed by Android may leave a
+     * claim behind; claims older than the bounded timeout are made pending again.
+     */
+    static synchronized JSONObject claimNext(Context context, long nowMillis) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        JSONArray jobs = read(prefs);
+        boolean changed = false;
+        for (int i = 0; i < jobs.length(); i++) {
+            JSONObject job = jobs.optJSONObject(i);
+            if (job == null) continue;
+            if ("running".equals(job.optString("status"))) {
+                long claimedAt = job.optLong("claimed_at_ms", 0L);
+                if (claimedAt <= 0L || nowMillis - claimedAt >= CLAIM_TIMEOUT_MS) {
+                    try {
+                        job.put("status", "pending");
+                        job.remove("claimed_at_ms");
+                        changed = true;
+                    } catch (JSONException impossible) {
+                        throw new IllegalStateException(impossible);
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < jobs.length(); i++) {
+            JSONObject job = jobs.optJSONObject(i);
+            if (job == null || !"pending".equals(job.optString("status"))) continue;
+            try {
+                job.put("status", "running");
+                job.put("claimed_at_ms", nowMillis);
+            } catch (JSONException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+            save(prefs, jobs);
+            try {
+                return new JSONObject(job.toString());
+            } catch (JSONException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+        }
+        if (changed) save(prefs, jobs);
+        return null;
+    }
+
     static synchronized void finish(Context context, String id, JSONObject result, String error) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSONArray jobs = read(prefs);
@@ -63,6 +108,7 @@ final class AgentLabQueue {
             JSONObject job = jobs.optJSONObject(i);
             if (job == null || !id.equals(job.optString("id"))) continue;
             try {
+                job.remove("claimed_at_ms");
                 if (error == null) {
                     job.put("status", "completed");
                     job.put("result", result == null ? new JSONObject() : result);
@@ -80,19 +126,20 @@ final class AgentLabQueue {
 
     static synchronized String summary(Context context) {
         JSONArray jobs = read(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE));
-        int pending = 0, completed = 0, failed = 0;
+        int pending = 0, running = 0, completed = 0, failed = 0;
         for (int i = 0; i < jobs.length(); i++) {
             JSONObject job = jobs.optJSONObject(i);
             if (job == null) continue;
             switch (job.optString("status")) {
                 case "pending": pending++; break;
+                case "running": running++; break;
                 case "completed": completed++; break;
                 case "failed": failed++; break;
                 default: break;
             }
         }
         return "تجارب المختبر: " + jobs.length() + " • انتظار: " + pending
-                + " • مكتملة: " + completed + " • فاشلة: " + failed;
+                + " • قيد التنفيذ: " + running + " • مكتملة: " + completed + " • فاشلة: " + failed;
     }
 
     private static JSONArray read(SharedPreferences prefs) {
