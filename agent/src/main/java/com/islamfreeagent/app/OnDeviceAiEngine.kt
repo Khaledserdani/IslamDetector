@@ -11,7 +11,7 @@ import java.util.concurrent.Executors
 
 /**
  * Owns LiteRT-LM on one worker thread. No network inference, cloud API, or computer bridge.
- * The model file is downloaded by the user-facing Android DownloadManager flow.
+ * Runs the pinned Qwen3 LiteRT-LM artifact from ISLAM's own private app storage.
  */
 internal class OnDeviceAiEngine(
     private val cacheDirectory: String
@@ -63,22 +63,32 @@ internal class OnDeviceAiEngine(
                 return@execute
             }
             engine = candidate
+            var smokeConversation: Conversation? = null
             try {
-                conversation = candidate.createConversation(
-                    ConversationConfig(
-                        systemInstruction = Contents.of(systemInstruction),
-                        thinkingConfig = com.google.ai.edge.litertlm.ThinkingConfig(
-                            enableThinking = false,
-                            thinkingTokenBudget = 0
-                        ),
-                        maxOutputToken = 512
-                    )
+                val config = ConversationConfig(
+                    systemInstruction = Contents.of(systemInstruction),
+                    thinkingConfig = com.google.ai.edge.litertlm.ThinkingConfig(
+                        enableThinking = false,
+                        thinkingTokenBudget = 0
+                    ),
+                    maxOutputToken = 512
                 )
+                smokeConversation = candidate.createConversation(config)
+                val smokeReply = smokeConversation.sendMessage("أجب بكلمة واحدة: جاهز").toString().trim()
+                check(smokeReply.isNotBlank()) { "تم تحميل النموذج لكن اختبار الاستدلال المحلي لم ينتج إجابة" }
+                smokeConversation.close()
+                smokeConversation = null
+                conversation = candidate.createConversation(config)
                 loadedPath = modelPath
-                callback.onSuccess("النموذج المحلي جاهز على الهاتف")
+                callback.onSuccess("النموذج المحلي اجتاز اختبار الاستدلال وأصبح جاهزاً على الهاتف")
             } catch (error: Exception) {
+                runCatching { smokeConversation?.close() }
                 closeModel()
-                callback.onFailure(error.message ?: "تعذر إنشاء المحادثة المحلية")
+                callback.onFailure(error.message ?: "تعذر اختبار الاستدلال المحلي")
+            } catch (error: LinkageError) {
+                runCatching { smokeConversation?.close() }
+                closeModel()
+                callback.onFailure(error.message ?: "مكتبات الاستدلال المحلي غير متوافقة مع هذا الهاتف")
             }
         }
     }

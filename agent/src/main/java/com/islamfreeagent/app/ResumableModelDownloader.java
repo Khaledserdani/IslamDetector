@@ -180,12 +180,10 @@ final class ResumableModelDownloader {
         if (!partial.isFile() || partial.length() != expectedBytes) {
             throw new IOException("لم يكتمل حجم الملف بعد؛ الجزء المحفوظ لم يُحذف.");
         }
-        // File.renameTo is available on minSdk 24; java.nio.file.Files requires API 26.
-        if (destination.exists() && !destination.delete()) {
-            throw new IOException("تعذر استبدال ملف النموذج القديم بعد اكتمال الجزء الجديد.");
-        }
+        // On Android/Linux, same-directory rename atomically replaces an existing file.
+        // Never delete the last known-good model before the replacement is ready.
         if (!partial.renameTo(destination)) {
-            throw new IOException("اكتمل التنزيل لكن تعذر تثبيت الملف النهائي؛ الجزء الكامل محفوظ للاستعادة.");
+            throw new IOException("اكتمل التنزيل لكن تعذر اعتماد الملف الجديد؛ بقي النموذج السابق دون تغيير والجزء الكامل محفوظ للاستعادة.");
         }
         validatorFile.delete();
         listener.onComplete(destination);

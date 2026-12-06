@@ -65,10 +65,28 @@ public class AgentTaskStoreTest {
         } catch (IllegalArgumentException expected) { assertTrue(expected.getMessage().contains("80")); }
     }
 
-    @Test public void corruptStoredJsonDoesNotBecomeExecutableTasks() {
+    @Test public void corruptStoredJsonIsReportedAndPreserved() {
         context.getSharedPreferences("islam_free_agent", Context.MODE_PRIVATE)
                 .edit().putString("tasks_json", "{broken").commit();
-        assertTrue(store.all().isEmpty());
+        try {
+            store.all();
+            fail("corrupt storage must not be silently treated as an empty task list");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("لم نحذف"));
+        }
+        assertEquals("{broken", context.getSharedPreferences("islam_free_agent", Context.MODE_PRIVATE)
+                .getString("tasks_json", null));
+    }
+
+    @Test public void malformedTaskEntryIsNotSilentlyDiscarded() {
+        context.getSharedPreferences("islam_free_agent", Context.MODE_PRIVATE)
+                .edit().putString("tasks_json", "[{\"id\":\"task-1\",\"title\":\"\"}]").commit();
+        try {
+            store.all();
+            fail("malformed task entry must be reported");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("مهمة ناقصة"));
+        }
     }
 
     @Test public void taskQueueHasABoundedCapacity() {
