@@ -912,7 +912,20 @@ public class MainActivity extends Activity {
 
     private void renderTasks() {
         taskList.removeAllViews();
-        List<AgentTaskStore.Task> tasks = store.all();
+        final List<AgentTaskStore.Task> tasks;
+        try {
+            tasks = store.all();
+        } catch (IllegalStateException storageError) {
+            countText.setText("سجل المهام يحتاج إلى إصلاح");
+            TextView warning = text(
+                    "لم نعرض السجل كأنه فارغ ولم نحذف بياناته. تعذر قراءة التخزين: "
+                            + storageError.getMessage(),
+                    13, Color.rgb(255, 190, 120), false);
+            LinearLayout.LayoutParams warningLp = matchWrap();
+            warningLp.topMargin = dp(12);
+            taskList.addView(warning, warningLp);
+            return;
+        }
         int done = 0;
         for (AgentTaskStore.Task task : tasks) if (task.done) done++;
         countText.setText(tasks.size() + " مهمة • " + done + " مكتملة");
