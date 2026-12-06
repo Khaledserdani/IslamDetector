@@ -117,7 +117,7 @@ jobs:
           {
             echo "## ISLAM 2 nightly cycle"
             echo "- Source commit: $GITHUB_SHA"
-            echo "- Python validation: completed (see Python job)"
+            echo "- Python validation: separate job; check its result independently."
             echo "- Android unit tests and debug APK build: successful"
             echo "- APK size: $(stat -c%s "$APK") bytes"
             echo "- APK SHA-256: $SHA256"
