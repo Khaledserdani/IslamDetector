@@ -115,6 +115,32 @@ public class AgentLabQueueTest {
                 "islam_free_agent_lab", Context.MODE_PRIVATE).getString("dc_queue", ""));
     }
 
+    @Test public void monoSpiralJobPersistsRunsAndStoresModelOutput() throws Exception {
+        MonoSpiralPiPulseInput input = new MonoSpiralPiPulseInput(
+                0.3831, 175.8e-6, 0.08, 20e-6, 5e-6,
+                1.0, 100e-6, 20.0, null,
+                0.1, 10e-6, 15e-6, 60e-6, 0.25e-6);
+        String id = AgentLabQueue.enqueueMonoSpiral(context, input);
+        JSONObject claim = AgentLabQueue.claimNext(context, 1000L);
+        assertNotNull(claim);
+        assertEquals(id, claim.getString("id"));
+        assertEquals("mono_spiral_pi", claim.getString("job_type"));
+        assertEquals(1, claim.getInt("attempts"));
+
+        MonoSpiralPiPulseInput restored = AgentLabQueue.monoSpiralInputFromJob(claim);
+        assertEquals(input.coilInductanceH, restored.coilInductanceH, 0.0);
+        assertEquals(input.mutualInductanceH, restored.mutualInductanceH, 0.0);
+        assertNull(restored.clampVoltageV);
+        MonoSpiralPiPulseEngine.Result result = MonoSpiralPiPulseEngine.simulate(restored);
+        JSONObject output = new JSONObject()
+                .put("peak_coil_current_a", result.peakCoilCurrentA)
+                .put("peak_rx_voltage_v", result.peakRxVoltageV)
+                .put("hardware_measurement", false);
+        assertTrue(AgentLabQueue.finish(context, id, claim.getString("claim_token"), output, null));
+        assertNull(AgentLabQueue.nextPending(context));
+        assertTrue(AgentLabQueue.summary(context).contains("مكتملة: 1"));
+    }
+
     @Test public void clockMovingBackwardsDoesNotStealAClaim() throws Exception {
         AgentLabQueue.enqueue(context, 10.0, Arrays.asList(
                 new AgentDcLab.Resistor("vcc", "0", 1000.0)));
