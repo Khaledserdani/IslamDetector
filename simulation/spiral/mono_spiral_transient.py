@@ -14,7 +14,7 @@ from typing import Iterable
 
 @dataclass(frozen=True)
 class Coil:
-    resistance_ohm: float = 1.0641
+    resistance_ohm: float = 0.3831
     inductance_h: float = 175.8e-6
 
 
