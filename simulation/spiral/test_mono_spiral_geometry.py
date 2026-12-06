@@ -18,6 +18,24 @@ class MonoSpiralGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(self.coil.copper_path_length_m, 17.4512, places=6)
         self.assertAlmostEqual(self.coil.copper_resistance_20c_ohm, 1.0641, places=3)
 
+    def test_resistance_tracks_copper_diameter_not_legacy_fixed_value(self):
+        expected = {
+            0.0006: 1.0641,
+            0.0008: 0.5985,
+            0.0010: 0.3831,
+        }
+        for diameter_m, resistance_ohm in expected.items():
+            with self.subTest(diameter_m=diameter_m):
+                coil = MonoSpiral(wire_diameter_m=diameter_m)
+                self.assertAlmostEqual(
+                    coil.copper_resistance_20c_ohm, resistance_ohm, delta=0.001
+                )
+
+    def test_legacy_0382_ohm_is_not_compatible_with_06mm_wire(self):
+        self.assertGreater(
+            abs(self.coil.copper_resistance_20c_ohm - 0.382), 0.6
+        )
+
     def test_mohan_planar_inductance_estimates_are_independent_methods(self):
         current_sheet = self.coil.mohan_current_sheet_inductance_h
         modified_wheeler = self.coil.mohan_modified_wheeler_inductance_h
