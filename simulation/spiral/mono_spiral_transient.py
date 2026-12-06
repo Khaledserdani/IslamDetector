@@ -131,6 +131,8 @@ def simulate(coil: Coil, target: Target, pulse: Pulse) -> list[dict[str, float]]
         di2_dt = -i2_rx / tau
         rows.append({
             "time_s": t0 + tr,
+            "rx_elapsed_s": tr,
+            "rx_sample_active": pulse.sample_start_s <= tr <= pulse.sample_stop_s,
             "phase": 2.0,
             "coil_current_a": 0.0,
             "target_current_a": i2_rx,
@@ -144,6 +146,8 @@ def window_peak_abs(rows: Iterable[dict[str, float]], start_s: float,
     values = [
         abs(row.get("rx_voltage_v", 0.0))
         for row in rows
-        if row["phase"] == 2.0 and start_s <= row["time_s"] <= stop_s
+        if row["phase"] == 2.0
+        and row.get("rx_sample_active", True)
+        and start_s <= row["time_s"] <= stop_s
     ]
     return max(values, default=0.0)
