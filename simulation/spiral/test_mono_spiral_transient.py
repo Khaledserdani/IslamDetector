@@ -150,6 +150,36 @@ class CoupledTransientTests(unittest.TestCase):
                 msg=f"{key} error normalized to source energy={normalized_error}",
             )
 
+
+    def test_tvs_like_clamp_records_absorbed_energy_and_voltage_estimate(self):
+        target = Target(0.05, 20e-6, 5e-6)
+        pulse = Pulse(
+            voltage_v=1.0,
+            on_time_s=100e-6,
+            clamp_voltage_v=5.0,
+            driver_series_resistance_ohm=0.1,
+            time_step_s=0.25e-6,
+        )
+        rows = simulate(self.coil, target, pulse)
+        clamp_rows = [row for row in rows if row["phase"] == 1.0]
+        self.assertGreater(len(clamp_rows), 0)
+        self.assertTrue(all(row["ideal_low_side_vds_estimate_v"] == 6.0
+                            for row in clamp_rows))
+        self.assertGreater(rows[-1]["tvs_absorbed_energy_j"], 0.0)
+        self.assertEqual(rows[-1]["clamp_resistor_energy_j"], 0.0)
+
+    def test_clamp_model_requires_exactly_one_representation(self):
+        target = Target(0.05, 20e-6, 5e-6)
+        with self.assertRaises(ValueError):
+            simulate(self.coil, target, Pulse(
+                voltage_v=1.0, on_time_s=100e-6
+            ))
+        with self.assertRaises(ValueError):
+            simulate(self.coil, target, Pulse(
+                voltage_v=1.0, on_time_s=100e-6,
+                clamp_resistance_ohm=20.0, clamp_voltage_v=5.0
+            ))
+
     def test_negative_afe_recovery_is_rejected(self):
         pulse = Pulse(
             voltage_v=1.0, on_time_s=100e-6,
