@@ -130,14 +130,14 @@ public class MainActivity extends Activity {
         Button runDc = actionButton("تشغيل محاكاة DC على الهاتف");
         runDc.setOnClickListener(v -> runDcLabSimulation());
         dcLab.addView(runDc, actionButtonParams());
-        Button queueDc = actionButton("حفظ التجربة لتعمل ليلاً");
+        Button queueDc = actionButton("إضافة التجربة إلى قائمة التشغيل التلقائي");
         queueDc.setOnClickListener(v -> enqueueDcLab());
         dcLab.addView(queueDc, actionButtonParams());
-        Button enableNight = actionButton("تفعيل الجدولة الليلية 20:00–06:00");
+        Button enableNight = actionButton("تفعيل التشغيل التلقائي المستمر");
         enableNight.setOnClickListener(v -> {
             try {
                 AgentLabScheduler.enable(this);
-                dcResultText.setText("تم تفعيل الجدولة الدورية؛ التنفيذ داخل نافذة الجزائر الليلية فقط، وقد يؤخر Android وقت التشغيل.");
+                dcResultText.setText("تم تفعيل التشغيل التلقائي؛ يفحص قائمة التجارب دورياً كل 15 دقيقة تقريباً دون توقف عند الساعة 06:00. قد يؤخر Android وقت التشغيل حسب البطارية والنظام.");
             } catch (Exception error) {
                 dcResultText.setText("تعذر تفعيل الجدولة: " + error.getMessage());
             }
@@ -156,6 +156,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams dr = matchWrap(); dr.topMargin = dp(9);
         dcLab.addView(dcResultText, dr);
         addPanel(page, dcLab, 12);
+        addMonoSpiralPanel(page);
 
         addLocalAiPanel(page);
         addGitHubPanel(page);
@@ -538,11 +539,135 @@ public class MainActivity extends Activity {
         return resistors;
     }
 
+    /**
+     * On-device UI for the explicit shared Mono Spiral TX/RX reduced-order model.
+     * All physical and timing values are user-supplied; no coil/power defaults are implied.
+     */
+    private void addMonoSpiralPanel(LinearLayout parent) {
+        LinearLayout mono = panel();
+        mono.addView(text("مختبر Mono Spiral PI — ملف واحد مشترك TX/RX", 17, Color.WHITE, true), matchWrap());
+        TextView help = text(
+                "أدخل القيم صراحة. وحدات الإدخال موضحة بجانب كل حقل. مقاومة/جهد التثبيت: املأ واحداً فقط. هذا نموذج RL مكافئ للهدف وليس محاكاة FEM أو اعتماداً لدارة القدرة.",
+                12, MUTED, false);
+        LinearLayout.LayoutParams hp = matchWrap(); hp.topMargin = dp(7);
+        mono.addView(help, hp);
+
+        int numeric = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                | InputType.TYPE_NUMBER_FLAG_SIGNED;
+        EditText coilR = textInput("مقاومة الملف Rcoil (Ω)", numeric);
+        EditText coilL = textInput("محاثة الملف Lcoil (µH)", numeric);
+        EditText targetR = textInput("مقاومة الهدف المكافئة Rtarget (Ω)", numeric);
+        EditText targetL = textInput("محاثة الهدف المكافئة Ltarget (µH)", numeric);
+        EditText mutual = textInput("المحاثة المتبادلة M (µH)", numeric);
+        EditText supply = textInput("جهد التغذية المفترض في النموذج (V)", numeric);
+        EditText pulse = textInput("عرض النبضة (µs)", numeric);
+        EditText clampR = textInput("مقاومة التثبيت (Ω) — اتركه فارغاً إذا اخترت جهد التثبيت", numeric);
+        EditText clampV = textInput("جهد التثبيت (V) — اتركه فارغاً إذا اخترت مقاومة التثبيت", numeric);
+        EditText driverR = textInput("مقاومة السائق التسلسلية (Ω)", numeric);
+        EditText recovery = textInput("تعافي AFE / blanking (µs)", numeric);
+        EditText sampleStart = textInput("بداية نافذة الاستقبال بعد التعافي (µs)", numeric);
+        EditText sampleStop = textInput("نهاية نافذة الاستقبال بعد التعافي (µs)", numeric);
+        EditText step = textInput("الخطوة الزمنية dt (µs)", numeric);
+
+        EditText[] fields = {coilR, coilL, targetR, targetL, mutual, supply, pulse,
+                clampR, clampV, driverR, recovery, sampleStart, sampleStop, step};
+        for (EditText field : fields) addInput(mono, field);
+
+        TextView output = text("لم تُشغّل محاكاة Mono Spiral بعد.", 13, MUTED, false);
+        LinearLayout.LayoutParams op = matchWrap(); op.topMargin = dp(9);
+        mono.addView(output, op);
+        Button run = actionButton("تشغيل محاكاة الملف المشترك");
+        run.setOnClickListener(v -> {
+            final MonoSpiralPiPulseInput input;
+            try {
+                input = readMonoSpiralInput(fields);
+            } catch (Exception error) {
+                output.setText("مدخلات غير صالحة: " + error.getMessage());
+                return;
+            }
+            output.setText("جارٍ حساب الاستجابة العابرة للملف المشترك…");
+            networkExecutor.execute(() -> {
+                try {
+                    MonoSpiralPiPulseEngine.Result result = MonoSpiralPiPulseEngine.simulate(input);
+                    int activeSamples = 0;
+                    for (boolean active : result.rxSampleActive) if (active) activeSamples++;
+                    String report = "نتيجة النموذج الحسابي — ليست نتيجة قياس عتادي\\n"
+                            + String.format(java.util.Locale.US,
+                            "تيار الملف عند إطفاء النبضة: %.6f A\\nأقصى تيار الملف: %.6f A\\n"
+                                    + "أقصى تيار هدف مكافئ: %.6f A\\nأقصى جهد RX داخل نافذة العينة: %.9f V\\n"
+                                    + "عدد عينات الاستقبال: %d\\n",
+                            result.coilCurrentAtTurnoffA, result.peakCoilCurrentA,
+                            result.peakTargetCurrentA, result.peakRxVoltageV, activeSamples)
+                            + "ملاحظة: لا تستخدم هذه الأرقام لضبط مرحلة القدرة قبل نمذجة MOSFET/TVS والحرارة والتحقق العتادي.";
+                    runOnUiThread(() -> output.setText(report));
+                } catch (Exception error) {
+                    runOnUiThread(() -> output.setText("فشلت المحاكاة: " + error.getMessage()));
+                }
+            });
+        });
+        mono.addView(run, actionButtonParams());
+        Button queue = actionButton("إضافة المحاكاة إلى التشغيل التلقائي");
+        queue.setOnClickListener(v -> {
+            try {
+                MonoSpiralPiPulseInput input = readMonoSpiralInput(fields);
+                String id = AgentLabQueue.enqueueMonoSpiral(this, input);
+                AgentLabScheduler.kick(this);
+                output.setText("حُفظت المحاكاة في الطابور وبدأ طلب تشغيلها عبر Android WorkManager. المعرّف: "
+                        + id + "\\n" + AgentLabQueue.summary(this)
+                        + "\\nالتنفيذ خاضع لجدولة Android وتوفير الطاقة.");
+            } catch (Exception error) {
+                output.setText("تعذر إدراج المحاكاة: " + error.getMessage());
+            }
+        });
+        mono.addView(queue, actionButtonParams());
+        addPanel(parent, mono, 12);
+    }
+
+    private MonoSpiralPiPulseInput readMonoSpiralInput(EditText[] fields) {
+        if (fields == null || fields.length != 14) {
+            throw new IllegalArgumentException("حقول Mono Spiral غير مكتملة");
+        }
+        return new MonoSpiralPiPulseInput(
+                requiredValue(fields[0], "Rcoil"),
+                requiredValue(fields[1], "Lcoil") * 1e-6,
+                requiredValue(fields[2], "Rtarget"),
+                requiredValue(fields[3], "Ltarget") * 1e-6,
+                requiredValue(fields[4], "M") * 1e-6,
+                requiredValue(fields[5], "جهد التغذية"),
+                requiredValue(fields[6], "عرض النبضة") * 1e-6,
+                optionalValue(fields[7]), optionalValue(fields[8]),
+                requiredValue(fields[9], "مقاومة السائق"),
+                requiredValue(fields[10], "تعافي AFE") * 1e-6,
+                requiredValue(fields[11], "بداية نافذة الاستقبال") * 1e-6,
+                requiredValue(fields[12], "نهاية نافذة الاستقبال") * 1e-6,
+                requiredValue(fields[13], "dt") * 1e-6);
+    }
+
+    private double requiredValue(EditText field, String label) {
+        String value = field.getText().toString().trim();
+        if (value.isEmpty()) throw new IllegalArgumentException("أدخل " + label);
+        double parsed = Double.parseDouble(value);
+        if (Double.isNaN(parsed) || Double.isInfinite(parsed)) {
+            throw new IllegalArgumentException(label + " يجب أن يكون رقماً محدوداً");
+        }
+        return parsed;
+    }
+
+    private Double optionalValue(EditText field) {
+        String value = field.getText().toString().trim();
+        if (value.isEmpty()) return null;
+        double parsed = Double.parseDouble(value);
+        if (Double.isNaN(parsed) || Double.isInfinite(parsed)) {
+            throw new IllegalArgumentException("قيمة التثبيت يجب أن تكون رقماً محدوداً");
+        }
+        return parsed;
+    }
+
     private void enqueueDcLab() {
         try {
             double volts = Double.parseDouble(dcVoltageInput.getText().toString().trim());
             String id = AgentLabQueue.enqueue(this, volts, readDcResistors());
-            dcResultText.setText("حُفظت التجربة في قائمة العمل الليلي. المعرّف: " + id
+            dcResultText.setText("حُفظت التجربة في قائمة التشغيل التلقائي. المعرّف: " + id
                     + "\n" + AgentLabQueue.summary(this));
         } catch (Exception error) {
             dcResultText.setText("تعذر حفظ التجربة: " + error.getMessage());
