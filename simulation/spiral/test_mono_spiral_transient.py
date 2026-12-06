@@ -6,7 +6,14 @@ from mono_spiral_transient import Coil, Pulse, Target, simulate, window_peak_abs
 class CoupledTransientTests(unittest.TestCase):
     def setUp(self):
         self.coil = Coil()
-        self.pulse = Pulse(time_step_s=0.5e-6)
+        # Explicit synthetic test scenario only; these are not device settings.
+        self.pulse = Pulse(
+            voltage_v=1.0,
+            on_time_s=100e-6,
+            clamp_resistance_ohm=20.0,
+            driver_series_resistance_ohm=0.1,
+            time_step_s=0.5e-6,
+        )
 
     def test_zero_mutual_coupling_gives_zero_rx(self):
         target = Target(0.05, 20e-6, 0.0)
@@ -54,6 +61,9 @@ class CoupledTransientTests(unittest.TestCase):
     def test_afe_recovery_blanks_rx_and_target_current_decays(self):
         target = Target(0.05, 20e-6, 5e-6)
         pulse = Pulse(
+            voltage_v=1.0,
+            on_time_s=100e-6,
+            clamp_resistance_ohm=20.0,
             sample_start_s=5e-6,
             sample_stop_s=80e-6,
             afe_recovery_s=40e-6,
@@ -77,8 +87,34 @@ class CoupledTransientTests(unittest.TestCase):
         self.assertGreater(len(active), 0)
         self.assertGreaterEqual(active[0]["rx_elapsed_s"], pulse.sample_start_s)
 
+
+    def test_pulse_requires_explicit_voltage_width_and_clamp_resistance(self):
+        with self.assertRaises(ValueError):
+            simulate(self.coil, Target(0.05, 20e-6, 5e-6), Pulse())
+
+    def test_energy_accounting_is_present_monotonic_and_nonnegative(self):
+        target = Target(0.05, 20e-6, 5e-6)
+        rows = simulate(self.coil, target, self.pulse)
+        final = rows[-1]
+        for key in (
+            "source_energy_j",
+            "coil_copper_energy_j",
+            "driver_series_energy_j",
+            "clamp_resistor_energy_j",
+            "target_dissipation_j",
+        ):
+            self.assertGreaterEqual(final[key], 0.0)
+            values = [row[key] for row in rows]
+            self.assertTrue(all(b >= a for a, b in zip(values, values[1:])))
+        self.assertGreater(final["source_energy_j"], 0.0)
+        self.assertGreater(final["clamp_resistor_energy_j"], 0.0)
+        self.assertGreater(final["target_dissipation_j"], 0.0)
+
     def test_negative_afe_recovery_is_rejected(self):
-        pulse = Pulse(afe_recovery_s=-1e-6)
+        pulse = Pulse(
+            voltage_v=1.0, on_time_s=100e-6,
+            clamp_resistance_ohm=20.0, afe_recovery_s=-1e-6
+        )
         with self.assertRaises(ValueError):
             pulse.validate()
 
