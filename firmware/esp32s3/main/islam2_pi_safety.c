@@ -3,7 +3,7 @@
 static bool interlocks_allow_arm(const islam2_pi_interlocks_t *i)
 {
     return i != NULL && i->supply_ok && i->temperature_ok &&
-           i->current_sensor_ok && i->hardware_kill_clear;
+           i->current_sensor_ok && i->hardware_kill_clear && i->current_zero;
 }
 static void outputs_safe(islam2_pi_fsm_t *fsm)
 {
@@ -54,7 +54,11 @@ bool islam2_pi_fsm_start_tx(islam2_pi_fsm_t *fsm, uint32_t pulse_us,
 }
 bool islam2_pi_fsm_turnoff(islam2_pi_fsm_t *fsm)
 {
-    if (fsm == NULL || fsm->state != ISLAM2_PI_TX_ACTIVE) return false;
+    if (fsm == NULL) return false;
+    if (fsm->state != ISLAM2_PI_TX_ACTIVE) {
+        islam2_pi_fsm_latch_fault(fsm, ISLAM2_PI_FAULT_BAD_SEQUENCE);
+        return false;
+    }
     fsm->tx_enable = false;
     fsm->rx_connect = false;
     fsm->clamp_enable = true;
@@ -63,13 +67,21 @@ bool islam2_pi_fsm_turnoff(islam2_pi_fsm_t *fsm)
 }
 bool islam2_pi_fsm_begin_recovery(islam2_pi_fsm_t *fsm)
 {
-    if (fsm == NULL || fsm->state != ISLAM2_PI_CLAMPING) return false;
+    if (fsm == NULL) return false;
+    if (fsm->state != ISLAM2_PI_CLAMPING) {
+        islam2_pi_fsm_latch_fault(fsm, ISLAM2_PI_FAULT_BAD_SEQUENCE);
+        return false;
+    }
     fsm->state = ISLAM2_PI_RECOVERY;
     return true;
 }
 bool islam2_pi_fsm_begin_rx(islam2_pi_fsm_t *fsm, const islam2_pi_interlocks_t *interlocks)
 {
-    if (fsm == NULL || fsm->state != ISLAM2_PI_RECOVERY) return false;
+    if (fsm == NULL) return false;
+    if (fsm->state != ISLAM2_PI_RECOVERY) {
+        islam2_pi_fsm_latch_fault(fsm, ISLAM2_PI_FAULT_BAD_SEQUENCE);
+        return false;
+    }
     if (interlocks == NULL || !interlocks->rx_input_safe || !interlocks->hardware_kill_clear) {
         islam2_pi_fsm_latch_fault(fsm, ISLAM2_PI_FAULT_INTERLOCK);
         return false;
@@ -81,14 +93,22 @@ bool islam2_pi_fsm_begin_rx(islam2_pi_fsm_t *fsm, const islam2_pi_interlocks_t *
 }
 bool islam2_pi_fsm_finish_rx(islam2_pi_fsm_t *fsm)
 {
-    if (fsm == NULL || fsm->state != ISLAM2_PI_RX_SAMPLING) return false;
+    if (fsm == NULL) return false;
+    if (fsm->state != ISLAM2_PI_RX_SAMPLING) {
+        islam2_pi_fsm_latch_fault(fsm, ISLAM2_PI_FAULT_BAD_SEQUENCE);
+        return false;
+    }
     fsm->rx_connect = false;
     fsm->state = ISLAM2_PI_PROCESSING;
     return true;
 }
 bool islam2_pi_fsm_finish_cycle(islam2_pi_fsm_t *fsm)
 {
-    if (fsm == NULL || fsm->state != ISLAM2_PI_PROCESSING) return false;
+    if (fsm == NULL) return false;
+    if (fsm->state != ISLAM2_PI_PROCESSING) {
+        islam2_pi_fsm_latch_fault(fsm, ISLAM2_PI_FAULT_BAD_SEQUENCE);
+        return false;
+    }
     fsm->active_pulse_us = 0U;
     fsm->state = ISLAM2_PI_SAFE_IDLE;
     return true;
