@@ -117,7 +117,7 @@ class CoupledTransientTests(unittest.TestCase):
         self.assertGreater(final["target_dissipation_j"], 0.0)
 
 
-    def test_energy_estimates_converge_when_time_step_is_halved(self):
+    def test_energy_estimates_converge_under_time_step_refinement(self):
         target = Target(0.05, 20e-6, 5e-6)
         coarse = simulate(self.coil, target, self.pulse)[-1]
         refined_pulse = Pulse(
@@ -128,7 +128,7 @@ class CoupledTransientTests(unittest.TestCase):
             sample_start_s=self.pulse.sample_start_s,
             sample_stop_s=self.pulse.sample_stop_s,
             afe_recovery_s=self.pulse.afe_recovery_s,
-            time_step_s=self.pulse.time_step_s / 2.0,
+            time_step_s=self.pulse.time_step_s / 4.0,
         )
         refined = simulate(self.coil, target, refined_pulse)[-1]
         for key in ("source_energy_j", "coil_copper_energy_j",
