@@ -28,3 +28,9 @@ cc -std=c11 -Wall -Wextra -Werror firmware/esp32s3/main/islam2_pi_safety.c firmw
 /tmp/islam2_pi_safety_test
 ```
 حد 150 µs في اختبار المضيف مثال لمنطق البرنامج فقط، وليس إعداداً صالحاً لتشغيل الملف.
+
+
+## نتائج البناء الحالية
+- Host safety FSM tests: PASS، سبعة اختبارات، run `47664343577`.
+- ESP-IDF 5.3.1 ESP32-S3 build: SUCCESS، run `47664343609`.
+- هذه نتائج بناء واختبارات برمجية فقط؛ لا يوجد اختبار على لوحة فعلية أو دارة قدرة، وTX ما زال مقفلاً في `app_main`.
