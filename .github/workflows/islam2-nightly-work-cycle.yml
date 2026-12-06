@@ -5,6 +5,12 @@ on:
     # 00:00 UTC = 01:00 in Algeria (Africa/Algiers, UTC+1).
     - cron: '0 0 * * *'
   workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Branch or commit to validate'
+        required: false
+        default: 'feature/islam-free-agent-task-execution-fix'
+        type: string
 
 permissions:
   contents: read
@@ -21,7 +27,7 @@ jobs:
     steps:
       - name: Fetch the exact scheduled source revision
         env:
-          SOURCE_REF: ${{ github.sha }}
+          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/feature/islam-free-agent-task-execution-fix' }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -30,6 +36,7 @@ jobs:
           git remote add origin "https://github.com/$REPOSITORY.git"
           git fetch --depth=1 origin "$SOURCE_REF"
           git checkout --detach FETCH_HEAD
+          echo "Validated source: $SOURCE_REF"
 
       - name: Check Python syntax
         working-directory: source/tools/islam_agent
@@ -55,7 +62,7 @@ jobs:
     steps:
       - name: Fetch the exact scheduled source revision
         env:
-          SOURCE_REF: ${{ github.sha }}
+          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/feature/islam-free-agent-task-execution-fix' }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
