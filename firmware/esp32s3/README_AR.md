@@ -31,6 +31,6 @@ cc -std=c11 -Wall -Wextra -Werror firmware/esp32s3/main/islam2_pi_safety.c firmw
 
 
 ## نتائج البناء الحالية
-- Host safety FSM tests: PASS، عشرة اختبارات، run `47687353201` (2026-12-06).
-- ESP-IDF 5.3.1 ESP32-S3 build: SUCCESS، run `47687353222` (2026-12-06).
+- Host safety FSM tests: PASS، 11 اختباراً، run `47688619858` (2026-12-06)، مع فحص RX الذي يشترط التيار الصفري وسلامة حساس التيار.
+- ESP-IDF 5.3.1 ESP32-S3 build: SUCCESS، run `47688619869` (2026-12-06).
 - هذه نتائج بناء واختبارات برمجية فقط؛ لا يوجد اختبار على لوحة فعلية أو دارة قدرة، وTX ما زال مقفلاً في `app_main`.
