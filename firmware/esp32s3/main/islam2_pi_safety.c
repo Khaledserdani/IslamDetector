@@ -1,4 +1,5 @@
 #include "islam2_pi_safety.h"
+#include <stddef.h>
 static bool interlocks_allow_arm(const islam2_pi_interlocks_t *i)
 {
     return i != NULL && i->supply_ok && i->temperature_ok &&
