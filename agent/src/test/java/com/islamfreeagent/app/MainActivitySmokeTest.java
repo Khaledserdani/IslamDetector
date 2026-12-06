@@ -24,9 +24,9 @@ public class MainActivitySmokeTest {
             assertTrue(findText(root, "ISLAM FREE AGENT"));
             assertTrue(findText(root, "مختبر DC المحلي — يعمل دون كمبيوتر أو إنترنت"));
             assertTrue(findButton(root, "تشغيل محاكاة DC على الهاتف"));
-            assertTrue(findButton(root, "حفظ التجربة لتعمل ليلاً"));
-            assertTrue(findButton(root, "تفعيل الجدولة الليلية 20:00–06:00"));
-            assertTrue(findButton(root, "إيقاف الجدولة الليلية"));
+            assertTrue(findButton(root, "إضافة التجربة إلى قائمة التشغيل التلقائي"));
+            assertTrue(findButton(root, "تفعيل التشغيل التلقائي المستمر"));
+            assertTrue(findButton(root, "إيقاف التشغيل التلقائي"));
             assertTrue(findText(root, "الذكاء الاصطناعي المحلي — Qwen3 0.6B"));
             assertTrue(findButton(root, "تنزيل / استكمال النموذج دون فقدان التقدم"));
             assertTrue(findTextContaining(root, "التنزيل قابل للاستكمال بعد انقطاع الإنترنت"));
