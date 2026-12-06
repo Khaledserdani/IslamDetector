@@ -89,6 +89,7 @@ final class AgentLabQueue {
             try {
                 job.put("status", "running");
                 job.put("claimed_at_ms", nowMillis);
+                job.put("attempts", Math.max(0, job.optInt("attempts", 0)) + 1);
                 job.put("claim_token", UUID.randomUUID().toString());
             } catch (JSONException impossible) {
                 throw new IllegalStateException(impossible);
