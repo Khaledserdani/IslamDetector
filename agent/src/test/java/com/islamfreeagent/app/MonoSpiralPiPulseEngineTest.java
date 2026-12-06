@@ -71,6 +71,22 @@ public class MonoSpiralPiPulseEngineTest {
         }
     }
 
+    @Test public void oneWayVoltageClampCannotDrivePrimaryCurrentBackwards() {
+        MonoSpiralPiPulseInput p = new MonoSpiralPiPulseInput(
+                0.3831, 175.8e-6, 0.08, 20e-6, 5e-6,
+                1.0, 100e-6, null, 1000.0,
+                0.1, 0.0, 1e-6, 20e-6, 0.25e-6);
+        MonoSpiralPiPulseEngine.Result r = MonoSpiralPiPulseEngine.simulate(p);
+        boolean extinguished = false;
+        for (int i = 0; i < r.timeS.length; i++) {
+            if (r.phase[i] == 1.0 && r.coilCurrentA[i] == 0.0) extinguished = true;
+            if (extinguished && r.phase[i] == 1.0) {
+                assertEquals(0.0, r.coilCurrentA[i], 0.0);
+            }
+        }
+        assertTrue("voltage clamp should extinguish primary current", extinguished);
+    }
+
     private static double firstActiveTime(MonoSpiralPiPulseEngine.Result r) {
         for (int i = 0; i < r.timeS.length; i++) {
             if (r.rxSampleActive[i]) return r.timeS[i];
