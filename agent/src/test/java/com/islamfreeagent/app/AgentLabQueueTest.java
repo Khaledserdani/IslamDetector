@@ -31,9 +31,11 @@ public class AgentLabQueueTest {
         assertNotNull(pending);
         assertEquals(id, pending.getString("id"));
         assertEquals("pending", pending.getString("status"));
+        assertEquals(0, pending.getInt("attempts"));
 
         JSONObject claim = AgentLabQueue.claimNext(context, 1000L);
         assertNotNull(claim);
+        assertEquals(1, claim.getInt("attempts"));
         JSONObject result = new JSONObject().put("mid_voltage_v", 5.0);
         assertTrue(AgentLabQueue.finish(context, id, claim.getString("claim_token"), result, null));
         assertNull(AgentLabQueue.nextPending(context));
@@ -63,6 +65,7 @@ public class AgentLabQueueTest {
         assertEquals(id, recovered.getString("id"));
         assertEquals("running", recovered.getString("status"));
         assertNotEquals(first.getString("claim_token"), recovered.getString("claim_token"));
+        assertEquals(2, recovered.getInt("attempts"));
         assertEquals(1000L + AgentLabQueue.CLAIM_TIMEOUT_MS, recovered.getLong("claimed_at_ms"));
     }
 
