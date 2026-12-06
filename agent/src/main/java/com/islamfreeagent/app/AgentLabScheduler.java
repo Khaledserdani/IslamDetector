@@ -27,7 +27,7 @@ final class AgentLabScheduler {
     static void kick(Context context) {
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(AgentLabWorker.class).build();
         WorkManager.getInstance(context.getApplicationContext())
-                .enqueueUniqueWork(UNIQUE_QUEUE_WORK, ExistingWorkPolicy.APPEND, request);
+                .enqueueUniqueWork(UNIQUE_QUEUE_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request);
     }
 
     static void disable(Context context) {
