@@ -116,6 +116,26 @@ class CoupledTransientTests(unittest.TestCase):
         self.assertGreater(final["clamp_resistor_energy_j"], 0.0)
         self.assertGreater(final["target_dissipation_j"], 0.0)
 
+
+    def test_energy_estimates_converge_when_time_step_is_halved(self):
+        target = Target(0.05, 20e-6, 5e-6)
+        coarse = simulate(self.coil, target, self.pulse)[-1]
+        refined_pulse = Pulse(
+            voltage_v=self.pulse.voltage_v,
+            on_time_s=self.pulse.on_time_s,
+            clamp_resistance_ohm=self.pulse.clamp_resistance_ohm,
+            driver_series_resistance_ohm=self.pulse.driver_series_resistance_ohm,
+            sample_start_s=self.pulse.sample_start_s,
+            sample_stop_s=self.pulse.sample_stop_s,
+            afe_recovery_s=self.pulse.afe_recovery_s,
+            time_step_s=self.pulse.time_step_s / 2.0,
+        )
+        refined = simulate(self.coil, target, refined_pulse)[-1]
+        for key in ("source_energy_j", "coil_copper_energy_j",
+                    "clamp_resistor_energy_j", "target_dissipation_j"):
+            scale = max(abs(refined[key]), 1e-15)
+            self.assertLess(abs(coarse[key] - refined[key]) / scale, 1e-3)
+
     def test_negative_afe_recovery_is_rejected(self):
         pulse = Pulse(
             voltage_v=1.0, on_time_s=100e-6,
