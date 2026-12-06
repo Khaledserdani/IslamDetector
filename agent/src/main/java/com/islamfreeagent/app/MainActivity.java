@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
         Button runDc = actionButton("تشغيل محاكاة DC على الهاتف");
         runDc.setOnClickListener(v -> runDcLabSimulation());
         dcLab.addView(runDc, actionButtonParams());
-        Button queueDc = actionButton("حفظ التجربة لتعمل ليلاً");
+        Button queueDc = actionButton("إضافة التجربة إلى قائمة التشغيل التلقائي");
         queueDc.setOnClickListener(v -> enqueueDcLab());
         dcLab.addView(queueDc, actionButtonParams());
         Button enableNight = actionButton("تفعيل التشغيل التلقائي المستمر");
@@ -542,7 +542,7 @@ public class MainActivity extends Activity {
         try {
             double volts = Double.parseDouble(dcVoltageInput.getText().toString().trim());
             String id = AgentLabQueue.enqueue(this, volts, readDcResistors());
-            dcResultText.setText("حُفظت التجربة في قائمة العمل الليلي. المعرّف: " + id
+            dcResultText.setText("حُفظت التجربة في قائمة التشغيل التلقائي. المعرّف: " + id
                     + "\n" + AgentLabQueue.summary(this));
         } catch (Exception error) {
             dcResultText.setText("تعذر حفظ التجربة: " + error.getMessage());
