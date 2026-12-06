@@ -58,3 +58,6 @@
 ## هدف الجهاز النهائي — جاهز للتجميع ويواصل تطوير نفسه
 
 الهدف المعتمد ليس انتظار الاختبارات الميدانية لإكمال التطوير؛ نكمل التصميم والدارة وFirmware والتطبيق ومحرك التحليل والمحاكاة والاختبارات وحزمة التجميع بالتوازي. راجع [خطة جهاز إسلام 2 المكتمل ذاتي التطوير](docs/ISLAM2_AUTONOMOUS_READY_DEVICE_PLAN_AR.md). الاختبارات الميدانية لاحقاً لتحسين المعايرة والدقة وليست شرطاً لبدء أو إكمال التصميم.
+
+- تدقيق مقاومة النحاس لملف Mono Spiral ومقارنة أقطار 0.6/0.8/1.0 mm: [MONO_SPIRAL_DCR_RECONCILIATION_AR.md](docs/engineering/MONO_SPIRAL_DCR_RECONCILIATION_AR.md)
+- المعمارية النشطة للملف المشترك TX/RX: [PI_SYSTEM_BLOCK_ARCHITECTURE_AR.md](docs/engineering/PI_SYSTEM_BLOCK_ARCHITECTURE_AR.md) — المراجعة B هي المرجع الحالي.
