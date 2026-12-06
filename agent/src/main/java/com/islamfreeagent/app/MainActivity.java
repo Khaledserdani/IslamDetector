@@ -156,6 +156,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams dr = matchWrap(); dr.topMargin = dp(9);
         dcLab.addView(dcResultText, dr);
         addPanel(page, dcLab, 12);
+        addMonoSpiralPanel(page);
 
         addLocalAiPanel(page);
         addGitHubPanel(page);
@@ -536,6 +537,111 @@ public class MainActivity extends Activity {
                     Double.parseDouble(fields[2].trim())));
         }
         return resistors;
+    }
+
+    /**
+     * On-device UI for the explicit shared Mono Spiral TX/RX reduced-order model.
+     * All physical and timing values are user-supplied; no coil/power defaults are implied.
+     */
+    private void addMonoSpiralPanel(LinearLayout parent) {
+        LinearLayout mono = panel();
+        mono.addView(text("مختبر Mono Spiral PI — ملف واحد مشترك TX/RX", 17, Color.WHITE, true), matchWrap());
+        TextView help = text(
+                "أدخل القيم صراحة. وحدات الإدخال موضحة بجانب كل حقل. مقاومة/جهد التثبيت: املأ واحداً فقط. هذا نموذج RL مكافئ للهدف وليس محاكاة FEM أو اعتماداً لدارة القدرة.",
+                12, MUTED, false);
+        LinearLayout.LayoutParams hp = matchWrap(); hp.topMargin = dp(7);
+        mono.addView(help, hp);
+
+        int numeric = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                | InputType.TYPE_NUMBER_FLAG_SIGNED;
+        EditText coilR = textInput("مقاومة الملف Rcoil (Ω)", numeric);
+        EditText coilL = textInput("محاثة الملف Lcoil (µH)", numeric);
+        EditText targetR = textInput("مقاومة الهدف المكافئة Rtarget (Ω)", numeric);
+        EditText targetL = textInput("محاثة الهدف المكافئة Ltarget (µH)", numeric);
+        EditText mutual = textInput("المحاثة المتبادلة M (µH)", numeric);
+        EditText supply = textInput("جهد التغذية المفترض في النموذج (V)", numeric);
+        EditText pulse = textInput("عرض النبضة (µs)", numeric);
+        EditText clampR = textInput("مقاومة التثبيت (Ω) — اتركه فارغاً إذا اخترت جهد التثبيت", numeric);
+        EditText clampV = textInput("جهد التثبيت (V) — اتركه فارغاً إذا اخترت مقاومة التثبيت", numeric);
+        EditText driverR = textInput("مقاومة السائق التسلسلية (Ω)", numeric);
+        EditText recovery = textInput("تعافي AFE / blanking (µs)", numeric);
+        EditText sampleStart = textInput("بداية نافذة الاستقبال بعد التعافي (µs)", numeric);
+        EditText sampleStop = textInput("نهاية نافذة الاستقبال بعد التعافي (µs)", numeric);
+        EditText step = textInput("الخطوة الزمنية dt (µs)", numeric);
+
+        EditText[] fields = {coilR, coilL, targetR, targetL, mutual, supply, pulse,
+                clampR, clampV, driverR, recovery, sampleStart, sampleStop, step};
+        for (EditText field : fields) addInput(mono, field);
+
+        TextView output = text("لم تُشغّل محاكاة Mono Spiral بعد.", 13, MUTED, false);
+        LinearLayout.LayoutParams op = matchWrap(); op.topMargin = dp(9);
+        mono.addView(output, op);
+        Button run = actionButton("تشغيل محاكاة الملف المشترك");
+        run.setOnClickListener(v -> {
+            final MonoSpiralPiPulseInput input;
+            try {
+                Double clampResistance = optionalValue(clampR);
+                Double clampVoltage = optionalValue(clampV);
+                input = new MonoSpiralPiPulseInput(
+                        requiredValue(coilR, "Rcoil"),
+                        requiredValue(coilL, "Lcoil") * 1e-6,
+                        requiredValue(targetR, "Rtarget"),
+                        requiredValue(targetL, "Ltarget") * 1e-6,
+                        requiredValue(mutual, "M") * 1e-6,
+                        requiredValue(supply, "جهد التغذية"),
+                        requiredValue(pulse, "عرض النبضة") * 1e-6,
+                        clampResistance, clampVoltage,
+                        requiredValue(driverR, "مقاومة السائق"),
+                        requiredValue(recovery, "تعافي AFE") * 1e-6,
+                        requiredValue(sampleStart, "بداية نافذة الاستقبال") * 1e-6,
+                        requiredValue(sampleStop, "نهاية نافذة الاستقبال") * 1e-6,
+                        requiredValue(step, "dt") * 1e-6);
+            } catch (Exception error) {
+                output.setText("مدخلات غير صالحة: " + error.getMessage());
+                return;
+            }
+            output.setText("جارٍ حساب الاستجابة العابرة للملف المشترك…");
+            networkExecutor.execute(() -> {
+                try {
+                    MonoSpiralPiPulseEngine.Result result = MonoSpiralPiPulseEngine.simulate(input);
+                    int activeSamples = 0;
+                    for (boolean active : result.rxSampleActive) if (active) activeSamples++;
+                    String report = "نتيجة النموذج الحسابي — ليست نتيجة قياس عتادي\n"
+                            + String.format(java.util.Locale.US,
+                            "تيار الملف عند إطفاء النبضة: %.6f A\nأقصى تيار الملف: %.6f A\n"
+                                    + "أقصى تيار هدف مكافئ: %.6f A\nأقصى جهد RX داخل نافذة العينة: %.9f V\n"
+                                    + "عدد عينات الاستقبال: %d\n",
+                            result.coilCurrentAtTurnoffA, result.peakCoilCurrentA,
+                            result.peakTargetCurrentA, result.peakRxVoltageV, activeSamples)
+                            + "ملاحظة: لا تستخدم هذه الأرقام لضبط مرحلة القدرة قبل نمذجة MOSFET/TVS والحرارة والتحقق العتادي.";
+                    runOnUiThread(() -> output.setText(report));
+                } catch (Exception error) {
+                    runOnUiThread(() -> output.setText("فشلت المحاكاة: " + error.getMessage()));
+                }
+            });
+        });
+        mono.addView(run, actionButtonParams());
+        addPanel(parent, mono, 12);
+    }
+
+    private double requiredValue(EditText field, String label) {
+        String value = field.getText().toString().trim();
+        if (value.isEmpty()) throw new IllegalArgumentException("أدخل " + label);
+        double parsed = Double.parseDouble(value);
+        if (Double.isNaN(parsed) || Double.isInfinite(parsed)) {
+            throw new IllegalArgumentException(label + " يجب أن يكون رقماً محدوداً");
+        }
+        return parsed;
+    }
+
+    private Double optionalValue(EditText field) {
+        String value = field.getText().toString().trim();
+        if (value.isEmpty()) return null;
+        double parsed = Double.parseDouble(value);
+        if (Double.isNaN(parsed) || Double.isInfinite(parsed)) {
+            throw new IllegalArgumentException("قيمة التثبيت يجب أن تكون رقماً محدوداً");
+        }
+        return parsed;
     }
 
     private void enqueueDcLab() {
