@@ -87,6 +87,42 @@ static void test_bad_rx_interlock(void)
     assert(f.state == ISLAM2_PI_FAULT_LATCHED);
     assert(!f.tx_enable && !f.rx_connect && f.clamp_enable);
 }
+
+static void test_interlock_loss_before_tx_latches_fault(void)
+{
+    islam2_pi_fsm_t f; islam2_pi_interlocks_t i = safe_inputs();
+    islam2_pi_fsm_init(&f, 100U);
+    assert(islam2_pi_fsm_arm(&f, &i));
+    i.supply_ok = false;
+    assert(!islam2_pi_fsm_start_tx(&f, 80U, &i));
+    assert(f.state == ISLAM2_PI_FAULT_LATCHED);
+    assert(f.fault == ISLAM2_PI_FAULT_INTERLOCK);
+    assert(!f.tx_enable && !f.rx_connect && !f.clamp_enable);
+}
+static void test_fault_while_clamping_keeps_clamp_requested(void)
+{
+    islam2_pi_fsm_t f; islam2_pi_interlocks_t i = safe_inputs();
+    islam2_pi_fsm_init(&f, 100U);
+    assert(islam2_pi_fsm_arm(&f, &i));
+    assert(islam2_pi_fsm_start_tx(&f, 80U, &i));
+    assert(islam2_pi_fsm_turnoff(&f));
+    islam2_pi_fsm_latch_fault(&f, ISLAM2_PI_FAULT_HARDWARE);
+    assert(f.state == ISLAM2_PI_FAULT_LATCHED);
+    assert(!f.tx_enable && !f.rx_connect && f.clamp_enable);
+}
+static void test_fault_while_recovering_keeps_clamp_requested(void)
+{
+    islam2_pi_fsm_t f; islam2_pi_interlocks_t i = safe_inputs();
+    islam2_pi_fsm_init(&f, 100U);
+    assert(islam2_pi_fsm_arm(&f, &i));
+    assert(islam2_pi_fsm_start_tx(&f, 80U, &i));
+    assert(islam2_pi_fsm_turnoff(&f));
+    assert(islam2_pi_fsm_begin_recovery(&f));
+    islam2_pi_fsm_latch_fault(&f, ISLAM2_PI_FAULT_HARDWARE);
+    assert(f.state == ISLAM2_PI_FAULT_LATCHED);
+    assert(!f.tx_enable && !f.rx_connect && f.clamp_enable);
+}
+
 int main(void)
 {
     test_zero_limit_fails_closed();
@@ -96,6 +132,9 @@ int main(void)
     test_over_limit_latches_fault();
     test_fault_during_tx_keeps_clamp();
     test_bad_rx_interlock();
+    test_interlock_loss_before_tx_latches_fault();
+    test_fault_while_clamping_keeps_clamp_requested();
+    test_fault_while_recovering_keeps_clamp_requested();
     puts("ISLAM2 PI safety FSM host tests: PASS");
     return 0;
 }
