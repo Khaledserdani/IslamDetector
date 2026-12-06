@@ -98,8 +98,11 @@ public final class MonoSpiralPiPulseInput {
         double clampR = resistorClamp ? clampResistanceOhm : 0.0;
         double decayR = coilResistanceOhm + clampR;
         double clampDuration = Math.max(10.0 * coilInductanceH / decayR, 20e-6);
-        double total = pulseWidthS + clampDuration + afeRecoveryS + sampleStopS;
-        if (!finite(total) || Math.ceil(total / timeStepS) > 200000.0) {
+        double steps = Math.ceil(pulseWidthS / timeStepS)
+                + Math.ceil(clampDuration / timeStepS)
+                + Math.ceil(afeRecoveryS / timeStepS)
+                + Math.ceil(sampleStopS / timeStepS);
+        if (!finite(clampDuration) || !finite(steps) || steps > 200000.0) {
             throw new IllegalArgumentException("المحاكاة تتجاوز حد 200 ألف خطوة زمنية");
         }
     }
