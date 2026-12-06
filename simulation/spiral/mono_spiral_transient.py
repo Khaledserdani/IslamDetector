@@ -39,7 +39,10 @@ class Pulse:
     # or clamp resistance in the active device specification.
     voltage_v: float | None = None
     on_time_s: float | None = None
+    # Select exactly one simplified clamp representation:
+    # resistor clamp OR constant-voltage TVS-like clamp.
     clamp_resistance_ohm: float | None = None
+    clamp_voltage_v: float | None = None
     driver_series_resistance_ohm: float = 0.0
     sample_start_s: float = 20e-6
     sample_stop_s: float = 500e-6
@@ -52,8 +55,14 @@ class Pulse:
             raise ValueError("voltage_v must be explicitly supplied and non-negative")
         if self.on_time_s is None or self.on_time_s <= 0:
             raise ValueError("on_time_s must be explicitly supplied and positive")
-        if self.clamp_resistance_ohm is None or self.clamp_resistance_ohm <= 0:
-            raise ValueError("clamp_resistance_ohm must be explicitly supplied and positive")
+        resistor_selected = self.clamp_resistance_ohm is not None
+        voltage_selected = self.clamp_voltage_v is not None
+        if resistor_selected == voltage_selected:
+            raise ValueError("select exactly one of clamp_resistance_ohm or clamp_voltage_v")
+        if resistor_selected and self.clamp_resistance_ohm <= 0:
+            raise ValueError("clamp_resistance_ohm must be positive")
+        if voltage_selected and self.clamp_voltage_v <= 0:
+            raise ValueError("clamp_voltage_v must be positive")
         if self.driver_series_resistance_ohm < 0:
             raise ValueError("driver_series_resistance_ohm must be non-negative")
         if self.time_step_s <= 0:
@@ -65,9 +74,10 @@ class Pulse:
 
 
 def _derivative(i_coil: float, i_target: float, coil: Coil,
-                target: Target, source_v: float, series_r: float) -> tuple[float, float]:
+                target: Target, source_v: float, series_r: float,
+                clamp_drop_v: float = 0.0) -> tuple[float, float]:
     # [L1 M; M L2] [di1/dt; di2/dt] = [V - R1*i1; -R2*i2]
-    a = source_v - series_r * i_coil
+    a = source_v - series_r * i_coil - clamp_drop_v
     b = -target.resistance_ohm * i_target
     determinant = coil.inductance_h * target.inductance_h - target.mutual_inductance_h ** 2
     di1 = (target.inductance_h * a - target.mutual_inductance_h * b) / determinant
@@ -76,8 +86,11 @@ def _derivative(i_coil: float, i_target: float, coil: Coil,
 
 
 def _rk4_step(i1: float, i2: float, dt: float, coil: Coil, target: Target,
-              source_v: float, series_r: float) -> tuple[float, float]:
-    f = lambda x, y: _derivative(x, y, coil, target, source_v, series_r)
+              source_v: float, series_r: float,
+              clamp_drop_v: float = 0.0) -> tuple[float, float]:
+    f = lambda x, y: _derivative(
+        x, y, coil, target, source_v, series_r, clamp_drop_v
+    )
     k1 = f(i1, i2)
     k2 = f(i1 + 0.5 * dt * k1[0], i2 + 0.5 * dt * k1[1])
     k3 = f(i1 + 0.5 * dt * k2[0], i2 + 0.5 * dt * k2[1])
@@ -96,6 +109,7 @@ def _annotate_energy(rows: list[dict[str, float]], coil: Coil,
         "coil_copper_energy_j": 0.0,
         "driver_series_energy_j": 0.0,
         "clamp_resistor_energy_j": 0.0,
+        "tvs_absorbed_energy_j": 0.0,
         "target_dissipation_j": 0.0,
     }
     previous_power: dict[str, float] | None = None
@@ -109,7 +123,14 @@ def _annotate_energy(rows: list[dict[str, float]], coil: Coil,
             "source_energy_j": pulse.voltage_v * i1 if phase == 0.0 else 0.0,
             "coil_copper_energy_j": coil.resistance_ohm * i1 * i1 if phase in (0.0, 1.0) else 0.0,
             "driver_series_energy_j": pulse.driver_series_resistance_ohm * i1 * i1 if phase == 0.0 else 0.0,
-            "clamp_resistor_energy_j": pulse.clamp_resistance_ohm * i1 * i1 if phase == 1.0 else 0.0,
+            "clamp_resistor_energy_j": (
+                pulse.clamp_resistance_ohm * i1 * i1
+                if phase == 1.0 and pulse.clamp_resistance_ohm is not None else 0.0
+            ),
+            "tvs_absorbed_energy_j": (
+                pulse.clamp_voltage_v * max(i1, 0.0)
+                if phase == 1.0 and pulse.clamp_voltage_v is not None else 0.0
+            ),
             "target_dissipation_j": target.resistance_ohm * i2 * i2,
         }
         row.update({name.replace("_energy_j", "_power_w"): value
@@ -130,15 +151,20 @@ def simulate(coil: Coil, target: Target, pulse: Pulse) -> list[dict[str, float]]
     disconnected and a resistor is placed in the primary discharge loop.
     RX starts after primary isolation and the optional AFE blanking interval.
     Energy outputs are reduced-order trapezoidal estimates, not a validated
-    switching-loss or thermal model. Parasitics, TVS avalanche, MOSFET SOA,
-    soil, distributed target currents, and analog AFE saturation are absent.
+    switching-loss or thermal model. The optional constant-voltage clamp is
+    only a first-order TVS-like energy surrogate: it does not model a TVS
+    datasheet curve, dynamic resistance, junction temperature, layout
+    inductance, MOSFET capacitance, or SOA. MOSFET voltage stress is not
+    predicted by this model. Soil, distributed target currents, and analog
+    AFE saturation are absent.
     """
     target.validate(coil)
     pulse.validate()
     dt = pulse.time_step_s
+    clamp_r = pulse.clamp_resistance_ohm or 0.0
+    effective_decay_r = coil.resistance_ohm + clamp_r
     t_decay = max(
-        10.0 * coil.inductance_h /
-        (coil.resistance_ohm + pulse.clamp_resistance_ohm),
+        10.0 * coil.inductance_h / effective_decay_r,
         20e-6,
     )
     i1 = 0.0
@@ -172,16 +198,26 @@ def simulate(coil: Coil, target: Target, pulse: Pulse) -> list[dict[str, float]]
     clamp_elapsed = 0.0
     for _ in range(clamp_steps):
         step_dt = min(dt, t_decay - clamp_elapsed)
+        clamp_drop = pulse.clamp_voltage_v or 0.0
         i1, i2 = _rk4_step(
             i1, i2, step_dt, coil, target, 0.0,
-            coil.resistance_ohm + pulse.clamp_resistance_ohm,
+            coil.resistance_ohm + clamp_r, clamp_drop,
         )
+        # A unidirectional clamp cannot sustain negative primary current.
+        if i1 < 0.0:
+            i1 = 0.0
         clamp_elapsed += step_dt
         rows.append({
             "time_s": pulse.on_time_s + clamp_elapsed,
             "phase": 1.0,
             "coil_current_a": i1,
             "target_current_a": i2,
+            "clamp_voltage_v": pulse.clamp_voltage_v or 0.0,
+            # This is not a MOSFET rating check. It is only the ideal
+            # low-side topology estimate Vbus + clamp voltage.
+            "ideal_low_side_vds_estimate_v": (
+                pulse.voltage_v + (pulse.clamp_voltage_v or 0.0)
+            ),
         })
 
     # Primary is isolated. The receiver remains blanked while target current
