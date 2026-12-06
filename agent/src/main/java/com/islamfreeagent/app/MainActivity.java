@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams detailsLp = matchWrap(); detailsLp.topMargin = dp(7);
         ai.addView(details, detailsLp);
 
-        Button download = actionButton("تنزيل / استكمال النموذج دون فقدان التقدم");
+        Button importVipX = actionButton("استيراد النموذج الموجود في VIP X دون إعادة تنزيله");\n        importVipX.setOnClickListener(v -> importModelFromVipX());\n        ai.addView(importVipX, actionButtonParams());\n\n        Button download = actionButton("تنزيل / استكمال النموذج دون فقدان التقدم");
         download.setOnClickListener(v -> startModelDownload());
         ai.addView(download, actionButtonParams());
 
@@ -252,6 +252,52 @@ public class MainActivity extends Activity {
 
     private ResumableModelDownloader resumableDownloader;
     private boolean modelDownloadRunning = false;
+
+    private void importModelFromVipX() {
+        File file = modelFile();
+        if (file == null) {
+            aiStatusText.setText("مساحة ملفات التطبيق غير متاحة.");
+            return;
+        }
+        if (modelDownloadRunning) {
+            aiStatusText.setText("هناك عملية نموذج جارية بالفعل؛ لن نبدأ عملية ثانية.");
+            return;
+        }
+        modelDownloadRunning = true;
+        aiStatusText.setText("جارٍ البحث عن نموذج Qwen3 المحفوظ داخل VIP X…");
+        modelExecutor.execute(() -> {
+            try {
+                if (file.isFile() && OnDeviceModelSpec.isValid(file)) {
+                    runOnUiThread(() -> {
+                        modelDownloadRunning = false;
+                        aiStatusText.setText("النموذج موجود وسليم داخل إسلام بالفعل.");
+                        verifyAndLoadModel();
+                    });
+                    return;
+                }
+                VipxModelImporter.importModel(this, file, (copied, total) -> {
+                    long percent = total > 0 ? copied * 100L / total : 0L;
+                    runOnUiThread(() -> {
+                        if (aiStatusText != null) {
+                            aiStatusText.setText("استيراد النموذج من VIP X دون إنترنت: "
+                                    + percent + "% • " + copied / (1024 * 1024) + " / "
+                                    + total / (1024 * 1024) + " MB");
+                        }
+                    });
+                });
+                runOnUiThread(() -> {
+                    modelDownloadRunning = false;
+                    aiStatusText.setText("تم نقل ملف النموذج من VIP X وفحص بصمته. جارٍ تشغيله…");
+                    verifyAndLoadModel();
+                });
+            } catch (Exception error) {
+                modelDownloadRunning = false;
+                runOnUiThread(() -> aiStatusText.setText(
+                        "تعذر استيراد النموذج من VIP X: " + error.getMessage()
+                                + "\nإذا لم يكن النموذج منزّلاً هناك، يمكنك تنزيله هنا مرة واحدة."));
+            }
+        });
+    }
 
     private void startModelDownload() {
         File file = modelFile();
@@ -331,7 +377,7 @@ public class MainActivity extends Activity {
                     + percent + "% • " + saved / (1024 * 1024) + " / "
                     + OnDeviceModelSpec.EXPECTED_BYTES / (1024 * 1024) + " MB");
         } else {
-            aiStatusText.setText("النموذج غير منزّل بعد. ابدأ التنزيل عبر Wi-Fi أو بيانات الهاتف.");
+            aiStatusText.setText("النموذج غير موجود هنا بعد. جرّب استيراده من VIP X أولاً، أو نزّله عبر Wi-Fi.");
         }
     }
 
