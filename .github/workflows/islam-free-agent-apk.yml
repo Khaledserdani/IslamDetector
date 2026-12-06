@@ -10,7 +10,6 @@ on:
       - feature/islam-free-agent-task-execution
       - feature/islam-free-agent-task-execution-fix
       - feature/islam-nightly-durable-queue
-      - feature/islam-nightly-durable-queue
     paths:
       - 'agent/**'
       - 'build.gradle'
@@ -25,6 +24,7 @@ on:
       - feature/islam-free-agent-phone-only-v6
       - feature/islam-free-agent-task-execution
       - feature/islam-free-agent-task-execution-fix
+      - feature/islam-nightly-durable-queue
     paths:
       - 'agent/**'
       - 'build.gradle'
