@@ -11,7 +11,7 @@ import java.util.concurrent.Executors
 
 /**
  * Owns LiteRT-LM on one worker thread. No network inference, cloud API, or computer bridge.
- * The model file is downloaded by the user-facing Android DownloadManager flow.
+ * Runs the pinned Qwen3 LiteRT-LM artifact from ISLAM's own private app storage.
  */
 internal class OnDeviceAiEngine(
     private val cacheDirectory: String
@@ -44,37 +44,51 @@ internal class OnDeviceAiEngine(
                 return@execute
             }
             closeModel()
-            val candidate = Engine(
-                EngineConfig(
-                    modelPath = modelPath,
-                    backend = Backend.CPU(),
-                    cacheDir = cacheDirectory
-                )
-            )
-            try {
-                candidate.initialize()
+            // Keep construction and initialization inside the guarded block: native/runtime
+            // setup can fail before initialize() is reached, and the UI must receive a result.
+            val candidate = try {
+                Engine(
+                    EngineConfig(
+                        modelPath = modelPath,
+                        backend = Backend.CPU(),
+                        cacheDir = cacheDirectory
+                    )
+                ).also { it.initialize() }
             } catch (error: Exception) {
                 // LiteRT-LM requires that an Engine whose initialize() failed is not closed.
                 callback.onFailure(error.message ?: "فشل تحميل النموذج")
                 return@execute
+            } catch (error: LinkageError) {
+                callback.onFailure(error.message ?: "مكتبات تشغيل الذكاء المحلي غير متاحة على هذا الهاتف")
+                return@execute
             }
             engine = candidate
+            var smokeConversation: Conversation? = null
             try {
-                conversation = candidate.createConversation(
-                    ConversationConfig(
-                        systemInstruction = Contents.of(systemInstruction),
-                        thinkingConfig = com.google.ai.edge.litertlm.ThinkingConfig(
-                            enableThinking = false,
-                            thinkingTokenBudget = 0
-                        ),
-                        maxOutputToken = 512
-                    )
+                val config = ConversationConfig(
+                    systemInstruction = Contents.of(systemInstruction),
+                    thinkingConfig = com.google.ai.edge.litertlm.ThinkingConfig(
+                        enableThinking = false,
+                        thinkingTokenBudget = 0
+                    ),
+                    maxOutputToken = 512
                 )
+                smokeConversation = candidate.createConversation(config)
+                val smokeReply = smokeConversation.sendMessage("أجب بكلمة واحدة: جاهز").toString().trim()
+                check(smokeReply.isNotBlank()) { "تم تحميل النموذج لكن اختبار الاستدلال المحلي لم ينتج إجابة" }
+                smokeConversation.close()
+                smokeConversation = null
+                conversation = candidate.createConversation(config)
                 loadedPath = modelPath
-                callback.onSuccess("النموذج المحلي جاهز على الهاتف")
+                callback.onSuccess("النموذج المحلي اجتاز اختبار الاستدلال وأصبح جاهزاً على الهاتف")
             } catch (error: Exception) {
+                runCatching { smokeConversation?.close() }
                 closeModel()
-                callback.onFailure(error.message ?: "تعذر إنشاء المحادثة المحلية")
+                callback.onFailure(error.message ?: "تعذر اختبار الاستدلال المحلي")
+            } catch (error: LinkageError) {
+                runCatching { smokeConversation?.close() }
+                closeModel()
+                callback.onFailure(error.message ?: "مكتبات الاستدلال المحلي غير متوافقة مع هذا الهاتف")
             }
         }
     }
@@ -90,6 +104,44 @@ internal class OnDeviceAiEngine(
                 callback.onSuccess(reply)
             } catch (error: Exception) {
                 callback.onFailure(error.message ?: "تعذر توليد الرد محلياً")
+            }
+        }
+    }
+
+    fun planTask(taskDescription: String, callback: Callback) {
+        executor.execute {
+            val activeEngine = engine
+            if (closed || activeEngine == null || conversation == null) {
+                callback.onFailure("حمّل النموذج المحلي أولاً")
+                return@execute
+            }
+            var planner: Conversation? = null
+            try {
+                val instruction = "أنت مخطط أدوات آمن داخل تطبيق إسلام. لا تنفذ أي شيء بنفسك. " +
+                    "إذا كانت المهمة تطلب إنشاء ملف أو ملفات نصية وكتابة محتواها ثم قراءتها، أعد كائن JSON فقط " +
+                    "إذا طلبت ملفاً واحداً فأعد JSON بالمفاتيح action وfilename وcontent واجعل action write_and_read_text_file. " +
+                    "إذا طلبت عدة ملفات فأعد JSON بالمفاتيح action وfiles واجعل action write_and_read_text_files، " +
+                    "وfiles مصفوفة تضم عنصراً لكل ملف مطلوب، وكل عنصر يحوي filename وcontent. لا تسقط أي ملف. " +
+                    "استخدم أسماء TXT بسيطة دون مسارات، وانقل المحتوى العربي المطلوب حرفياً دون ترجمته. " +
+                    "إذا لم تكن المهمة من هذا النوع فأعد JSON فقط بالمفتاح action وقيمته unsupported. " +
+                    "لا تضف Markdown أو شرحاً خارج JSON، ولا تقترح أوامر نظام أو شبكة أو حذف ملفات.";
+                val taskConversation = activeEngine.createConversation(
+                    ConversationConfig(
+                        systemInstruction = Contents.of(instruction),
+                        thinkingConfig = com.google.ai.edge.litertlm.ThinkingConfig(
+                            enableThinking = false,
+                            thinkingTokenBudget = 0
+                        ),
+                        maxOutputToken = 1024
+                    )
+                )
+                planner = taskConversation
+                val reply = taskConversation.sendMessage(taskDescription).toString()
+                callback.onSuccess(reply)
+            } catch (error: Exception) {
+                callback.onFailure(error.message ?: "تعذر تحليل المهمة محلياً")
+            } finally {
+                planner?.close()
             }
         }
     }
