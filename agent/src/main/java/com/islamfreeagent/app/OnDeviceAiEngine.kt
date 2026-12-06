@@ -11,7 +11,7 @@ import java.util.concurrent.Executors
 
 /**
  * Owns LiteRT-LM on one worker thread. No network inference, cloud API, or computer bridge.
- * The model file is downloaded by the user-facing Android DownloadManager flow.
+ * Reuses the verified Qwen3 LiteRT-LM artifact shared by VIP X or downloaded once locally.
  */
 internal class OnDeviceAiEngine(
     private val cacheDirectory: String
