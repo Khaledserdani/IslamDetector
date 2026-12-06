@@ -41,6 +41,9 @@ class Pulse:
     clamp_resistance_ohm: float = 20.0
     sample_start_s: float = 20e-6
     sample_stop_s: float = 500e-6
+    # Timing gate representing receiver/AFE settling after TX clamp.
+    # It is not an analog AFE circuit model.
+    afe_recovery_s: float = 0.0
     time_step_s: float = 0.25e-6
 
     def validate(self) -> None:
@@ -52,6 +55,8 @@ class Pulse:
             raise ValueError("time_step_s must be positive")
         if self.sample_start_s < 0 or self.sample_stop_s <= self.sample_start_s:
             raise ValueError("invalid sample window")
+        if self.afe_recovery_s < 0:
+            raise ValueError("afe_recovery_s must be non-negative")
 
 
 def _derivative(i_coil: float, i_target: float, coil: Coil,
@@ -119,11 +124,30 @@ def simulate(coil: Coil, target: Target, pulse: Pulse) -> list[dict[str, float]]
             "target_current_a": i2,
         })
 
-    # Once primary is isolated, target current decays with L2/R2.
-    # Open-circuit coil voltage is M*d(i_target)/dt.
+    # After the clamp tail, hold RX blanked while the receiver/AFE settles.
+    # This is a timing surrogate: no amplifier saturation, switch charge,
+    # parasitic ringing, or analog recovery dynamics are solved here.
     t0 = rows[-1]["time_s"]
     i2_0 = rows[-1]["target_current_a"]
     tau = target.inductance_h / target.resistance_ohm
+    recovery_steps = math.ceil(pulse.afe_recovery_s / dt)
+    for n in range(1, recovery_steps + 1):
+        tr = n * dt
+        i2_recovery = i2_0 * math.exp(-tr / tau)
+        rows.append({
+            "time_s": t0 + tr,
+            "recovery_elapsed_s": tr,
+            "phase": 1.5,
+            "coil_current_a": 0.0,
+            "target_current_a": i2_recovery,
+            "rx_sample_active": False,
+        })
+    if recovery_steps:
+        t0 = rows[-1]["time_s"]
+        i2_0 = rows[-1]["target_current_a"]
+
+    # Once primary is isolated, target current decays with L2/R2.
+    # Open-circuit coil voltage is M*d(i_target)/dt.
     rx_steps = math.ceil(pulse.sample_stop_s / dt)
     for n in range(1, rx_steps + 1):
         tr = n * dt
