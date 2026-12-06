@@ -31,6 +31,7 @@ final class AgentLabQueue {
             job.put("id", id);
             job.put("volts", volts);
             job.put("status", "pending");
+            job.put("attempts", 0);
             JSONArray rs = new JSONArray();
             for (AgentDcLab.Resistor resistor : resistors) {
                 JSONObject item = new JSONObject();
@@ -58,8 +59,8 @@ final class AgentLabQueue {
     }
 
     /**
-     * Atomically claims one pending job. A worker killed by Android may leave a
-     * claim behind; claims older than the bounded timeout are made pending again.
+     * Claims one pending job with a unique fencing token. Expired claims can be
+     * recovered after worker interruption; a stale worker cannot finish a newer claim.
      */
     static synchronized JSONObject claimNext(Context context, long nowMillis) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -67,17 +68,18 @@ final class AgentLabQueue {
         boolean changed = false;
         for (int i = 0; i < jobs.length(); i++) {
             JSONObject job = jobs.optJSONObject(i);
-            if (job == null) continue;
-            if ("running".equals(job.optString("status"))) {
-                long claimedAt = job.optLong("claimed_at_ms", 0L);
-                if (claimedAt <= 0L || nowMillis - claimedAt >= CLAIM_TIMEOUT_MS) {
-                    try {
-                        job.put("status", "pending");
-                        job.remove("claimed_at_ms");
-                        changed = true;
-                    } catch (JSONException impossible) {
-                        throw new IllegalStateException(impossible);
-                    }
+            if (job == null || !"running".equals(job.optString("status"))) continue;
+            long claimedAt = job.optLong("claimed_at_ms", 0L);
+            // A future timestamp may mean the device clock moved backwards; do not steal it.
+            if (claimedAt <= 0L || (nowMillis >= claimedAt
+                    && nowMillis - claimedAt >= CLAIM_TIMEOUT_MS)) {
+                try {
+                    job.put("status", "pending");
+                    job.remove("claimed_at_ms");
+                    job.remove("claim_token");
+                    changed = true;
+                } catch (JSONException impossible) {
+                    throw new IllegalStateException(impossible);
                 }
             }
         }
@@ -87,6 +89,7 @@ final class AgentLabQueue {
             try {
                 job.put("status", "running");
                 job.put("claimed_at_ms", nowMillis);
+                job.put("claim_token", UUID.randomUUID().toString());
             } catch (JSONException impossible) {
                 throw new IllegalStateException(impossible);
             }
@@ -101,17 +104,24 @@ final class AgentLabQueue {
         return null;
     }
 
-    static synchronized void finish(Context context, String id, JSONObject result, String error) {
+    /** Returns false when a stale worker presents an obsolete claim token. */
+    static synchronized boolean finish(Context context, String id, String claimToken,
+                                        JSONObject result, String error) {
+        if (id == null || claimToken == null || claimToken.isEmpty()) return false;
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSONArray jobs = read(prefs);
         for (int i = 0; i < jobs.length(); i++) {
             JSONObject job = jobs.optJSONObject(i);
             if (job == null || !id.equals(job.optString("id"))) continue;
+            if (!"running".equals(job.optString("status"))
+                    || !claimToken.equals(job.optString("claim_token"))) return false;
             try {
                 job.remove("claimed_at_ms");
+                job.remove("claim_token");
                 if (error == null) {
                     job.put("status", "completed");
                     job.put("result", result == null ? new JSONObject() : result);
+                    job.remove("error");
                 } else {
                     job.put("status", "failed");
                     job.put("error", error.substring(0, Math.min(300, error.length())));
@@ -120,8 +130,9 @@ final class AgentLabQueue {
                 throw new IllegalStateException(impossible);
             }
             save(prefs, jobs);
-            return;
+            return true;
         }
+        return false;
     }
 
     static synchronized String summary(Context context) {
@@ -143,10 +154,12 @@ final class AgentLabQueue {
     }
 
     private static JSONArray read(SharedPreferences prefs) {
+        String stored = prefs.getString(KEY_QUEUE, "[]");
         try {
-            return new JSONArray(prefs.getString(KEY_QUEUE, "[]"));
+            return new JSONArray(stored);
         } catch (JSONException error) {
-            return new JSONArray();
+            // Never silently replace an unreadable queue with an empty one: that would lose work.
+            throw new IllegalStateException("بيانات قائمة المختبر تالفة؛ أوقفنا التعديل لحماية التجارب المحفوظة", error);
         }
     }
 
