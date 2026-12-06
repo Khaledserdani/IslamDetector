@@ -21,6 +21,7 @@ public final class AgentLabWorker extends Worker {
         JSONObject job = AgentLabQueue.claimNext(getApplicationContext(), System.currentTimeMillis());
         if (job == null) return Result.success();
         String id = job.optString("id", "");
+        String claimToken = job.optString("claim_token", "");
         try {
             JSONArray rows = job.getJSONArray("resistors");
             ArrayList<AgentDcLab.Resistor> resistors = new ArrayList<>();
@@ -39,10 +40,10 @@ public final class AgentLabWorker extends Worker {
             output.put("node_voltages_v", voltages);
             output.put("source_current_a", solved.sourceCurrentAmps);
             output.put("max_kcl_residual_a", solved.maximumKclResidualAmps);
-            AgentLabQueue.finish(getApplicationContext(), id, output, null);
+            AgentLabQueue.finish(getApplicationContext(), id, claimToken, output, null);
             return Result.success();
         } catch (Exception error) {
-            AgentLabQueue.finish(getApplicationContext(), id, null,
+            AgentLabQueue.finish(getApplicationContext(), id, claimToken, null,
                     error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
             return Result.success();
         }
