@@ -1,0 +1,126 @@
+name: ISLAM 2 — Nightly Work Cycle
+
+on:
+  schedule:
+    # 00:00 UTC = 01:00 in Algeria (Africa/Algiers, UTC+1).
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: islam2-nightly-work-cycle
+  cancel-in-progress: false
+
+jobs:
+  python-validation:
+    name: Validate Python agent and lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Fetch the exact scheduled source revision
+        env:
+          SOURCE_REF: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$REPOSITORY.git"
+          git fetch --depth=1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+
+      - name: Check Python syntax
+        working-directory: source/tools/islam_agent
+        run: |
+          set -euo pipefail
+          python3 --version
+          python3 -m py_compile ./*.py
+
+      - name: Run bounded lab and agent tests
+        working-directory: source/tools/islam_agent
+        run: |
+          set -euo pipefail
+          python3 -m unittest -v \
+            test_lab_manager \
+            test_lab_catalog \
+            test_transient_circuit \
+            test_ac_network
+
+  android-validation:
+    name: Test and build ISLAM FREE AGENT APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Fetch the exact scheduled source revision
+        env:
+          SOURCE_REF: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$REPOSITORY.git"
+          git fetch --depth=1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+
+      - name: Prepare Java 17 and Android SDK
+        working-directory: source
+        run: |
+          set -euo pipefail
+          if [ -n "${JAVA_HOME_17_X64:-}" ]; then
+            echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+            echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          fi
+          java -version
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install verified Gradle 8.9
+        working-directory: source
+        run: |
+          set -euo pipefail
+          GRADLE_VERSION=8.9
+          curl --retry 4 --retry-all-errors --connect-timeout 20 -fL \
+            "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          curl --retry 4 --retry-all-errors --connect-timeout 20 -fL \
+            "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip.sha256" \
+            -o "$RUNNER_TEMP/gradle.zip.sha256"
+          echo "$(cat "$RUNNER_TEMP/gradle.zip.sha256")  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
+
+      - name: Run Android unit tests and assemble debug APK
+        working-directory: source
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --stacktrace :agent:testDebugUnitTest :agent:assembleDebug
+
+      - name: Verify APK package and integrity
+        working-directory: source
+        run: |
+          set -euo pipefail
+          APK=agent/build/outputs/apk/debug/agent-debug.apk
+          test -s "$APK"
+          unzip -t "$APK"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n1)"
+          test -x "$AAPT"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.islamfreeagent.app'"
+          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
+          {
+            echo "## ISLAM 2 nightly cycle"
+            echo "- Source commit: $GITHUB_SHA"
+            echo "- Python validation: completed (see Python job)"
+            echo "- Android unit tests and debug APK build: successful"
+            echo "- APK size: $(stat -c%s "$APK") bytes"
+            echo "- APK SHA-256: $SHA256"
+            echo "- APK is verified on the runner; it is not published or uploaded by this workflow."
+            echo "- This workflow validates and builds. It does not autonomously author or merge code."
+          } >> "$GITHUB_STEP_SUMMARY"
