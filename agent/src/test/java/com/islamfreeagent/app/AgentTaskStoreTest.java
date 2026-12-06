@@ -41,25 +41,52 @@ public class AgentTaskStoreTest {
         assertTrue(store.all().isEmpty());
     }
 
-    @Test public void rejectsEmptyAndOversizedTitles() {
-        try {
-            store.add("   ");
-            fail("empty title should be rejected");
-        } catch (IllegalArgumentException expected) {
-            assertEquals("عنوان المهمة فارغ", expected.getMessage());
-        }
-        try {
-            store.add(new String(new char[181]).replace('\0', 'x'));
-            fail("oversized title should be rejected");
-        } catch (IllegalArgumentException expected) {
-            assertEquals("عنوان المهمة طويل جداً", expected.getMessage());
-        }
+    @Test public void preservesConciseTitleAndLongSeparateDescription() {
+        String title = "إصلاح الواجهة";
+        String description = "تفاصيل المهمة: " + new String(new char[12000]).replace('\0', 'س');
+        AgentTaskStore.Task task = store.add(title, description);
+        AgentTaskStore.Task restored = new AgentTaskStore(context).all().get(0);
+        assertEquals(title, restored.title);
+        assertEquals(description, restored.description);
+        assertEquals(task.id, restored.id);
     }
 
-    @Test public void corruptStoredJsonDoesNotBecomeExecutableTasks() {
+    @Test public void rejectsEmptyTitleAndDescription() {
+        try { store.add("   "); fail("empty title should be rejected"); }
+        catch (IllegalArgumentException expected) { assertEquals("عنوان المهمة فارغ", expected.getMessage()); }
+        try { store.add("عنوان", "  "); fail("empty description should be rejected"); }
+        catch (IllegalArgumentException expected) { assertEquals("وصف المهمة فارغ", expected.getMessage()); }
+    }
+
+    @Test public void rejectsOnlyBeyondDocumentedStorageLimit() {
+        try {
+            store.add(new String(new char[AgentTaskStore.MAX_TITLE_CHARS + 1]).replace('\0', 'x'));
+            fail("title beyond safety bound should be rejected");
+        } catch (IllegalArgumentException expected) { assertTrue(expected.getMessage().contains("80")); }
+    }
+
+    @Test public void corruptStoredJsonIsReportedAndPreserved() {
         context.getSharedPreferences("islam_free_agent", Context.MODE_PRIVATE)
                 .edit().putString("tasks_json", "{broken").commit();
-        assertTrue(store.all().isEmpty());
+        try {
+            store.all();
+            fail("corrupt storage must not be silently treated as an empty task list");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("لم نحذف"));
+        }
+        assertEquals("{broken", context.getSharedPreferences("islam_free_agent", Context.MODE_PRIVATE)
+                .getString("tasks_json", null));
+    }
+
+    @Test public void malformedTaskEntryIsNotSilentlyDiscarded() {
+        context.getSharedPreferences("islam_free_agent", Context.MODE_PRIVATE)
+                .edit().putString("tasks_json", "[{\"id\":\"task-1\",\"title\":\"\"}]").commit();
+        try {
+            store.all();
+            fail("malformed task entry must be reported");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("مهمة ناقصة"));
+        }
     }
 
     @Test public void taskQueueHasABoundedCapacity() {
