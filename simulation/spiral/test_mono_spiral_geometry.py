@@ -8,17 +8,19 @@ class MonoSpiralGeometryTests(unittest.TestCase):
     def setUp(self):
         self.coil = MonoSpiral()
 
-    def test_reference_dimensions(self):
+    def test_reference_dimensions_and_new_wire_candidate(self):
         self.assertEqual(self.coil.turns, 13)
         self.assertAlmostEqual(self.coil.outer_side_m, 0.350)
         self.assertAlmostEqual(self.coil.inner_side_m, 0.3212)
-        self.assertAlmostEqual(self.coil.clear_gap_m, 0.0006)
+        self.assertAlmostEqual(self.coil.wire_diameter_m, 0.0010)
+        self.assertAlmostEqual(self.coil.clear_gap_m, 0.0002)
+        self.assertIsNone(self.coil.insulated_clear_gap_m)
 
-    def test_reference_wire_length_and_resistance(self):
+    def test_reference_wire_length_and_resistance_for_1mm_copper(self):
         self.assertAlmostEqual(self.coil.copper_path_length_m, 17.4512, places=6)
-        self.assertAlmostEqual(self.coil.copper_resistance_20c_ohm, 1.0641, places=3)
+        self.assertAlmostEqual(self.coil.copper_resistance_20c_ohm, 0.3831, delta=0.001)
 
-    def test_resistance_tracks_copper_diameter_not_legacy_fixed_value(self):
+    def test_resistance_comparison_for_same_path_and_pitch(self):
         expected = {
             0.0006: 1.0641,
             0.0008: 0.5985,
@@ -31,10 +33,27 @@ class MonoSpiralGeometryTests(unittest.TestCase):
                     coil.copper_resistance_20c_ohm, resistance_ohm, delta=0.001
                 )
 
-    def test_legacy_0382_ohm_is_not_compatible_with_06mm_wire(self):
-        self.assertGreater(
-            abs(self.coil.copper_resistance_20c_ohm - 0.382), 0.6
+    def test_insulation_diameter_is_independent_and_must_fit_pitch(self):
+        coil = MonoSpiral(wire_diameter_m=0.0010,
+                          wire_insulation_diameter_m=0.0011)
+        self.assertAlmostEqual(coil.insulated_clear_gap_m, 0.0001)
+        with self.assertRaises(ValueError):
+            MonoSpiral(wire_diameter_m=0.0010,
+                       wire_insulation_diameter_m=0.00125)
+
+    def test_copper_resistance_temperature_correction(self):
+        self.assertGreater(self.coil.copper_resistance_at_c_ohm(60),
+                           self.coil.copper_resistance_20c_ohm)
+        self.assertAlmostEqual(
+            self.coil.copper_resistance_at_c_ohm(60),
+            self.coil.copper_resistance_20c_ohm * (1 + 0.00393 * 40),
         )
+
+    def test_terminal_lead_allowance_is_included_only_when_specified(self):
+        with_leads = MonoSpiral(terminal_lead_allowance_m=0.5)
+        self.assertAlmostEqual(with_leads.total_copper_length_m, 17.9512)
+        self.assertGreater(with_leads.copper_resistance_20c_ohm,
+                           self.coil.copper_resistance_20c_ohm)
 
     def test_mohan_planar_inductance_estimates_are_independent_methods(self):
         current_sheet = self.coil.mohan_current_sheet_inductance_h
