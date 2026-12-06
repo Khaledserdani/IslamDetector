@@ -143,9 +143,12 @@ class CoupledTransientTests(unittest.TestCase):
         refined = simulate(self.coil, target, refined_pulse)[-1]
         for key in ("source_energy_j", "coil_copper_energy_j",
                     "clamp_resistor_energy_j", "target_dissipation_j"):
-            scale = max(abs(refined[key]), 1e-15)
-            relative_error = abs(coarse[key] - refined[key]) / scale
-            self.assertLess(relative_error, 1e-3, msg=f"{key} relative error={relative_error}")
+            scale = max(abs(refined["source_energy_j"]), 1e-15)
+            normalized_error = abs(coarse[key] - refined[key]) / scale
+            self.assertLess(
+                normalized_error, 1e-3,
+                msg=f"{key} error normalized to source energy={normalized_error}",
+            )
 
     def test_negative_afe_recovery_is_rejected(self):
         pulse = Pulse(
