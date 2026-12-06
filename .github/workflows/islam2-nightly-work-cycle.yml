@@ -121,9 +121,11 @@ jobs:
           test -x "$AAPT"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.islamfreeagent.app'"
           SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
+          SOURCE_SHA="$(git rev-parse HEAD)"
           {
             echo "## ISLAM 2 nightly cycle"
-            echo "- Source commit: $GITHUB_SHA"
+            echo "- Source ref: $SOURCE_REF"
+            echo "- Source commit: $SOURCE_SHA"
             echo "- Python validation: separate job; check its result independently."
             echo "- Android unit tests and debug APK build: successful"
             echo "- APK size: $(stat -c%s "$APK") bytes"
