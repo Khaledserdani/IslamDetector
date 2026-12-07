@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""First-order PI TX flyback-clamp model for ISLAM NEXTGEN.
+"""First-order PI TX flyback-clamp model for the current 1.0 mm coil candidate. Defaults: 13 turns, 1.30 mm pitch, L=171.42 uH, Rcoil=0.3817 ohm at 20 C. Analytical candidate only.
 
 This is a transparent piecewise RL model, NOT SPICE and NOT a hardware measurement.
 The TVS is approximated by a linear breakdown/dynamic-resistance segment.
@@ -31,9 +31,9 @@ class Result:
 
 
 def simulate(
-    inductance_uH: float = 175.8,
+    inductance_uH: float = 171.42,
     current_A: float = 5.0,
-    coil_resistance_ohm: float = 1.064,
+    coil_resistance_ohm: float = 0.3817,
     clamp_resistance_ohm: float = 47.0,
     diode_forward_V: float = 1.5,
     tvs_count: int = 3,
@@ -114,23 +114,19 @@ def simulate(
 
 
 def main() -> None:
-    print(
-        "L_uH,I_A,decay_us,E0_mJ,R_mJ,TVS_mJ,D_mJ,coil_mJ,"
-        "energy_error_pct,Vcoil_peak_V,Vds_peak_V,R_avg_W,TVS_avg_W"
-    )
-    for inductance in (175.8, 240.0, 300.0, 400.0):
-        for current in (5.0, 6.0):
-            r = simulate(inductance_uH=inductance, current_A=current)
-            print(
-                f"{r.inductance_uH:.0f},{r.current_A:.1f},{r.decay_us:.2f},"
-                f"{r.initial_energy_mJ:.3f},{r.resistor_energy_mJ:.3f},"
-                f"{r.tvs_energy_mJ:.3f},{r.diode_energy_mJ:.3f},"
-                f"{r.coil_copper_energy_mJ:.3f},{r.energy_error_percent:.3f},"
-                f"{r.peak_coil_voltage_V:.2f},{r.peak_mosfet_vds_V:.2f},"
-                f"{r.average_resistor_W_at_1kHz:.3f},"
-                f"{r.average_tvs_W_at_1kHz:.3f}"
-            )
-
+    print("pitch_mm,L_uH,Rcoil_ohm,I_at_100us_A,t_to_5A_us,decay_us,E0_mJ,R_mJ,TVS_mJ,D_mJ,coil_mJ,energy_error_pct,Vcoil_peak_V,Vds_peak_V,R_avg_W_at_1kHz,TVS_avg_W_at_1kHz")
+    battery_v = 12.0
+    target_current = 5.0
+    for pitch_mm, inductance_uH, coil_r in (
+        (1.30, 171.42, 0.3817),
+        (1.40, 167.35, 0.38035),
+        (1.50, 163.53, 0.37898),
+    ):
+        tau = inductance_uH * 1e-6 / coil_r
+        i_100us = battery_v / coil_r * (1.0 - __import__("math").exp(-100e-6 / tau))
+        t_to_limit = -tau * __import__("math").log(1.0 - target_current * coil_r / battery_v)
+        r = simulate(inductance_uH=inductance_uH, current_A=target_current, coil_resistance_ohm=coil_r, battery_V=battery_v)
+        print(f"{pitch_mm:.2f},{r.inductance_uH:.2f},{coil_r:.5f},{i_100us:.3f},{t_to_limit * 1e6:.2f},{r.decay_us:.2f},{r.initial_energy_mJ:.3f},{r.resistor_energy_mJ:.3f},{r.tvs_energy_mJ:.3f},{r.diode_energy_mJ:.3f},{r.coil_copper_energy_mJ:.3f},{r.energy_error_percent:.3f},{r.peak_coil_voltage_V:.2f},{r.peak_mosfet_vds_V:.2f},{r.average_resistor_W_at_1kHz:.3f},{r.average_tvs_W_at_1kHz:.3f}")
 
 if __name__ == "__main__":
     main()
