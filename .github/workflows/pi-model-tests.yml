@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - "hardware/islam-nextgen-final-platform"
+      - "engineering/islam2-coil-1mm-reconciliation-20261207"
     paths:
       - "tools/pi_*.py"
       - "tools/test_pi_models.py"
