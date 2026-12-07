@@ -26,7 +26,7 @@ class FrontendSanityTests(unittest.TestCase):
         # 13-turn square coil candidate, 1.30 mm pitch; analytical values only.
         t5, e5 = coil_copper_ramp_energy(12.0, 0.3817, 171.42e-6, 5.0)
         self.assertAlmostEqual(t5 * 1e6, 77.79, delta=0.1)
-        self.assertAlmostEqual(e5 * 1e3, 2.143, delta=0.01)
+        self.assertAlmostEqual(e5 * 1e3, 0.2583, delta=0.002)
         self.assertGreater(coil_current(12.0, 0.3817, 171.42e-6, 100e-6), 6.2)
 
     def test_active_10mm_pitch_sweep_values(self):
