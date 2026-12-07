@@ -81,15 +81,25 @@ jobs:
         run: |
           set -euo pipefail
           gradle --no-daemon :agent:testDebugUnitTest :agent:assembleDebug
-          test -s agent/build/outputs/apk/debug/agent-debug.apk
-          unzip -t agent/build/outputs/apk/debug/agent-debug.apk
+          APK="agent/build/outputs/apk/debug/agent-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          mkdir -p verification
+          sha256sum "$APK" | tee verification/agent-debug.apk.sha256
+          stat -c 'APK_SIZE_BYTES=%s' "$APK" | tee verification/apk-metadata.txt
+          printf 'APK_SHA256=%s\n' "$(sha256sum "$APK" | cut -d' ' -f1)" >> verification/apk-metadata.txt
+          printf 'APK_ZIP_INTEGRITY=PASS\n' >> verification/apk-metadata.txt
+          cat verification/apk-metadata.txt >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload verified debug APK
+      - name: Upload APK and verification evidence
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: islam-free-agent-debug-apk
-          path: source/agent/build/outputs/apk/debug/agent-debug.apk
+          path: |
+            source/agent/build/outputs/apk/debug/agent-debug.apk
+            source/verification/agent-debug.apk.sha256
+            source/verification/apk-metadata.txt
           if-no-files-found: error
           retention-days: 7
 
