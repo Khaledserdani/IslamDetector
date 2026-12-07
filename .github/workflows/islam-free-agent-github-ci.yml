@@ -9,6 +9,7 @@ on:
       - feature/islam-free-agent-android-native
       - feature/islam-free-agent-phone-only-v6
       - feature/islam-free-agent-task-execution-fix
+      - agent/islam-free-agent-apk-integrity-20261207
     paths:
       - 'agent/**'
       - 'tools/islam_agent/**'
