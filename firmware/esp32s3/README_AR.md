@@ -14,7 +14,7 @@
 - Driver وMOSFET وclamp ودارة تحويل الملف المشترك TX/RX.
 - قياس تيار النبضة وجهد الملف وحرارة مرحلة القدرة.
 - توقيت blanking/recovery ونوافذ ADC المحسوبة من نموذج transient.
-- Wi-Fi API وعقد البيانات مع Android.
+- نقطة وصول Wi-Fi محلية وخادم HTTP بعقد `/status /surface /depth /reset /shutdown`؛ قراءات السطح والعمق تبقى invalid حتى تنفيذ ADC والمعايرة.
 - watchdog وتحديث Firmware آمن مع rollback.
 - pin map وBOM النهائيان.
 
@@ -34,3 +34,13 @@ cc -std=c11 -Wall -Wextra -Werror firmware/esp32s3/main/islam2_pi_safety.c firmw
 - Host safety FSM tests: PASS، 11 اختباراً، run `47688619858` (2026-12-06)، مع فحص RX الذي يشترط التيار الصفري وسلامة حساس التيار.
 - ESP-IDF 5.3.1 ESP32-S3 build: SUCCESS، run `47688619869` (2026-12-06).
 - هذه نتائج بناء واختبارات برمجية فقط؛ لا يوجد اختبار على لوحة فعلية أو دارة قدرة، وTX ما زال مقفلاً في `app_main`.
+
+
+## واجهة Wi-Fi الحالية — برنامج فقط
+- SSID الافتراضي: `ISLAM2-SETUP`
+- كلمة المرور الافتراضية: `Islam2-Setup-2026` (غيّرها قبل الاستخدام الميداني).
+- عنوان ESP32-S3: `192.168.4.1`
+- المسارات: `GET /status`, `GET /surface`, `GET /depth`, `POST /reset`, `POST /shutdown`.
+- `/surface` و`/depth` يعيدان `valid:false` عمداً؛ لا يوجد ADC أو ملف فعلي بعد.
+- إعادة ضبط fault مرفوضة عن بُعد ما دامت interlocks غير متاحة. `/shutdown` يضع FSM في fault-safe software state ولا يقطع الطاقة الفيزيائية.
+- تشغيل نقطة الوصول وخادم HTTP لا يفتح TX ولا يزيل قفل السلامة.
