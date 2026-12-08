@@ -88,7 +88,7 @@ https://www.st.com/resource/en/user_manual/dm00556337.pdf
 ## 7. التوزيع النهائي الأولي لمقارنات الحماية وواجهة AFE
 
 بعد تدقيق مصفوفة الربط الداخلية في RM0440، يمكن استخدام المقارنات وDACs الداخلية دون استهلاك أرجل إضافية:
-- **COMP1**: مدخل موجب PB1 لقياس shunt تيار TX، ومدخل سالب DAC3_CH1 الداخلي كعتبة تيار. خرج COMP1 يربط داخلياً بمدخل HRTIM fault؛ لا يلزم إخراجه على PA0/PA6.
+- **COMP1**: مدخل موجب PB1 لقياس shunt تيار TX، ومدخل سالب DAC3_CH1 الداخلي كعتبة تيار. خرج COMP1 يربط داخلياً بمدخل HRTIM fault؛ لا يلزم إخراجه على PA0/PA6. يمكن مراقبة PB1 عبر ADC3_IN1 في تحويل منفصل.
 - **COMP2**: مدخل موجب PA7 لقياس envelope في مسار الاستقبال منخفض الكسب، ومدخل سالب DAC3_CH2 الداخلي كعتبة recovery. خرجه يربط بحدث HRTIM خارجي داخلياً.
 - **DAC1_CH1 على PA4/A2**: ضبط سعة مرجع bucking.
 - **DAC3_CH1 وDAC3_CH2**: عتبتا COMP1/COMP2 داخلياً، ولا تحتاجان أرجل GPIO.
@@ -161,7 +161,7 @@ https://www.st.com/resource/en/user_manual/dm00556337.pdf
 
 | الوظيفة | رجل MCU | قناة ADC | موصل Nucleo | ملاحظة |
 |---|---|---|---|---|
-| تيار TX من shunt amplifier | PB1 | ADC1_IN12 | CN10 pin 23 | نفس الرجل COMP1_INP؛ حماية عتادية |
+| تيار TX من shunt amplifier | PB1 | ADC3_IN1 | CN10 pin 23 | نفس الرجل COMP1_INP؛ قراءة مراقبة منفصلة، والحماية عبر COMP1 العتادي |
 | جهد Drain/VDS عبر divider | PB0 | ADC1_IN15 | CN6 pin 34 أو CN8 A3 | لا اتصال مباشر بالـDrain |
 | جهد البطارية | PC0 | ADC12_IN6 | CN7 pin 38 / CN8 A5 | SB36 يختار PC0 افتراضياً |
 | +12V_AFE | PC1 | ADC12_IN7 | CN7 pin 36 / CN8 A4 | SB35 يختار PC1 افتراضياً؛ PB9 غير مستخدم |
@@ -233,3 +233,11 @@ TMUX6219 EN فعّال HIGH وفق داتا شيت TI: LOW = جميع المسا
 
 ## 16. بوابة إصدار PCB
 الخريطة هنا baseline فقط. لا تُصدر PCB أو harness نهائي حتى يتم ERC/DRC على schematic KiCad، وتأكيد alternate functions وsolder bridges للوحة NUCLEO revision المشتراة، والتحقق من مسارات COMP1/COMP2/HRTIM والـfault polarity على pin-level.
+
+
+## 12. تصحيح فصل إشارات PA1 وPB1 — 2026-12-09
+
+- PA1 يبقى ADC2_IN2 لقناة RX الثانية المتزامنة مع PA0؛ لا يوصل إليه شنت التيار.
+- PB1 هو COMP1_INP للشنت (INPSEL=1)، ويمكن قراءته كـADC3_IN1 لمراقبة التيار في تحويل منفصل.
+- COMP1_INM يبقى DAC3_CH1 داخلياً، وCOMP1 يذهب إلى HRTIM Fault4 داخلياً.
+- ADC3 telemetry لا يُعد حماية؛ COMP1/HRTIM وحدهما مسار الإيقاف العتادي.
