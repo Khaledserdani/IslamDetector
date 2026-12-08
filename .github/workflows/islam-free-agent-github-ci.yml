@@ -80,7 +80,7 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          gradle --no-daemon :agent:testDebugUnitTest :agent:assembleDebug
+          gradle --no-daemon :app:testDebugUnitTest :lab:testDebugUnitTest :agent:testDebugUnitTest :agent:assembleDebug
           test -s agent/build/outputs/apk/debug/agent-debug.apk
           unzip -t agent/build/outputs/apk/debug/agent-debug.apk
 
