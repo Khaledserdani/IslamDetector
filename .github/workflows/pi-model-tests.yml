@@ -6,7 +6,6 @@ on:
       - "tools/pi_*.py"
       - "tools/test_pi_models.py"
       - "tools/test_pi_coil_geometry.py"
-      - "tools/test_pi_coil_geometry.py"
       - ".github/workflows/pi-model-tests.yml"
   push:
     branches:
@@ -15,6 +14,7 @@ on:
     paths:
       - "tools/pi_*.py"
       - "tools/test_pi_models.py"
+      - "tools/test_pi_coil_geometry.py"
       - ".github/workflows/pi-model-tests.yml"
 
 jobs:
