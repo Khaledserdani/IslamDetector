@@ -1,0 +1,38 @@
+name: ISLAM PI model checks
+
+on:
+  pull_request:
+    paths:
+      - "tools/pi_*.py"
+      - "tools/test_pi_models.py"
+      - ".github/workflows/pi-model-tests.yml"
+  push:
+    branches:
+      - "hardware/islam-nextgen-final-platform"
+      - "engineering/islam2-coil-1mm-reconciliation-20261207"
+    paths:
+      - "tools/pi_*.py"
+      - "tools/test_pi_models.py"
+      - ".github/workflows/pi-model-tests.yml"
+
+jobs:
+  sanity-models:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch exact source revision without third-party actions
+        env:
+          SOURCE_REF: ${{ github.sha }}
+          SOURCE_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+      - name: Run PI regression tests with runner Python
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 --version
+          python3 -m unittest discover -s tools -p 'test_*.py' -v
