@@ -111,7 +111,7 @@ jobs:
         run: |
           set -euo pipefail
           java -version
-          gradle --no-daemon --stacktrace :agent:testDebugUnitTest :agent:assembleDebug
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :lab:testDebugUnitTest :agent:testDebugUnitTest :agent:assembleDebug
 
       - name: Verify APK package, version, ZIP integrity and checksum
         id: verify
