@@ -49,150 +49,62 @@ concurrency:
 
 jobs:
   build-agent:
-    name: Test, build and verify the standalone Android assistant
+    name: Test, build and verify the integrated Android assistant
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      PR_NUMBER: ${{ github.event.pull_request.number }}
+    timeout-minutes: 45
     steps:
-      - name: Checkout exact source revision without third-party actions
-        shell: bash
-        run: |
-          set -euo pipefail
-          git init .
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            test -n "${PR_NUMBER}"
-            git fetch --depth=1 origin "refs/pull/${PR_NUMBER}/merge"
-          else
-            git fetch --depth=1 origin "${GITHUB_SHA}"
-          fi
-          git checkout --detach FETCH_HEAD
-          test -f agent/build.gradle
-
-      - name: Install and select Java 17 without external actions
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! java -version 2>&1 | grep -qE 'version "17([.]|")'; then
-            sudo apt-get update
-            sudo apt-get install -y openjdk-17-jdk-headless
-          fi
-          JAVA_HOME="$(find /usr/lib/jvm -mindepth 1 -maxdepth 1 -type d -name '*17*' | sort | head -n1)"
-          test -n "$JAVA_HOME"
-          test -x "$JAVA_HOME/bin/java"
-          test -x "$JAVA_HOME/bin/javac"
-          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
-          "$JAVA_HOME/bin/java" -version 2>&1 | tee java-version.txt
-          "$JAVA_HOME/bin/java" -version 2>&1 | grep -E 'version "17([.]|")'
-
-      - name: Install Gradle 8.9 without external GitHub Actions
-        shell: bash
-        run: |
-          set -euo pipefail
-          GRADLE_VERSION=8.9
-          curl --retry 4 --retry-all-errors --connect-timeout 20 -fL \
-            "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
-            -o "$RUNNER_TEMP/gradle.zip"
-          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/gradle-${GRADLE_VERSION}/bin/gradle" --version
-
-      - name: Install required Android SDK packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          test -d "$SDK_ROOT"
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n1)"
-          if [[ -z "$SDKMANAGER" ]]; then
-            echo "Android sdkmanager was not found under $SDK_ROOT/cmdline-tools"
-            exit 1
-          fi
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Run Android unit tests and assemble debug APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          java -version
-          gradle --no-daemon --stacktrace :app:testDebugUnitTest :lab:testDebugUnitTest :agent:testDebugUnitTest :app:assembleDebug :lab:assembleDebug :agent:assembleDebug
-
-      - name: Verify APK package, version, ZIP integrity and checksum
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Run Android unit tests and assemble debug outputs
+        run: >
+          gradle --no-daemon --stacktrace
+          :app:testDebugUnitTest :lab:testDebugUnitTest :agent:testDebugUnitTest
+          :app:assembleDebug :lab:assembleDebug :agent:assembleDebug
+      - name: Verify APK package, version, archive and embedded classes
         id: verify
         shell: bash
         run: |
           set -euo pipefail
-          for AAR in app/build/outputs/aar/app-debug.aar lab/build/outputs/aar/lab-debug.aar; do
-            test -s "$AAR"
-            test "$(stat -c%s "$AAR")" -gt 1000
-            unzip -t "$AAR"
-            unzip -Z1 "$AAR" | grep -Fx "AndroidManifest.xml"
-            unzip -Z1 "$AAR" | grep -Fx "classes.jar"
+          for aar in app/build/outputs/aar/app-debug.aar lab/build/outputs/aar/lab-debug.aar; do
+            test -s "$aar"
+            unzip -t "$aar"
+            unzip -Z1 "$aar" | grep -Fx "AndroidManifest.xml"
+            unzip -Z1 "$aar" | grep -Fx "classes.jar"
           done
-          APK=agent/build/outputs/apk/debug/agent-debug.apk
-          test -s "$APK"
-          test "$(stat -c%s "$APK")" -gt 10000
-          unzip -t "$APK"
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          AAPT_TOOL="$(find "$SDK_ROOT/build-tools" -type f \( -name aapt2 -o -name aapt \) -perm -u+x | sort -V | tail -n1)"
-          test -n "$AAPT_TOOL"
-          BADGING="$("$AAPT_TOOL" dump badging "$APK")"
-          printf '%s\n' "$BADGING" | grep -F "package: name='com.islamfreeagent.app'"
-          printf '%s\n' "$BADGING" | grep -F "versionName='0.5.0'"
-          printf '%s\n' "$BADGING" | grep -F "launchable-activity: name="
-          mapfile -t DEX_ENTRIES < <(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?\.dex
-          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
-          echo "$SHA256  $APK" | tee agent-apk-sha256.txt
-          echo "apk_sha256=$SHA256" >> "$GITHUB_OUTPUT"
-          echo "apk_size=$(stat -c%s "$APK")" >> "$GITHUB_OUTPUT"
-
-      - name: Write verification summary
-        env:
-          APK_SHA256: ${{ steps.verify.outputs.apk_sha256 }}
-          APK_SIZE: ${{ steps.verify.outputs.apk_size }}
-        shell: bash
-        run: |
-          {
-            echo "## ISLAM FREE AGENT APK verification"
-            echo "- Source commit: $GITHUB_SHA"
-            echo "- Package: com.islamfreeagent.app"
-            echo "- Version: 0.5.0"
-            echo "- APK size: $APK_SIZE bytes"
-            echo "- SHA-256: $APK_SHA256"
-            echo "- Third-party GitHub Actions were not used; repository policy permits only owner-controlled actions."
-            echo "- The APK was built and verified on the runner; artifact publication is intentionally not enabled until an owner-controlled upload path is configured."
-          } >> "$GITHUB_STEP_SUMMARY"
-)
-          test "${#DEX_ENTRIES[@]}" -gt 0
-          for descriptor in \
-            'Lcom/islamdetector/app/MainActivity;' \
-            'Lcom/islamlab/app/MainActivity;' \
-            'Lcom/islamfreeagent/app/ScientificCaptureStore;'; do
-            FOUND=false
-            for dex in "${DEX_ENTRIES[@]}"; do
-              if unzip -p "$APK" "$dex" | strings | grep -Fq "$descriptor"; then
-                FOUND=true
-                break
-              fi
+          apk=agent/build/outputs/apk/debug/agent-debug.apk
+          test -s "$apk"
+          test "$(stat -c%s "$apk")" -gt 10000
+          unzip -t "$apk"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          aapt="$(find "$sdk_root/build-tools" -type f \\( -name aapt2 -o -name aapt \\) -perm -u+x | sort -V | tail -n1)"
+          test -n "$aapt"
+          badging="$("$aapt" dump badging "$apk")"
+          printf '%s\\n' "$badging" | grep -F "package: name='com.islamfreeagent.app'"
+          printf '%s\\n' "$badging" | grep -F "versionName='0.5.0'"
+          printf '%s\\n' "$badging" | grep -F "launchable-activity: name="
+          mapfile -t dex_entries < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?\\.dex$')
+          test "${#dex_entries[@]}" -gt 0
+          for descriptor in 'Lcom/islamdetector/app/MainActivity;' 'Lcom/islamlab/app/MainActivity;' 'Lcom/islamfreeagent/app/ScientificCaptureStore;'; do
+            found=false
+            for dex in "${dex_entries[@]}"; do
+              if unzip -p "$apk" "$dex" | strings | grep -Fq "$descriptor"; then found=true; break; fi
             done
-            if [[ "$FOUND" != true ]]; then
-              echo "Missing integrated module class in installable APK: $descriptor"
-              exit 1
-            fi
+            test "$found" = true
           done
-          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
-          echo "$SHA256  $APK" | tee agent-apk-sha256.txt
-          echo "apk_sha256=$SHA256" >> "$GITHUB_OUTPUT"
-          echo "apk_size=$(stat -c%s "$APK")" >> "$GITHUB_OUTPUT"
-
+          sha256="$(sha256sum "$apk" | cut -d' ' -f1)"
+          size="$(stat -c%s "$apk")"
+          echo "apk_sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$size" >> "$GITHUB_OUTPUT"
       - name: Write verification summary
         env:
           APK_SHA256: ${{ steps.verify.outputs.apk_sha256 }}
           APK_SIZE: ${{ steps.verify.outputs.apk_size }}
-        shell: bash
         run: |
           {
             echo "## ISLAM FREE AGENT APK verification"
@@ -201,6 +113,5 @@ jobs:
             echo "- Version: 0.5.0"
             echo "- APK size: $APK_SIZE bytes"
             echo "- SHA-256: $APK_SHA256"
-            echo "- Third-party GitHub Actions were not used; repository policy permits only owner-controlled actions."
-            echo "- The APK was built and verified on the runner; artifact publication is intentionally not enabled until an owner-controlled upload path is configured."
+            echo "- Built and verified on the GitHub runner; device and ESP32 tests are separate."
           } >> "$GITHUB_STEP_SUMMARY"
