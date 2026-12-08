@@ -184,9 +184,10 @@ public final class ScientificCaptureStore {
             String lifecycle = "CAPTURED";
             String groundTruth = "UNKNOWN";
             String latestTargetClass = null, latestSoilClass = null;
+            String latestEvidenceType = null, latestEvidenceRef = null;
             Boolean latestGroundTruthPositive = null;
             try (Cursor c = db.rawQuery("SELECT event_id,new_lifecycle_status,new_ground_truth_status,"
-                    + "target_class,soil_class,ground_truth_positive FROM review_events "
+                    + "target_class,soil_class,ground_truth_positive,evidence_type,evidence_ref FROM review_events "
                     + "WHERE capture_id=? ORDER BY rowid DESC LIMIT 1",
                     new String[]{input.captureId})) {
                 if (c.moveToFirst()) {
@@ -196,6 +197,8 @@ public final class ScientificCaptureStore {
                     latestTargetClass = c.getString(3);
                     latestSoilClass = c.getString(4);
                     if (!c.isNull(5)) latestGroundTruthPositive = c.getInt(5) == 1;
+                    latestEvidenceType = c.getString(6);
+                    latestEvidenceRef = c.getString(7);
                 }
             }
             if (!equalsNullable(lifecycle, input.expectedLifecycle)
@@ -217,6 +220,10 @@ public final class ScientificCaptureStore {
                 throw new IllegalArgumentException("تحديد وجود الهدف يتطلب حقيقة أرضية مؤكدة");
             String effectiveTargetClass = input.targetClass != null ? input.targetClass : latestTargetClass;
             String effectiveSoilClass = input.soilClass != null ? input.soilClass : latestSoilClass;
+            String effectiveEvidenceType = input.evidenceType != null ? input.evidenceType
+                    : ("CONFIRMED".equals(input.newGroundTruth) ? latestEvidenceType : null);
+            String effectiveEvidenceRef = input.evidenceRef != null ? input.evidenceRef
+                    : ("CONFIRMED".equals(input.newGroundTruth) ? latestEvidenceRef : null);
             Boolean effectiveGroundTruthPositive = input.groundTruthPositive != null
                     ? input.groundTruthPositive
                     : ("CONFIRMED".equals(input.newGroundTruth) ? latestGroundTruthPositive : null);
@@ -229,7 +236,7 @@ public final class ScientificCaptureStore {
             putNullable(v, "previous_ground_truth_status", groundTruth);
             v.put("new_ground_truth_status", input.newGroundTruth);
             v.put("reason_code", input.reasonCode); putNullable(v, "review_note", input.note);
-            putNullable(v, "evidence_type", input.evidenceType); putNullable(v, "evidence_ref", input.evidenceRef);
+            putNullable(v, "evidence_type", effectiveEvidenceType); putNullable(v, "evidence_ref", effectiveEvidenceRef);
             putNullable(v, "target_class", effectiveTargetClass); putNullable(v, "soil_class", effectiveSoilClass);
             if (effectiveGroundTruthPositive != null)
                 v.put("ground_truth_positive", effectiveGroundTruthPositive ? 1 : 0);
