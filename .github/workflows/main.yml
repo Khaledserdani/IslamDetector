@@ -1,7 +1,7 @@
 name: Build and test ISLAM Android modules
 on:
   push:
-    branches: [ main, feature/islam-free-agent-foundation ]
+    branches: [ main, feature/islam-free-agent-foundation, fix/islam2-android-artifact-validation ]
     paths:
       - '.github/workflows/main.yml'
       - 'app/**'
