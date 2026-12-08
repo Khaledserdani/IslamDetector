@@ -12,6 +12,8 @@ on:
       - feature/islam-nightly-durable-queue
     paths:
       - 'agent/**'
+      - 'app/**'
+      - 'lab/**'
       - 'build.gradle'
       - 'settings.gradle'
       - 'gradle.properties'
