@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
         store = new AgentTaskStore(this);
         localAi = new OnDeviceAiEngine(getCacheDir().getAbsolutePath());
         buildScreen();
+        observeModelDownloadWork();
         loadSavedGitHubSettings();
         renderTasks();
     }
@@ -65,7 +66,13 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (resumableDownloader != null) resumableDownloader.cancel();
+        if (modelDownloadObserver != null) {
+            androidx.work.WorkManager.getInstance(getApplicationContext())
+                    .getWorkInfosForUniqueWorkLiveData(ModelDownloadWorker.UNIQUE_WORK_NAME)
+                    .removeObserver(modelDownloadObserver);
+            modelDownloadObserver = null;
+            modelDownloadObserverAttached = false;
+        }
         localAi.close();
         modelExecutor.shutdownNow();
         networkExecutor.shutdownNow();
@@ -257,8 +264,9 @@ public class MainActivity extends Activity {
         return directory == null ? null : new File(directory, OnDeviceModelSpec.FILE_NAME);
     }
 
-    private ResumableModelDownloader resumableDownloader;
     private boolean modelDownloadRunning = false;
+    private boolean modelDownloadObserverAttached = false;
+    private androidx.lifecycle.Observer<java.util.List<androidx.work.WorkInfo>> modelDownloadObserver;
 
     private void chooseLocalModelFile() {
         if (modelDownloadRunning) {
@@ -311,6 +319,38 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void observeModelDownloadWork() {
+        if (modelDownloadObserverAttached) return;
+        modelDownloadObserverAttached = true;
+        modelDownloadObserver = workInfos -> {
+            boolean active = false;
+            int progress = 0;
+            if (workInfos != null) {
+                for (androidx.work.WorkInfo info : workInfos) {
+                    androidx.work.WorkInfo.State state = info.getState();
+                    if (state == androidx.work.WorkInfo.State.ENQUEUED
+                            || state == androidx.work.WorkInfo.State.RUNNING
+                            || state == androidx.work.WorkInfo.State.BLOCKED) {
+                        active = true;
+                    }
+                    if (state == androidx.work.WorkInfo.State.RUNNING) {
+                        progress = Math.max(progress, info.getProgress()
+                                .getInt(ModelDownloadWorker.KEY_PROGRESS, 0));
+                    }
+                }
+            }
+            modelDownloadRunning = active;
+            if (active && aiStatusText != null) {
+                aiStatusText.setText("تنزيل Qwen3 جارٍ في الخلفية: " + progress + "%.");
+            } else if (aiStatusText != null) {
+                refreshModelStatus();
+            }
+        };
+        androidx.work.WorkManager.getInstance(getApplicationContext())
+                .getWorkInfosForUniqueWorkLiveData(ModelDownloadWorker.UNIQUE_WORK_NAME)
+                .observeForever(modelDownloadObserver);
+    }
+
     private void startModelDownload() {
         File file = modelFile();
         if (file == null) {
@@ -318,59 +358,31 @@ public class MainActivity extends Activity {
             return;
         }
         if (modelDownloadRunning) {
-            aiStatusText.setText("التنزيل مستمر بالفعل؛ لن نبدأ نسخة ثانية.");
+            aiStatusText.setText("مهمة تنزيل النموذج محفوظة وتعمل أو تنتظر الاتصال.");
             return;
         }
         if (file.isFile() && file.length() == OnDeviceModelSpec.EXPECTED_BYTES) {
-            aiStatusText.setText("الملف مكتمل. جارٍ التحقق من بصمته قبل إعادة استخدامه…");
-            modelExecutor.execute(() -> {
-                boolean valid;
-                try { valid = OnDeviceModelSpec.isValid(file); }
-                catch (Exception error) { valid = false; }
-                final boolean fileValid = valid;
-                runOnUiThread(() -> {
-                    if (fileValid) {
-                        aiStatusText.setText("النموذج موجود وسليم. اضغط التحقق والتشغيل.");
-                    } else {
-                        // Never silently discard a completed-looking file. Keep it for diagnosis
-                        // and ask the user to explicitly restart only if it cannot be trusted.
-                        aiStatusText.setText("الملف المكتمل لا يطابق البصمة. لم نحذفه تلقائياً؛ راجع حالة الملف قبل إعادة التنزيل.");
-                    }
-                });
-            });
+            aiStatusText.setText("الملف موجود؛ جارٍ التحقق من بصمته…");
+            verifyAndLoadModel();
             return;
         }
         try {
-            resumableDownloader = new ResumableModelDownloader(this);
+            androidx.work.Constraints constraints = new androidx.work.Constraints.Builder()
+                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build();
+            androidx.work.OneTimeWorkRequest request =
+                    new androidx.work.OneTimeWorkRequest.Builder(ModelDownloadWorker.class)
+                            .setConstraints(constraints)
+                            .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL,
+                                    30, java.util.concurrent.TimeUnit.SECONDS)
+                            .build();
+            androidx.work.WorkManager.getInstance(this).enqueueUniqueWork(
+                    ModelDownloadWorker.UNIQUE_WORK_NAME,
+                    androidx.work.ExistingWorkPolicy.KEEP, request);
             modelDownloadRunning = true;
-            aiStatusText.setText("جارٍ استكمال التنزيل من آخر بايت محفوظ…");
-            modelExecutor.execute(() -> resumableDownloader.download(new ResumableModelDownloader.Listener() {
-                @Override public void onProgress(long downloaded, long total, String message) {
-                    long percent = total > 0 ? downloaded * 100L / total : 0L;
-                    runOnUiThread(() -> {
-                        if (aiStatusText != null) aiStatusText.setText(message + " "
-                                + percent + "% • " + downloaded / (1024 * 1024) + " / "
-                                + total / (1024 * 1024) + " MB محفوظة");
-                    });
-                }
-
-                @Override public void onComplete(File modelFile) {
-                    modelDownloadRunning = false;
-                    runOnUiThread(() -> {
-                        aiStatusText.setText("اكتمل تنزيل النموذج. جارٍ فحص سلامة الملف…");
-                        verifyAndLoadModel();
-                    });
-                }
-
-                @Override public void onFailure(String message, long preservedBytes) {
-                    modelDownloadRunning = false;
-                    runOnUiThread(() -> aiStatusText.setText(message + "\nالمحفوظ للاستكمال: "
-                            + preservedBytes + " بايت."));
-                }
-            }));
+            aiStatusText.setText("حُفظت مهمة التنزيل في Android؛ ستستمر بالخلفية وتُستكمل من الجزء المحفوظ بعد انقطاع الاتصال.");
         } catch (Exception error) {
             modelDownloadRunning = false;
-            aiStatusText.setText("تعذر تجهيز التنزيل: " + error.getMessage());
+            aiStatusText.setText("تعذر جدولة تنزيل النموذج: " + error.getMessage());
         }
     }
 
