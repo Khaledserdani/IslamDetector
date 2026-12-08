@@ -341,32 +341,29 @@ public class MainActivity extends Activity {
     }
 
     private void applyStatus(JSONObject root) {
-        JSONObject data = root.optJSONObject("data");
-        if (data == null) data = root;
-        double signal = number(data, "surface_signal", "signal", "surface", "raw", "amplitude");
-        double confidence = number(data, "confidence_percent", "confidence");
-        double depth = number(data, "predicted_depth_cm", "depth_cm", "depth");
-        if (!Double.isNaN(signal)) signalText.setText(format(signal));
-        if (!Double.isNaN(confidence)) confidenceText.setText(format(confidence) + "%");
-        if (!Double.isNaN(depth)) depthText.setText(format(depth) + " سم");
-        boolean calibrated = data.optBoolean("calibrated", false);
-        double calibration = number(data, "calibration_percent", "calibration");
-        if (!Double.isNaN(calibration)) calibrationText.setText("معايرة التربة: " + format(calibration) + "%");
-        else calibrationText.setText(calibrated ? "التربة مُعايرة" : "المعايرة: لم تؤكد بعد");
-        lastUpdateText.setText("آخر تحديث: " + timeFormat.format(new Date()) +
-                (data.has("device") ? " • " + data.optString("device") : ""));
-        if (!Double.isNaN(signal) && System.currentTimeMillis() - lastSavedAt > 5000) {
-            db.add(signal, confidence, depth, calibrated ? 1 : 0);
-            lastSavedAt = System.currentTimeMillis(); refreshHistory();
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
+        signalText.setText(format(status.surfaceSignal));
+        confidenceText.setText(Double.isNaN(status.confidencePercent)
+                ? "--" : format(status.confidencePercent) + "%");
+        depthText.setText(Double.isNaN(status.predictedDepthCm)
+                ? "--" : format(status.predictedDepthCm) + " سم");
+
+        if (!Double.isNaN(status.calibrationPercent)) {
+            calibrationText.setText("معايرة التربة: " + format(status.calibrationPercent) + "%");
+        } else {
+            calibrationText.setText(status.calibrated ? "التربة مُعايرة" : "المعايرة: لم تؤكد بعد");
         }
-    }
-    private double number(JSONObject o, String... keys) {
-        for (String key : keys) if (o.has(key) && !o.isNull(key)) {
-            Object v = o.opt(key);
-            if (v instanceof Number) return ((Number)v).doubleValue();
-            try { return Double.parseDouble(String.valueOf(v)); } catch (Exception ignored) {}
+        lastUpdateText.setText("آخر تحديث: " + timeFormat.format(new Date())
+                + (status.device.isEmpty() ? "" : " • " + status.device));
+
+        // Never save invalid, hardware-not-ready, or null readings as field observations.
+        if (status.valid && !Double.isNaN(status.surfaceSignal)
+                && System.currentTimeMillis() - lastSavedAt > 5000) {
+            db.add(status.surfaceSignal, status.confidencePercent,
+                    status.predictedDepthCm, status.calibrated ? 1 : 0);
+            lastSavedAt = System.currentTimeMillis();
+            refreshHistory();
         }
-        return Double.NaN;
     }
     private String format(double n) {
         if (Double.isNaN(n) || Double.isInfinite(n)) return "--";
