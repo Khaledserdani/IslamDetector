@@ -342,7 +342,7 @@ public final class ScientificCaptureStore {
                 if (!capture.moveToFirst()) throw new IllegalArgumentException("عينة غير موجودة: " + assignment.captureId);
                 byte[] raw = capture.getBlob(2);
                 if (raw == null || raw.length != capture.getInt(5)
-                        || !capture.getString(3).equals(sha256(raw))
+                        || !capture.getString(3).equals(sha256Unchecked(raw))
                         || !capture.getString(4).equals(crc32(raw)))
                     throw new IllegalStateException("سلامة الحمولة غير مثبتة للعينة: " + assignment.captureId);
                 org.json.JSONObject entry = new org.json.JSONObject();
@@ -652,7 +652,7 @@ public final class ScientificCaptureStore {
                         captureDigest = c.getString(3);
                         if (!"complete".equals(c.getString(1)) || raw == null
                                 || raw.length != c.getInt(5)
-                                || !captureDigest.equals(sha256(raw))
+                                || !captureDigest.equals(sha256Unchecked(raw))
                                 || !c.getString(4).equals(crc32(raw)))
                             throw new IllegalArgumentException("بيانات التقييم لا تقبل حمولة ناقصة أو تالفة");
                     }
@@ -977,6 +977,14 @@ public final class ScientificCaptureStore {
                 "ELIGIBLE_FOR_TRAINING", "REJECTED", "INCONCLUSIVE")
                 || !oneOf(x.expectedGroundTruth, "UNKNOWN", "CONFIRMED", "REJECTED", "INCONCLUSIVE"))
             throw new IllegalArgumentException("الحالة السابقة غير صالحة");
+    }
+
+    private static String sha256Unchecked(byte[] bytes) {
+        try {
+            return sha256(bytes);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable on this runtime", ex);
+        }
     }
 
     private static String sha256(byte[] bytes) throws NoSuchAlgorithmException {
