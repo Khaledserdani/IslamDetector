@@ -50,6 +50,16 @@ public class DetectorStatusParserTest {
         assertEquals("ISLAM2", status.device);
     }
 
+    @Test public void numericStringAliasesAreAccepted() throws Exception {
+        JSONObject root = new JSONObject(
+                "{\"valid\":true,\"data\":{\"signal\":\"7.25\",\"confidence\":\"65\",\"depth_cm\":\"11.5\"}}");
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
+        assertTrue(status.valid);
+        assertEquals(7.25, status.surfaceSignal, 0.0);
+        assertEquals(65.0, status.confidencePercent, 0.0);
+        assertEquals(11.5, status.predictedDepthCm, 0.0);
+    }
+
     @Test public void missingOptionalReadingsRemainUnavailable() throws Exception {
         DetectorStatusParser.Status status = DetectorStatusParser.parse(new JSONObject("{\"ok\":true}"));
         assertTrue(status.valid);
