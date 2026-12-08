@@ -116,7 +116,11 @@ public class AgentLabRunnerTest {
         } catch (IllegalStateException expected) {
             assertTrue(expected.getMessage().contains("لم تنتهِ"));
         }
-        AgentLabQueue.finish(context, firstId, new JSONObject().put("ok", true), null);
+        JSONObject claim = AgentLabQueue.claimNext(context, 1000L);
+        assertNotNull(claim);
+        assertEquals(firstId, claim.getString("id"));
+        assertTrue(AgentLabQueue.finish(context, firstId, claim.getString("claim_token"),
+                new JSONObject().put("ok", true), null));
         AgentLabQueue.enqueue(context, 5.0, one);
         JSONArray queue = new JSONArray(context.getSharedPreferences(
                 "islam_free_agent_lab", Context.MODE_PRIVATE).getString("dc_queue", "[]"));
