@@ -507,7 +507,8 @@ public class MainActivity extends Activity {
                 while (c.moveToNext()) {
                     b.append(c.getLong(0)).append(',').append(c.getDouble(1)).append(',');
                     b.append(c.isNull(2) ? "" : c.getDouble(2)).append(',');
-                    b.append(c.isNull(3) ? "" : c.getDouble(3)).append(',').append(c.getInt(4)).append('\n');
+                    b.append(c.isNull(3) ? "" : c.getDouble(3)).append(',');
+                    b.append(c.isNull(4) ? "" : c.getDouble(4)).append(',').append(c.getInt(5)).append('\n');
                 }
             }
             return b.toString();
