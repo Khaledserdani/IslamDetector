@@ -42,22 +42,32 @@ jobs:
           git checkout --detach FETCH_HEAD
           echo "Validated source: $SOURCE_REF"
 
-      - name: Check Python syntax
-        working-directory: source/tools/islam_agent
+      - name: Check Python syntax when agent tools are present
+        working-directory: source
         run: |
           set -euo pipefail
           python3 --version
-          python3 -m py_compile ./*.py
+          if [[ -d tools/islam_agent ]]; then
+            cd tools/islam_agent
+            python3 -m py_compile ./*.py
+          else
+            echo "SKIP: tools/islam_agent is not part of this source revision yet."
+          fi
 
-      - name: Run bounded lab and agent tests
-        working-directory: source/tools/islam_agent
+      - name: Run bounded lab and agent tests when available
+        working-directory: source
         run: |
           set -euo pipefail
-          python3 -m unittest -v \
-            test_lab_manager \
-            test_lab_catalog \
-            test_transient_circuit \
-            test_ac_network
+          if [[ -d tools/islam_agent ]]; then
+            cd tools/islam_agent
+            python3 -m unittest -v \
+              test_lab_manager \
+              test_lab_catalog \
+              test_transient_circuit \
+              test_ac_network
+          else
+            echo "SKIP: Python agent/lab test suite is not part of this source revision yet."
+          fi
 
   android-validation:
     name: Test and build ISLAM FREE AGENT APK
@@ -107,11 +117,62 @@ jobs:
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
 
-      - name: Run Android unit tests and assemble debug APK
+      - name: Run tests and assemble all Android modules present in this revision
         working-directory: source
         run: |
           set -euo pipefail
-          gradle --no-daemon --stacktrace :agent:testDebugUnitTest :agent:assembleDebug
+          MODULES=()
+          for module in app lab agent; do
+            if grep -Eq "include.*:\${module}" settings.gradle; then
+              MODULES+=("$module")
+            fi
+          done
+          if [[ ${#MODULES[@]} -eq 0 ]]; then
+            echo "No supported Android modules were declared in settings.gradle"
+            exit 1
+          fi
+          TASKS=()
+          for module in "${MODULES[@]}"; do
+            TASKS+=(":$module:testDebugUnitTest" ":$module:assembleDebug")
+          done
+          printf 'Validating modules: %s\\n' "${MODULES[*]}"
+          gradle --no-daemon --stacktrace "${TASKS[@]}"
+
+      - name: Verify primary APK package and integrity
+        working-directory: source
+        env:
+          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
+        run: |
+          set -euo pipefail
+          if [[ -s agent/build/outputs/apk/debug/agent-debug.apk ]]; then
+            APK=agent/build/outputs/apk/debug/agent-debug.apk
+            EXPECTED_PACKAGE=com.islamfreeagent.app
+          elif [[ -s app/build/outputs/apk/debug/app-debug.apk ]]; then
+            APK=app/build/outputs/apk/debug/app-debug.apk
+            EXPECTED_PACKAGE=com.islamdetector.app
+          else
+            echo "No verified primary APK was produced"
+            exit 1
+          fi
+          unzip -t "$APK"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n1)"
+          test -x "$AAPT"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='$EXPECTED_PACKAGE'"
+          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
+          SOURCE_SHA="$(git rev-parse HEAD)"
+          {
+            echo "## ISLAM 2 nightly cycle"
+            echo "- Source ref: $SOURCE_REF"
+            echo "- Source commit: $SOURCE_SHA"
+            echo "- Python validation: conditional on Python agent/lab files being present."
+            echo "- Android modules declared in settings.gradle: tested and assembled."
+            echo "- Primary APK package: $EXPECTED_PACKAGE"
+            echo "- APK size: $(stat -c%s "$APK") bytes"
+            echo "- APK SHA-256: $SHA256"
+            echo "- APK is verified on the runner; it is not published or uploaded by this workflow."
+            echo "- This workflow validates and builds. It does not autonomously author or merge code."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify APK package and integrity
         working-directory: source
