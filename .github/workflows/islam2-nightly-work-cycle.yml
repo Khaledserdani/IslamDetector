@@ -8,6 +8,7 @@ on:
     branches:
       - main
       - fix/islam-nightly-source-ref-scope
+      - fix/islam2-android-artifact-validation
   workflow_dispatch:
     inputs:
       source_ref:
