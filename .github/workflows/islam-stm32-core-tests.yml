@@ -1,0 +1,28 @@
+name: ISLAM STM32 portable safety core tests
+on:
+  pull_request:
+    paths:
+      - 'firmware/stm32g474/**'
+      - '.github/workflows/islam-stm32-core-tests.yml'
+  push:
+    branches:
+      - 'hardware/islam-nextgen-final-platform'
+    paths:
+      - 'firmware/stm32g474/**'
+      - '.github/workflows/islam-stm32-core-tests.yml'
+permissions:
+  contents: read
+jobs:
+  host-safety-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile portable C safety core with strict warnings
+        run: |
+          set -euo pipefail
+          gcc --version
+          gcc -std=c99 -Wall -Wextra -Werror -pedantic \
+            firmware/stm32g474/Core/Src/pi_safety_core.c \
+            firmware/stm32g474/tests/host/test_pi_safety_core.c \
+            -Ifirmware/stm32g474/Core/Inc -o /tmp/pi_safety_core_test
+          /tmp/pi_safety_core_test
