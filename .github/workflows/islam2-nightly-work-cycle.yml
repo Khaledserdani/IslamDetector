@@ -4,6 +4,9 @@ on:
   schedule:
     # 00:00 UTC = 01:00 in Algeria (Africa/Algiers, UTC+1).
     - cron: '0 0 * * *'
+  push:
+    branches:
+      - fix/islam-nightly-source-ref-scope
   workflow_dispatch:
     inputs:
       source_ref:
