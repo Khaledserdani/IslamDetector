@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_check.h"
 #include "esp_event.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -145,7 +146,9 @@ esp_err_t islam2_wifi_api_start(islam2_pi_fsm_t *fsm)
     const char *ssid = CONFIG_ISLAM2_WIFI_AP_SSID;
     const char *password = CONFIG_ISLAM2_WIFI_AP_PASSWORD;
     const size_t ssid_len = strlen(ssid);
-    if (ssid_len == 0 || ssid_len > sizeof(ap.ap.ssid) || strlen(password) < 8) {
+    const size_t password_len = strlen(password);
+    if (ssid_len == 0 || ssid_len > sizeof(ap.ap.ssid)
+            || password_len < 8 || password_len >= sizeof(ap.ap.password)) {
         return ESP_ERR_INVALID_ARG;
     }
     memcpy(ap.ap.ssid, ssid, ssid_len);
