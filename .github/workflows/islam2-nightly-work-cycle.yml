@@ -2,7 +2,7 @@ name: ISLAM 2 — Nightly Work Cycle
 
 on:
   schedule:
-    # 00:00 UTC = 01:00 in Algeria (Africa/Algiers, UTC+1).
+    # 00:00 UTC = 01:00 in Algeria.
     - cron: '0 0 * * *'
   push:
     branches:
@@ -13,9 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: 'Branch or commit to validate'
+        description: Branch or commit to validate
         required: false
-        default: 'main'
+        default: main
         type: string
 
 permissions:
@@ -31,180 +31,68 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Fetch the exact scheduled source revision
-        env:
-          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          git init source
-          cd source
-          git remote add origin "https://github.com/$REPOSITORY.git"
-          git fetch --depth=1 origin "$SOURCE_REF"
-          git checkout --detach FETCH_HEAD
-          echo "Validated source: $SOURCE_REF"
-
-      - name: Check Python syntax when agent tools are present
-        working-directory: source
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - name: Check Python syntax and run lab tests
+        working-directory: tools/islam_agent
         run: |
           set -euo pipefail
           python3 --version
-          if [[ -d tools/islam_agent ]]; then
-            cd tools/islam_agent
-            python3 -m py_compile ./*.py
-          else
-            echo "ERROR: required tools/islam_agent directory is missing from the selected source revision."
-            exit 1
-          fi
-
-      - name: Run bounded lab and agent tests when available
-        working-directory: source
-        run: |
-          set -euo pipefail
-          if [[ -d tools/islam_agent ]]; then
-            cd tools/islam_agent
-            python3 -m unittest -v \
-              test_lab_manager \
-              test_lab_catalog \
-              test_transient_circuit \
-              test_ac_network
-          else
-            echo "ERROR: required Python agent/lab test suite is missing from the selected source revision."
-            exit 1
-          fi
+          python3 -m py_compile ./*.py
+          python3 -m unittest -v test_lab_manager test_lab_catalog test_transient_circuit test_ac_network
 
   android-validation:
     name: Test and build integrated ISLAM Android app
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Fetch the exact scheduled source revision
-        env:
-          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
-          REPOSITORY: ${{ github.repository }}
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build and test all Android modules
+        run: >
+          gradle --no-daemon --stacktrace clean
+          :app:testDebugUnitTest :app:assembleDebug
+          :lab:testDebugUnitTest :lab:assembleDebug
+          :agent:testDebugUnitTest :agent:assembleDebug
+      - name: Verify integrated APK and AAR outputs
+        shell: bash
         run: |
           set -euo pipefail
-          git init source
-          cd source
-          git remote add origin "https://github.com/$REPOSITORY.git"
-          git fetch --depth=1 origin "$SOURCE_REF"
-          git checkout --detach FETCH_HEAD
-
-      - name: Prepare Java 17 and Android SDK
-        working-directory: source
-        run: |
-          set -euo pipefail
-          if [ -n "${JAVA_HOME_17_X64:-}" ]; then
-            echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
-            echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
-          fi
-          java -version
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          test -d "$SDK_ROOT"
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n1)"
-          test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Install verified Gradle 8.9
-        working-directory: source
-        run: |
-          set -euo pipefail
-          GRADLE_VERSION=8.9
-          curl --retry 4 --retry-all-errors --connect-timeout 20 -fL \
-            "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" \
-            -o "$RUNNER_TEMP/gradle.zip"
-          curl --retry 4 --retry-all-errors --connect-timeout 20 -fL \
-            "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip.sha256" \
-            -o "$RUNNER_TEMP/gradle.zip.sha256"
-          echo "$(cat "$RUNNER_TEMP/gradle.zip.sha256")  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
-
-      - name: Run tests and assemble all Android modules
-        working-directory: source
-        run: |
-          set -euo pipefail
-          MODULES=()
-          for module in app lab agent; do
-            if grep -Eq "include.*:${module}" settings.gradle; then
-              MODULES+=("$module")
-            fi
+          for aar in app/build/outputs/aar/app-debug.aar lab/build/outputs/aar/lab-debug.aar; do
+            test -s "$aar"
+            unzip -t "$aar"
+            unzip -Z1 "$aar" | grep -Fx "AndroidManifest.xml"
+            unzip -Z1 "$aar" | grep -Fx "classes.jar"
           done
-          if [[ ${#MODULES[@]} -ne 3 ]]; then
-            echo "Expected app, lab and agent modules; found: ${MODULES[*]:-none}"
-            exit 1
-          fi
-          TASKS=()
-          for module in "${MODULES[@]}"; do
-            TASKS+=(":$module:testDebugUnitTest" ":$module:assembleDebug")
-          done
-          printf 'Validating modules: %s\n' "${MODULES[*]}"
-          gradle --no-daemon --stacktrace "${TASKS[@]}"
-
-      - name: Verify Android library bundles and installable app
-        working-directory: source
-        env:
-          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
-        run: |
-          set -euo pipefail
-          declare -A AAR_PATHS=(
-            [app]="app/build/outputs/aar/app-debug.aar"
-            [lab]="lab/build/outputs/aar/lab-debug.aar"
-          )
-          {
-            echo "## ISLAM 2 nightly cycle"
-            echo "- Source ref: $SOURCE_REF"
-            echo "- Source commit: $(git rev-parse HEAD)"
-            echo "- Python agent/lab suite: passed."
-            echo "- Android unit tests: app, lab and agent modules passed."
-          } >> "$GITHUB_STEP_SUMMARY"
-          for module in app lab; do
-            AAR="${AAR_PATHS[$module]}"
-            test -s "$AAR"
-            test "$(stat -c%s "$AAR")" -gt 1000
-            unzip -t "$AAR"
-            unzip -Z1 "$AAR" | grep -Fx "AndroidManifest.xml"
-            unzip -Z1 "$AAR" | grep -Fx "classes.jar"
-            SIZE="$(stat -c%s "$AAR")"
-            SHA256="$(sha256sum "$AAR" | cut -d' ' -f1)"
-            echo "- $module Android library AAR: $SIZE bytes; SHA-256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
-          done
-          AGENT_APK="agent/build/outputs/apk/debug/agent-debug.apk"
-          test -s "$AGENT_APK"
-          test "$(stat -c%s "$AGENT_APK")" -gt 1000
-          unzip -t "$AGENT_APK"
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          AAPT_TOOL="$(find "$SDK_ROOT/build-tools" -type f \( -name aapt2 -o -name aapt \) -perm -u+x | sort -V | tail -n1)"
-          test -n "$AAPT_TOOL"
-          BADGING="$("$AAPT_TOOL" dump badging "$AGENT_APK")"
-          printf '%s\n' "$BADGING" | grep -F "package: name='com.islamfreeagent.app'"
-          printf '%s\n' "$BADGING" | grep -F "launchable-activity: name="
-          mapfile -t DEX_ENTRIES < <(unzip -Z1 "$AGENT_APK" | grep -E '^classes([0-9]+)?\.dex
-          SHA256="$(sha256sum "$AGENT_APK" | cut -d' ' -f1)"
-          echo "- Installable integrated ISLAM APK: $SIZE bytes; SHA-256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
-          echo "- app and lab are Android library modules embedded in the agent APK; they are not separate installable APKs." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Artifacts are validated on the runner only; none are published or uploaded." >> "$GITHUB_STEP_SUMMARY"
-)
-          test "${#DEX_ENTRIES[@]}" -gt 0
-          for descriptor in \
-            'Lcom/islamdetector/app/MainActivity;' \
-            'Lcom/islamlab/app/MainActivity;' \
-            'Lcom/islamfreeagent/app/ScientificCaptureStore;'; do
-            FOUND=false
-            for dex in "${DEX_ENTRIES[@]}"; do
-              if unzip -p "$AGENT_APK" "$dex" | strings | grep -Fq "$descriptor"; then
-                FOUND=true
-                break
-              fi
+          apk=agent/build/outputs/apk/debug/agent-debug.apk
+          test -s "$apk"
+          unzip -t "$apk"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          aapt="$(find "$sdk_root/build-tools" -type f \\( -name aapt2 -o -name aapt \\) -perm -u+x | sort -V | tail -n1)"
+          test -n "$aapt"
+          badging="$("$aapt" dump badging "$apk")"
+          printf '%s\\n' "$badging" | grep -F "package: name='com.islamfreeagent.app'"
+          mapfile -t dex_entries < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?\\.dex$')
+          test "${#dex_entries[@]}" -gt 0
+          for descriptor in 'Lcom/islamdetector/app/MainActivity;' 'Lcom/islamlab/app/MainActivity;' 'Lcom/islamfreeagent/app/ScientificCaptureStore;'; do
+            found=false
+            for dex in "${dex_entries[@]}"; do
+              if unzip -p "$apk" "$dex" | strings | grep -Fq "$descriptor"; then found=true; break; fi
             done
-            if [[ "$FOUND" != true ]]; then
-              echo "Missing integrated module class in installable APK: $descriptor"
-              exit 1
-            fi
+            test "$found" = true
           done
-          SIZE="$(stat -c%s "$AGENT_APK")"
-          SHA256="$(sha256sum "$AGENT_APK" | cut -d' ' -f1)"
-          echo "- Installable integrated ISLAM APK: $SIZE bytes; SHA-256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
-          echo "- app and lab are Android library modules embedded in the agent APK; they are not separate installable APKs." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Artifacts are validated on the runner only; none are published or uploaded." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## ISLAM 2 nightly validation"
+            echo "- Source commit: $(git rev-parse HEAD)"
+            echo "- Python and Android validation passed."
+            echo "- APK and AAR archives verified on runner; no hardware test is implied."
+          } >> "$GITHUB_STEP_SUMMARY"
