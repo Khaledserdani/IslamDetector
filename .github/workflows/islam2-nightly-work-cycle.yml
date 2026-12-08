@@ -31,7 +31,7 @@ jobs:
     steps:
       - name: Fetch the exact scheduled source revision
         env:
-          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
+          SOURCE_REF: ${{ github.event.inputs.source_ref || github.ref }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -76,7 +76,7 @@ jobs:
     steps:
       - name: Fetch the exact scheduled source revision
         env:
-          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
+          SOURCE_REF: ${{ github.event.inputs.source_ref || github.ref }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -138,40 +138,57 @@ jobs:
           printf 'Validating modules: %s\n' "${MODULES[*]}"
           gradle --no-daemon --stacktrace "${TASKS[@]}"
 
-      - name: Verify primary APK package and integrity
+      - name: Verify every Android APK package and integrity
         working-directory: source
         env:
-          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
+          SOURCE_REF: ${{ github.event.inputs.source_ref || github.ref }}
         run: |
           set -euo pipefail
-          if [[ -s agent/build/outputs/apk/debug/agent-debug.apk ]]; then
-            APK=agent/build/outputs/apk/debug/agent-debug.apk
-            EXPECTED_PACKAGE=com.islamfreeagent.app
-          elif [[ -s app/build/outputs/apk/debug/app-debug.apk ]]; then
-            APK=app/build/outputs/apk/debug/app-debug.apk
-            EXPECTED_PACKAGE=com.islamdetector.app
-          else
-            echo "No verified primary APK was produced"
-            exit 1
-          fi
-          unzip -t "$APK"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n1)"
           test -x "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='$EXPECTED_PACKAGE'"
-          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
           SOURCE_SHA="$(git rev-parse HEAD)"
+          VERIFIED=()
+          for module in app lab agent; do
+            if grep -Eq "include.*:${module}" settings.gradle; then
+              APK="$module/build/outputs/apk/debug/$module-debug.apk"
+              case "$module" in
+                app) EXPECTED_PACKAGE=com.islamdetector.app ;;
+                lab) EXPECTED_PACKAGE=com.islamlab.app ;;
+                agent) EXPECTED_PACKAGE=com.islamfreeagent.app ;;
+              esac
+              test -s "$APK"
+              unzip -t "$APK"
+              "$AAPT" dump badging "$APK" | grep -F "package: name='$EXPECTED_PACKAGE'"
+              SIZE="$(stat -c%s "$APK")"
+              SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
+              VERIFIED+=("$APK")
+              {
+                echo "### $module APK"
+                echo "- Package: $EXPECTED_PACKAGE"
+                echo "- Size: $SIZE bytes"
+                echo "- SHA-256: $SHA256"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          test "${#VERIFIED[@]}" -gt 0
           {
             echo "## ISLAM 2 nightly cycle"
             echo "- Source ref: $SOURCE_REF"
             echo "- Source commit: $SOURCE_SHA"
-            echo "- Python validation: conditional on Python agent/lab files being present."
-            echo "- Android modules declared in settings.gradle: tested and assembled."
-            echo "- Primary APK package: $EXPECTED_PACKAGE"
-            echo "- APK size: $(stat -c%s "$APK") bytes"
-            echo "- APK SHA-256: $SHA256"
-            echo "- APK is verified on the runner; it is not published or uploaded by this workflow."
-            echo "- This workflow validates and builds. It does not autonomously author or merge code."
+            echo "- Android APKs verified: ${#VERIFIED[@]}"
+            echo "- Python validation: see the separate Python job; missing source suites are explicitly reported."
+            echo "- All verified APKs are uploaded as a workflow artifact."
+            echo "- This workflow validates and builds; it does not autonomously author or merge code."
           } >> "$GITHUB_STEP_SUMMARY"
 
-
+      - name: Upload all verified Android APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ISLAM2-Android-APKs
+          path: |
+            source/app/build/outputs/apk/debug/app-debug.apk
+            source/lab/build/outputs/apk/debug/lab-debug.apk
+            source/agent/build/outputs/apk/debug/agent-debug.apk
+          if-no-files-found: error
+          retention-days: 14
