@@ -39,6 +39,8 @@ def estimate_square_spiral(*, turns: int, outer_side_mm: float, pitch_mm: float,
         raise ValueError("invalid turns or non-finite geometry input")
     if min(vals[:4]) <= 0 or min_clearance_mm < 0 or lead_length_m < 0:
         raise ValueError("dimensions must be positive; clearance/lead length non-negative")
+    if wire_outer_diameter_mm < copper_diameter_mm:
+        raise ValueError("enamelled wire outer diameter cannot be smaller than bare copper")
     inner = outer_side_mm - 2.0 * (turns - 1) * pitch_mm
     if inner <= 0:
         raise ValueError("turn count and pitch leave no positive inner opening")
