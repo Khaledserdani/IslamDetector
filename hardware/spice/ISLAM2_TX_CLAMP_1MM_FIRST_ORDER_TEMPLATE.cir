@@ -1,0 +1,69 @@
+* ISLAM 2 PI TX — first-order transient template
+* Status: engineering template only; NOT a validated hardware model.
+* Run with ngspice after reviewing every placeholder and replacing generic models
+* with manufacturer models. No MOSFET gate-drive or hardware current-limit latch
+* is represented by this ideal-switch deck.
+*
+* Active analytical coil candidate: 13 turns, 1.30 mm pitch,
+* L=171.42 uH, Rcoil=0.3817 ohm at 20 C, 5 A target.
+* Supply and parasitic values below are explicit placeholders, not measured data.
+
+.param VBAT=12
+.param LCOIL=171.42u
+.param RCOIL=0.3817
+.param I_TARGET=5
+.param T_PULSE=77.8u
+.param RCLAMP=47
+.param L_LOOP=50n
+.param C_OSS=400p
+.param C_COIL=100p
+
+V_BAT VBAT 0 {VBAT}
+R_SOURCE VBAT VCOIL 50m
+R_TX VCOIL N_TX {RCOIL}
+L_TX N_TX DRAIN {LCOIL}
+
+* Low-side idealized switch. Replace with manufacturer MOSFET model for signoff.
+V_GATE GATE 0 PULSE(0 10 10u 10n 10n {T_PULSE} 1m)
+L_DRAIN_LOOP DRAIN D_SW {L_LOOP}
+C_MOSFET_OSS D_SW 0 {C_OSS}
+S_TX D_SW 0 GATE 0 SW_TX
+.model SW_TX SW(Ron=50m Roff=1Meg Vt=4 Vh=0.2)
+
+* Coil and cable capacitance placeholder, directly across the coil.
+C_COIL_PAR DRAIN VCOIL {C_COIL}
+
+* Flyback resistor + fast diode branch: conducts from DRAIN back to VCOIL.
+D_FLY DRAIN N_FLY D_FAST
+R_FLY N_FLY VCOIL {RCLAMP}
+.model D_FAST D(Is=1n Rs=0.1 N=1.5 Cjo=50p Tt=75n Bv=1200 Ibv=1m)
+
+* Three bidirectional TVS elements in series across the coil.
+* Each generic element approximates VBR=41 V and dynamic resistance=0.457 ohm.
+* This is NOT a vendor SPICE model and does not guarantee voltage sharing.
+X_TVS1 DRAIN TVS_1 TVS_BI_GENERIC
+X_TVS2 TVS_1 TVS_2 TVS_BI_GENERIC
+X_TVS3 TVS_2 VCOIL TVS_BI_GENERIC
+.subckt TVS_BI_GENERIC A K
+R_DYN A X 0.457
+D_A X MID DZ41
+D_K K MID DZ41
+.ends TVS_BI_GENERIC
+.model DZ41 D(Is=1n Rs=50m N=1.2 Bv=41 Ibv=1m Cjo=100p Tt=1n)
+
+* Transient observation. Fixed pulse is only a sweep point near the ideal
+* 5 A crossing; it is NOT a safe current limiter. Hardware comparator latch
+* and HRTIM fault path must be designed and tested separately.
+.tran 20n 150u 0 20n
+.meas tran I_TX_PEAK MAX I(L_TX)
+.meas tran VDS_PEAK MAX V(D_SW)
+.meas tran V_COIL_PEAK MAX V(DRAIN,VCOIL)
+.meas tran V_COIL_MIN MIN V(DRAIN,VCOIL)
+.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) I(L_TX)
+
+.control
+run
+print I_TX_PEAK VDS_PEAK V_COIL_PEAK V_COIL_MIN
+.endc
+
+.end
