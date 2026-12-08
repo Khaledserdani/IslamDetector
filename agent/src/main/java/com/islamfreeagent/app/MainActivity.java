@@ -118,6 +118,14 @@ public class MainActivity extends Activity {
         notice.addView(noticeBody, nb);
         addPanel(page, notice, 18);
 
+        LinearLayout detectorPanel = panel();
+        detectorPanel.addView(text("كاشف إسلام PI — اتصال الهاتف بالجهاز", 17, Color.WHITE, true), matchWrap());
+        detectorPanel.addView(text("واجهة الاتصال والقراءات وسجل القياس عبر Wi‑Fi. لا تعمل قراءة حقيقية قبل توصيل عتاد ESP32-S3 والجهاز.", 12, MUTED, false), matchWrap());
+        Button openDetector = actionButton("فتح واجهة الكاشف والاتصال بـ ESP32-S3");
+        openDetector.setOnClickListener(v -> startActivity(new Intent(this, com.islamdetector.app.MainActivity.class)));
+        detectorPanel.addView(openDetector, actionButtonParams());
+        addPanel(page, detectorPanel, 12);
+
         LinearLayout status = panel();
         status.addView(text("حالة التطبيق", 16, Color.WHITE, true), matchWrap());
         TextView state = text("واجهة الهاتف: تعمل", 14, Color.rgb(130, 220, 185), true);
