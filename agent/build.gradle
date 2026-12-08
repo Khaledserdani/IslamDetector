@@ -38,7 +38,7 @@ android {
 tasks.withType(Test).configureEach {
     // Robolectric's default repo1.maven.org endpoint is unreliable on some hosted runners.
     // Use Maven Central's canonical hostname for Android SDK test artifacts.
-    systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+    systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2/'
     testLogging {
         events "failed"
         exceptionFormat "full"
