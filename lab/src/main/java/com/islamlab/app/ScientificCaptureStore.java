@@ -460,13 +460,22 @@ public final class ScientificCaptureStore {
                         throw new IllegalArgumentException("بيان العينة لا يطابق سجل الالتقاط الأصلي");
                 }
                 if (!"CONFIRMED".equals(entry.optString("ground_truth_status"))
-                        || !"ELIGIBLE_FOR_TRAINING".equals(entry.optString("review_lifecycle"))
-                        || !entry.has("target_class") || entry.isNull("target_class")
-                        || isBlank(entry.optString("target_class"))
-                        || !entry.has("soil_class") || entry.isNull("soil_class")
-                        || isBlank(entry.optString("soil_class"))
-                        || !entry.has("ground_truth_positive") || entry.isNull("ground_truth_positive"))
-                    throw new IllegalArgumentException("بيان التقييم يفتقد حقيقة أرضية مؤكدة أو فئة الهدف/التربة");
+                        || !"ELIGIBLE_FOR_TRAINING".equals(entry.optString("review_lifecycle")))
+                    throw new IllegalArgumentException("بيان التقييم يفتقد حالة مراجعة مؤهلة مؤكدة");
+                try (Cursor review = db.rawQuery("SELECT new_lifecycle_status,new_ground_truth_status,"
+                        + "target_class,soil_class,ground_truth_positive,evidence_type,evidence_ref "
+                        + "FROM review_events WHERE capture_id=? ORDER BY rowid DESC LIMIT 1",
+                        new String[]{item.captureId})) {
+                    if (!review.moveToFirst()
+                            || !"ELIGIBLE_FOR_TRAINING".equals(review.getString(0))
+                            || !"CONFIRMED".equals(review.getString(1))
+                            || isBlank(review.getString(2)) || isBlank(review.getString(3))
+                            || review.isNull(4) || isBlank(review.getString(5))
+                            || isBlank(review.getString(6))
+                            || !entry.optString("evidence_type").equals(review.getString(5))
+                            || !entry.optString("evidence_ref").equals(review.getString(6)))
+                        throw new IllegalArgumentException("سجل المراجعة الأصلي لا يثبت الحقيقة الأرضية وفئات الهدف/التربة");
+                }
             }
             if (!byCapture.isEmpty())
                 throw new IllegalArgumentException("البيان يحتوي عينات غير موجودة في التقييم");
