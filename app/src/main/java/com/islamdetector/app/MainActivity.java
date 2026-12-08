@@ -34,7 +34,8 @@ public class MainActivity extends Activity {
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
 
     private EditText hostInput;
-    private TextView connectionText, signalText, confidenceText, depthText, calibrationText, lastUpdateText, historyText;
+    private TextView connectionText, signalText, confidenceText, depthText, actualDepthText, calibrationText, lastUpdateText, historyText;
+    private EditText actualDepthInput;
     private Button connectButton, detectButton, calibrateButton, resetButton, shutdownButton;
     private volatile String deviceBaseUrl = "http://" + DEFAULT_HOST;
     private boolean connected = false;
@@ -118,9 +119,29 @@ public class MainActivity extends Activity {
         depthText = text("--", 27, Color.WHITE, true);
         addMetric(readings, "قوة الإشارة", signalText);
         addMetric(readings, "الثقة", confidenceText);
-        addMetric(readings, "العمق", depthText);
+        addMetric(readings, "العمق المتوقع", depthText);
         LinearLayout.LayoutParams metricLp = matchWrap(); metricLp.topMargin = dp(9);
         page.addView(readings, metricLp);
+
+        LinearLayout actualDepthCard = card();
+        actualDepthCard.addView(text("العمق الفعلي بعد الحفر — يُسجل منفصلاً عن التوقع", 14, Color.WHITE, true), matchWrap());
+        actualDepthInput = new EditText(this);
+        actualDepthInput.setSingleLine(true);
+        actualDepthInput.setTextColor(Color.WHITE);
+        actualDepthInput.setHintTextColor(Color.rgb(140,155,175));
+        actualDepthInput.setHint("أدخل العمق الذي قسته فعلياً بالسنتيمتر");
+        actualDepthInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        actualDepthInput.setBackground(round(Color.rgb(23, 37, 56), 12, Color.rgb(55,75,99)));
+        LinearLayout.LayoutParams actualInputLp = matchWrap(); actualInputLp.topMargin = dp(8);
+        actualDepthCard.addView(actualDepthInput, actualInputLp);
+        Button saveActualDepth = button("حفظ العمق الفعلي للقراءة الأخيرة", Color.rgb(45, 75, 112));
+        LinearLayout.LayoutParams actualButtonLp = matchWrap(); actualButtonLp.height = dp(48); actualButtonLp.topMargin = dp(8);
+        actualDepthCard.addView(saveActualDepth, actualButtonLp);
+        saveActualDepth.setOnClickListener(v -> saveActualDepth());
+        actualDepthText = text("العمق الفعلي: لم يُسجل بعد", 12, Color.rgb(157, 178, 199), false);
+        LinearLayout.LayoutParams actualStatusLp = matchWrap(); actualStatusLp.topMargin = dp(7);
+        actualDepthCard.addView(actualDepthText, actualStatusLp);
+        addCard(page, actualDepthCard);
 
         LinearLayout calibrationCard = card();
         calibrationText = text("المعايرة: لم تبدأ بعد", 15, Color.rgb(130, 205, 190), true);
@@ -411,12 +432,32 @@ public class MainActivity extends Activity {
                 String date = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(new Date(c.getLong(1)));
                 b.append(date).append("  |  إشارة ").append(format(c.getDouble(2)));
                 if (!c.isNull(3)) b.append("  |  ثقة ").append(format(c.getDouble(3))).append("%");
-                if (!c.isNull(4)) b.append("  |  عمق ").append(format(c.getDouble(4))).append(" سم");
+                if (!c.isNull(4)) b.append("  |  متوقع ").append(format(c.getDouble(4))).append(" سم");
+                if (!c.isNull(5)) b.append("  |  فعلي ").append(format(c.getDouble(5))).append(" سم");
                 b.append("\n");
             } while (c.moveToNext());
         }
         historyText.setText(b.toString().trim());
     }
+    private void saveActualDepth() {
+        try {
+            String raw = actualDepthInput.getText().toString().trim();
+            if (raw.isEmpty()) throw new IllegalArgumentException("أدخل العمق المقاس بالسنتيمتر");
+            double centimeters = Double.parseDouble(raw);
+            if (!Double.isFinite(centimeters) || centimeters < 0.0 || centimeters > 1000.0)
+                throw new IllegalArgumentException("العمق يجب أن يكون بين 0 و1000 سم");
+            if (!db.updateLatestActualDepth(centimeters)) {
+                toast("لا توجد قراءة محفوظة لربط العمق الفعلي بها");
+                return;
+            }
+            actualDepthText.setText("العمق الفعلي المسجل: " + format(centimeters) + " سم");
+            refreshHistory();
+            toast("تم حفظ العمق الفعلي منفصلاً عن العمق المتوقع");
+        } catch (Exception error) {
+            toast("تعذر حفظ العمق الفعلي: " + error.getMessage());
+        }
+    }
+
     private void exportHistory() {
         String csv = db.exportCsv();
         if (csv.isEmpty()) { toast("السجل فارغ حالياً"); return; }
@@ -435,12 +476,14 @@ public class MainActivity extends Activity {
     }
 
     private static class DetectorDb extends SQLiteOpenHelper {
-        DetectorDb(Context c) { super(c, "islam_detector.db", null, 1); }
+        DetectorDb(Context c) { super(c, "islam_detector.db", null, 2); }
         @Override public void onCreate(SQLiteDatabase db) {
-            db.execSQL("CREATE TABLE readings (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp INTEGER NOT NULL, signal REAL NOT NULL, confidence REAL, depth REAL, calibrated INTEGER NOT NULL)");
+            db.execSQL("CREATE TABLE readings (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp INTEGER NOT NULL, signal REAL NOT NULL, confidence REAL, depth REAL, actual_depth REAL, calibrated INTEGER NOT NULL)");
             db.execSQL("CREATE INDEX idx_readings_time ON readings(timestamp DESC)");
         }
-        @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) { }
+        @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+            if (oldVersion < 2) db.execSQL("ALTER TABLE readings ADD COLUMN actual_depth REAL");
+        }
         void add(double signal, double confidence, double depth, int calibrated) {
             android.content.ContentValues v = new android.content.ContentValues();
             v.put("timestamp", System.currentTimeMillis()); v.put("signal", signal);
@@ -449,11 +492,18 @@ public class MainActivity extends Activity {
             v.put("calibrated", calibrated); getWritableDatabase().insert("readings", null, v);
         }
         Cursor latest(int limit) {
-            return getReadableDatabase().rawQuery("SELECT id,timestamp,signal,confidence,depth,calibrated FROM readings ORDER BY timestamp DESC LIMIT " + limit, null);
+            return getReadableDatabase().rawQuery("SELECT id,timestamp,signal,confidence,depth,actual_depth,calibrated FROM readings ORDER BY timestamp DESC LIMIT " + limit, null);
+        }
+        boolean updateLatestActualDepth(double centimeters) {
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put("actual_depth", centimeters);
+            int updated = getWritableDatabase().update("readings", values,
+                    "id = (SELECT id FROM readings ORDER BY timestamp DESC LIMIT 1)", null);
+            return updated > 0;
         }
         String exportCsv() {
             StringBuilder b = new StringBuilder("timestamp,signal,confidence_percent,depth_cm,calibrated\n");
-            try (Cursor c = getReadableDatabase().rawQuery("SELECT timestamp,signal,confidence,depth,calibrated FROM readings ORDER BY timestamp ASC", null)) {
+            try (Cursor c = getReadableDatabase().rawQuery("SELECT timestamp,signal,confidence,depth,actual_depth,calibrated FROM readings ORDER BY timestamp ASC", null)) {
                 while (c.moveToNext()) {
                     b.append(c.getLong(0)).append(',').append(c.getDouble(1)).append(',');
                     b.append(c.isNull(2) ? "" : c.getDouble(2)).append(',');
