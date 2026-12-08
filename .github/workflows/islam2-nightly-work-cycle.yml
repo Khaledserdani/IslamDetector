@@ -4,6 +4,9 @@ on:
   schedule:
     # 00:00 UTC = 01:00 in Algeria (Africa/Algiers, UTC+1).
     - cron: '0 0 * * *'
+  push:
+    branches:
+      - fix/islam-nightly-source-ref-scope
   workflow_dispatch:
     inputs:
       source_ref:
@@ -111,6 +114,8 @@ jobs:
 
       - name: Verify APK package and integrity
         working-directory: source
+        env:
+          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/feature/islam-free-agent-task-execution-fix' }}
         run: |
           set -euo pipefail
           APK=agent/build/outputs/apk/debug/agent-debug.apk
