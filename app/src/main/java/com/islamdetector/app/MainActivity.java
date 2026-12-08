@@ -342,9 +342,9 @@ public class MainActivity extends Activity {
     private void applyStatus(JSONObject root) {
         JSONObject data = root.optJSONObject("data");
         if (data == null) data = root;
-        double signal = number(data, "signal", "raw", "amplitude");
-        double confidence = number(data, "confidence", "confidence_percent");
-        double depth = number(data, "depth_cm", "depth");
+        double signal = number(data, "surface_signal", "signal", "surface", "raw", "amplitude");
+        double confidence = number(data, "confidence_percent", "confidence");
+        double depth = number(data, "predicted_depth_cm", "depth_cm", "depth");
         if (!Double.isNaN(signal)) signalText.setText(format(signal));
         if (!Double.isNaN(confidence)) confidenceText.setText(format(confidence) + "%");
         if (!Double.isNaN(depth)) depthText.setText(format(depth) + " سم");
