@@ -21,8 +21,7 @@ void pi_core_init(pi_core_t *c) {
     c->tx_arm_request=false; c->high_gain_enable_request=false;
 }
 bool pi_core_begin_self_test(pi_core_t *c) {
-    if (!c || c->state==PI_STATE_TX_ACTIVE || c->state==PI_STATE_FLYBACK ||
-        c->state==PI_STATE_FAULT_FLYBACK || c->state==PI_STATE_FAULT_LATCHED) return false;
+    if (!c || (c->state!=PI_STATE_LOCKED && c->state!=PI_STATE_READY)) return false;
     c->tx_arm_request=false; c->high_gain_enable_request=false; c->state=PI_STATE_SELF_TEST; return true;
 }
 bool pi_core_self_test_passed(pi_core_t *c, const pi_safety_inputs_t *in) {
