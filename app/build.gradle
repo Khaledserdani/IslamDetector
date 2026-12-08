@@ -1,34 +1,14 @@
 plugins {
-    id 'com.android.application'
+    id 'com.android.library'
 }
 
-def releaseStoreFile = System.getenv('ANDROID_KEYSTORE_PATH')
-def releaseStorePassword = System.getenv('ANDROID_STORE_PASSWORD')
-def releaseKeyAlias = System.getenv('ANDROID_KEY_ALIAS')
-def releaseKeyPassword = System.getenv('ANDROID_KEY_PASSWORD')
-def releaseSigningReady = [releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword].every { it != null && !it.trim().isEmpty() }
-
 android {
-    signingConfigs {
-        release {
-            if (releaseSigningReady) {
-                storeFile file(releaseStoreFile)
-                storePassword releaseStorePassword
-                keyAlias releaseKeyAlias
-                keyPassword releaseKeyPassword
-            }
-        }
-    }
-
     namespace 'com.islamdetector.app'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.islamdetector.app'
         minSdk 23
         targetSdk 35
-        versionCode 2
-        versionName '0.2.0'
     }
 
     testOptions {
@@ -36,12 +16,7 @@ android {
     }
 
     buildTypes {
-        release {
-            if (releaseSigningReady) {
-                signingConfig signingConfigs.release
-            }
-            minifyEnabled false
-        }
+        release { minifyEnabled false }
     }
 }
 

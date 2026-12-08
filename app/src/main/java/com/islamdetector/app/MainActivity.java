@@ -1,6 +1,7 @@
 package com.islamdetector.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -34,11 +35,11 @@ public class MainActivity extends Activity {
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
 
     private EditText hostInput;
-    private TextView connectionText, signalText, confidenceText, depthText, calibrationText, lastUpdateText, historyText;
-    private Button connectButton, detectButton, calibrateButton;
+    private TextView connectionText, signalText, confidenceText, depthText, actualDepthText, calibrationText, lastUpdateText, historyText;
+    private EditText actualDepthInput;
+    private Button connectButton, detectButton, calibrateButton, resetButton, shutdownButton;
     private volatile String deviceBaseUrl = "http://" + DEFAULT_HOST;
     private boolean connected = false;
-    private boolean detecting = false;
     private long lastSavedAt = 0;
     private DetectorDb db;
 
@@ -85,7 +86,7 @@ public class MainActivity extends Activity {
         statusCard.addView(lastUpdateText, upd);
         addCard(page, statusCard);
 
-        TextView connectionLabel = text("عنوان الجهاز عبر Wi‑Fi", 14, Color.WHITE, true);
+        TextView connectionLabel = text("اتصل أولاً بشبكة ISLAM2-SETUP من إعدادات Wi‑Fi في الهاتف. كلمة المرور الافتراضية: Islam2-Setup-2026 (يجب تغييرها قبل الاستخدام الميداني).", 12, Color.rgb(157, 178, 199), false);
         LinearLayout.LayoutParams labelLp = matchWrap(); labelLp.topMargin = dp(18);
         page.addView(connectionLabel, labelLp);
         LinearLayout connectionRow = new LinearLayout(this);
@@ -119,9 +120,29 @@ public class MainActivity extends Activity {
         depthText = text("--", 27, Color.WHITE, true);
         addMetric(readings, "قوة الإشارة", signalText);
         addMetric(readings, "الثقة", confidenceText);
-        addMetric(readings, "العمق", depthText);
+        addMetric(readings, "العمق المتوقع", depthText);
         LinearLayout.LayoutParams metricLp = matchWrap(); metricLp.topMargin = dp(9);
         page.addView(readings, metricLp);
+
+        LinearLayout actualDepthCard = card();
+        actualDepthCard.addView(text("العمق الفعلي بعد الحفر — يُسجل منفصلاً عن التوقع", 14, Color.WHITE, true), matchWrap());
+        actualDepthInput = new EditText(this);
+        actualDepthInput.setSingleLine(true);
+        actualDepthInput.setTextColor(Color.WHITE);
+        actualDepthInput.setHintTextColor(Color.rgb(140,155,175));
+        actualDepthInput.setHint("أدخل العمق الذي قسته فعلياً بالسنتيمتر");
+        actualDepthInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        actualDepthInput.setBackground(round(Color.rgb(23, 37, 56), 12, Color.rgb(55,75,99)));
+        LinearLayout.LayoutParams actualInputLp = matchWrap(); actualInputLp.topMargin = dp(8);
+        actualDepthCard.addView(actualDepthInput, actualInputLp);
+        Button saveActualDepth = button("حفظ العمق الفعلي للقراءة الأخيرة", Color.rgb(45, 75, 112));
+        LinearLayout.LayoutParams actualButtonLp = matchWrap(); actualButtonLp.height = dp(48); actualButtonLp.topMargin = dp(8);
+        actualDepthCard.addView(saveActualDepth, actualButtonLp);
+        saveActualDepth.setOnClickListener(v -> saveActualDepth());
+        actualDepthText = text("العمق الفعلي: لم يُسجل بعد", 12, Color.rgb(157, 178, 199), false);
+        LinearLayout.LayoutParams actualStatusLp = matchWrap(); actualStatusLp.topMargin = dp(7);
+        actualDepthCard.addView(actualDepthText, actualStatusLp);
+        addCard(page, actualDepthCard);
 
         LinearLayout calibrationCard = card();
         calibrationText = text("المعايرة: لم تبدأ بعد", 15, Color.rgb(130, 205, 190), true);
@@ -129,17 +150,33 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams calLp = matchWrap(); calLp.topMargin = dp(12);
         page.addView(calibrationCard, calLp);
 
-        detectButton = button("بدء الكشف", Color.rgb(20, 112, 91));
+        detectButton = button("قراءة العمق", Color.rgb(20, 112, 91));
         LinearLayout.LayoutParams detectLp = matchWrap(); detectLp.height = dp(54); detectLp.topMargin = dp(16);
         page.addView(detectButton, detectLp);
-        detectButton.setOnClickListener(v -> sendControl(detecting ? "stop" : "start"));
+        detectButton.setOnClickListener(v -> fetchEndpoint("/depth"));
         detectButton.setEnabled(false);
 
-        calibrateButton = button("معايرة التربة", Color.rgb(45, 75, 112));
+        calibrateButton = button("قراءة السطح", Color.rgb(45, 75, 112));
         LinearLayout.LayoutParams calButtonLp = matchWrap(); calButtonLp.height = dp(50); calButtonLp.topMargin = dp(9);
         page.addView(calibrateButton, calButtonLp);
         calibrateButton.setEnabled(false);
-        calibrateButton.setOnClickListener(v -> sendControl("calibrate"));
+        calibrateButton.setOnClickListener(v -> fetchEndpoint("/surface"));
+
+        resetButton = button("إعادة ضبط الجهاز", Color.rgb(78, 85, 102));
+        LinearLayout.LayoutParams resetLp = matchWrap(); resetLp.height = dp(48); resetLp.topMargin = dp(8);
+        page.addView(resetButton, resetLp);
+        resetButton.setEnabled(false);
+        resetButton.setOnClickListener(v -> sendDeviceCommand("/reset"));
+
+        shutdownButton = button("إيقاف الجهاز", Color.rgb(122, 63, 67));
+        LinearLayout.LayoutParams shutdownLp = matchWrap(); shutdownLp.height = dp(48); shutdownLp.topMargin = dp(8);
+        page.addView(shutdownButton, shutdownLp);
+        shutdownButton.setEnabled(false);
+        shutdownButton.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("إيقاف الجهاز")
+                .setMessage("سيتم إرسال أمر الإيقاف إلى ESP32-S3. هل تريد المتابعة؟")
+                .setPositiveButton("إيقاف", (dialog, which) -> sendDeviceCommand("/shutdown"))
+                .setNegativeButton("إلغاء", null).show());
 
         TextView historyTitle = text("سجل القياسات المحفوظة", 18, Color.WHITE, true);
         LinearLayout.LayoutParams ht = matchWrap(); ht.topMargin = dp(24);
@@ -234,7 +271,7 @@ public class MainActivity extends Activity {
                     connected = true; connectButton.setEnabled(true); connectButton.setText("تحديث");
                     connectionText.setText("● متصل بالجهاز");
                     connectionText.setTextColor(Color.rgb(91, 220, 167));
-                    detectButton.setEnabled(true); calibrateButton.setEnabled(true);
+                    detectButton.setEnabled(true); calibrateButton.setEnabled(true); resetButton.setEnabled(true); shutdownButton.setEnabled(true);
                     applyStatus(data); handler.removeCallbacks(pollTask); handler.post(pollTask);
                     toast("تم الاتصال بالجهاز");
                 });
@@ -243,7 +280,7 @@ public class MainActivity extends Activity {
                     connected = false; connectButton.setEnabled(true);
                     connectionText.setText("● تعذّر الاتصال — تحقق من Wi‑Fi والعنوان");
                     connectionText.setTextColor(Color.rgb(255, 170, 110));
-                    detectButton.setEnabled(false); calibrateButton.setEnabled(false);
+                    detectButton.setEnabled(false); calibrateButton.setEnabled(false); resetButton.setEnabled(false); shutdownButton.setEnabled(false);
                     toast("لم نتمكن من قراءة /status");
                 });
             }
@@ -290,7 +327,7 @@ public class MainActivity extends Activity {
             InputStream stream = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
             String response = readAll(stream);
             if (code < 200 || code >= 300) throw new IOException("HTTP " + code + ": " + response);
-            return new JSONObject(response);
+            return response == null || response.trim().isEmpty() ? new JSONObject() : new JSONObject(response);
         } finally {
             c.disconnect();
         }
@@ -306,9 +343,9 @@ public class MainActivity extends Activity {
     private void applyStatus(JSONObject root) {
         JSONObject data = root.optJSONObject("data");
         if (data == null) data = root;
-        double signal = number(data, "signal", "raw", "amplitude");
-        double confidence = number(data, "confidence", "confidence_percent");
-        double depth = number(data, "depth_cm", "depth");
+        double signal = number(data, "surface_signal", "signal", "surface", "raw", "amplitude");
+        double confidence = number(data, "confidence_percent", "confidence");
+        double depth = number(data, "predicted_depth_cm", "depth_cm", "depth");
         if (!Double.isNaN(signal)) signalText.setText(format(signal));
         if (!Double.isNaN(confidence)) confidenceText.setText(format(confidence) + "%");
         if (!Double.isNaN(depth)) depthText.setText(format(depth) + " سم");
@@ -316,12 +353,6 @@ public class MainActivity extends Activity {
         double calibration = number(data, "calibration_percent", "calibration");
         if (!Double.isNaN(calibration)) calibrationText.setText("معايرة التربة: " + format(calibration) + "%");
         else calibrationText.setText(calibrated ? "التربة مُعايرة" : "المعايرة: لم تؤكد بعد");
-        String state = data.optString("state", data.optString("status", ""));
-        if ("detecting".equalsIgnoreCase(state) || data.optBoolean("detecting", false)) {
-            detecting = true; detectButton.setText("إيقاف الكشف");
-        } else if ("stopped".equalsIgnoreCase(state) || "idle".equalsIgnoreCase(state)) {
-            detecting = false; detectButton.setText("بدء الكشف");
-        }
         lastUpdateText.setText("آخر تحديث: " + timeFormat.format(new Date()) +
                 (data.has("device") ? " • " + data.optString("device") : ""));
         if (!Double.isNaN(signal) && System.currentTimeMillis() - lastSavedAt > 5000) {
@@ -342,24 +373,52 @@ public class MainActivity extends Activity {
         return String.format(Locale.getDefault(), "%.1f", n);
     }
 
-    private void sendControl(String command) {
+    private void fetchEndpoint(String endpoint) {
         if (!connected) { toast("اتصل بالجهاز أولاً"); return; }
         final String host = deviceBaseUrl;
         detectButton.setEnabled(false); calibrateButton.setEnabled(false);
         network.execute(() -> {
             try {
-                JSONObject body = new JSONObject(); body.put("command", command);
-                requestJson(host + "/control", "POST", body);
+                JSONObject data = requestJson(host + endpoint, "GET", null);
                 runOnUiThread(() -> {
-                    if ("start".equals(command)) { detecting = true; detectButton.setText("إيقاف الكشف"); }
-                    if ("stop".equals(command)) { detecting = false; detectButton.setText("بدء الكشف"); }
-                    toast("تم إرسال الأمر: " + command);
+                    applyStatus(data);
                     detectButton.setEnabled(true); calibrateButton.setEnabled(true);
+                    toast("تم تحديث القراءة من " + endpoint);
                 });
-            } catch (Exception e) {
+            } catch (Exception error) {
                 runOnUiThread(() -> {
                     detectButton.setEnabled(true); calibrateButton.setEnabled(true);
-                    toast("الجهاز لم يقبل الأمر. تحقق من إصدار ESP32");
+                    toast("الواجهة لم تستقبل " + endpoint + ". تحقق من إصدار Firmware.");
+                });
+            }
+        });
+    }
+
+    private void sendDeviceCommand(String endpoint) {
+        if (!connected) { toast("اتصل بالجهاز أولاً"); return; }
+        final String host = deviceBaseUrl;
+        resetButton.setEnabled(false); shutdownButton.setEnabled(false);
+        network.execute(() -> {
+            try {
+                requestJson(host + endpoint, "POST", new JSONObject());
+                runOnUiThread(() -> {
+                    toast("تم إرسال " + endpoint);
+                    if ("/shutdown".equals(endpoint)) {
+                        connected = false;
+                        handler.removeCallbacks(pollTask);
+                        connectionText.setText("● تم طلب إيقاف الجهاز");
+                        connectionText.setTextColor(Color.rgb(255, 190, 90));
+                        detectButton.setEnabled(false); calibrateButton.setEnabled(false);
+                        resetButton.setEnabled(false); shutdownButton.setEnabled(false);
+                    } else {
+                        resetButton.setEnabled(true); shutdownButton.setEnabled(true);
+                        fetchStatus();
+                    }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    resetButton.setEnabled(true); shutdownButton.setEnabled(true);
+                    toast("لم يقبل الجهاز الأمر " + endpoint + ". تحقق من إصدار Firmware.");
                 });
             }
         });
@@ -371,15 +430,39 @@ public class MainActivity extends Activity {
         try (Cursor c = db.latest(8)) {
             if (!c.moveToFirst()) { historyText.setText("لا توجد قياسات محفوظة بعد"); return; }
             do {
+                if (actualDepthText != null && c.getPosition() == 0) {
+                    actualDepthText.setText(c.isNull(5) ? "العمق الفعلي: لم يُسجل بعد"
+                            : "العمق الفعلي المسجل: " + format(c.getDouble(5)) + " سم");
+                }
                 String date = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(new Date(c.getLong(1)));
                 b.append(date).append("  |  إشارة ").append(format(c.getDouble(2)));
                 if (!c.isNull(3)) b.append("  |  ثقة ").append(format(c.getDouble(3))).append("%");
-                if (!c.isNull(4)) b.append("  |  عمق ").append(format(c.getDouble(4))).append(" سم");
+                if (!c.isNull(4)) b.append("  |  متوقع ").append(format(c.getDouble(4))).append(" سم");
+                if (!c.isNull(5)) b.append("  |  فعلي ").append(format(c.getDouble(5))).append(" سم");
                 b.append("\n");
             } while (c.moveToNext());
         }
         historyText.setText(b.toString().trim());
     }
+    private void saveActualDepth() {
+        try {
+            String raw = actualDepthInput.getText().toString().trim();
+            if (raw.isEmpty()) throw new IllegalArgumentException("أدخل العمق المقاس بالسنتيمتر");
+            double centimeters = Double.parseDouble(raw);
+            if (!Double.isFinite(centimeters) || centimeters < 0.0 || centimeters > 1000.0)
+                throw new IllegalArgumentException("العمق يجب أن يكون بين 0 و1000 سم");
+            if (!db.updateLatestActualDepth(centimeters)) {
+                toast("لا توجد قراءة محفوظة لربط العمق الفعلي بها");
+                return;
+            }
+            actualDepthText.setText("العمق الفعلي المسجل: " + format(centimeters) + " سم");
+            refreshHistory();
+            toast("تم حفظ العمق الفعلي منفصلاً عن العمق المتوقع");
+        } catch (Exception error) {
+            toast("تعذر حفظ العمق الفعلي: " + error.getMessage());
+        }
+    }
+
     private void exportHistory() {
         String csv = db.exportCsv();
         if (csv.isEmpty()) { toast("السجل فارغ حالياً"); return; }
@@ -398,12 +481,14 @@ public class MainActivity extends Activity {
     }
 
     private static class DetectorDb extends SQLiteOpenHelper {
-        DetectorDb(Context c) { super(c, "islam_detector.db", null, 1); }
+        DetectorDb(Context c) { super(c, "islam_detector.db", null, 2); }
         @Override public void onCreate(SQLiteDatabase db) {
-            db.execSQL("CREATE TABLE readings (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp INTEGER NOT NULL, signal REAL NOT NULL, confidence REAL, depth REAL, calibrated INTEGER NOT NULL)");
+            db.execSQL("CREATE TABLE readings (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp INTEGER NOT NULL, signal REAL NOT NULL, confidence REAL, depth REAL, actual_depth REAL, calibrated INTEGER NOT NULL)");
             db.execSQL("CREATE INDEX idx_readings_time ON readings(timestamp DESC)");
         }
-        @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) { }
+        @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+            if (oldVersion < 2) db.execSQL("ALTER TABLE readings ADD COLUMN actual_depth REAL");
+        }
         void add(double signal, double confidence, double depth, int calibrated) {
             android.content.ContentValues v = new android.content.ContentValues();
             v.put("timestamp", System.currentTimeMillis()); v.put("signal", signal);
@@ -412,15 +497,23 @@ public class MainActivity extends Activity {
             v.put("calibrated", calibrated); getWritableDatabase().insert("readings", null, v);
         }
         Cursor latest(int limit) {
-            return getReadableDatabase().rawQuery("SELECT id,timestamp,signal,confidence,depth,calibrated FROM readings ORDER BY timestamp DESC LIMIT " + limit, null);
+            return getReadableDatabase().rawQuery("SELECT id,timestamp,signal,confidence,depth,actual_depth,calibrated FROM readings ORDER BY timestamp DESC LIMIT " + limit, null);
+        }
+        boolean updateLatestActualDepth(double centimeters) {
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put("actual_depth", centimeters);
+            int updated = getWritableDatabase().update("readings", values,
+                    "id = (SELECT id FROM readings ORDER BY timestamp DESC LIMIT 1)", null);
+            return updated > 0;
         }
         String exportCsv() {
-            StringBuilder b = new StringBuilder("timestamp,signal,confidence_percent,depth_cm,calibrated\n");
-            try (Cursor c = getReadableDatabase().rawQuery("SELECT timestamp,signal,confidence,depth,calibrated FROM readings ORDER BY timestamp ASC", null)) {
+            StringBuilder b = new StringBuilder("timestamp,signal,confidence_percent,predicted_depth_cm,actual_depth_cm,calibrated\n");
+            try (Cursor c = getReadableDatabase().rawQuery("SELECT timestamp,signal,confidence,depth,actual_depth,calibrated FROM readings ORDER BY timestamp ASC", null)) {
                 while (c.moveToNext()) {
                     b.append(c.getLong(0)).append(',').append(c.getDouble(1)).append(',');
                     b.append(c.isNull(2) ? "" : c.getDouble(2)).append(',');
-                    b.append(c.isNull(3) ? "" : c.getDouble(3)).append(',').append(c.getInt(4)).append('\n');
+                    b.append(c.isNull(3) ? "" : c.getDouble(3)).append(',');
+                    b.append(c.isNull(4) ? "" : c.getDouble(4)).append(',').append(c.getInt(5)).append('\n');
                 }
             }
             return b.toString();

@@ -64,6 +64,9 @@ final class AgentDcLab {
         if (!touchesSource(resistors, sourceNode)) {
             throw new IllegalArgumentException("source node is not connected to the resistor network");
         }
+        if (!hasResistivePath(ground, sourceNode, resistors)) {
+            throw new IllegalArgumentException("network is floating or singular: source has no resistor path to ground");
+        }
 
         int n = indexes.size();
         double[][] matrix = new double[n][n];
@@ -117,6 +120,25 @@ final class AgentDcLab {
 
     private static boolean touchesSource(List<Resistor> resistors, String source) {
         for (Resistor r : resistors) if (r.a.equals(source) || r.b.equals(source)) return true;
+        return false;
+    }
+
+    /** A DC source must have a resistive return path to ground; source-only islands are rejected. */
+    private static boolean hasResistivePath(String ground, String source, List<Resistor> resistors) {
+        java.util.Set<String> visited = new java.util.HashSet<>();
+        java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>();
+        visited.add(ground);
+        pending.add(ground);
+        while (!pending.isEmpty()) {
+            String node = pending.removeFirst();
+            if (source.equals(node)) return true;
+            for (Resistor resistor : resistors) {
+                String next = null;
+                if (node.equals(resistor.a)) next = resistor.b;
+                else if (node.equals(resistor.b)) next = resistor.a;
+                if (next != null && visited.add(next)) pending.addLast(next);
+            }
+        }
         return false;
     }
 

@@ -54,3 +54,12 @@
 ## ISLAM LAB — المختبر الهندسي المستقل
 
 بدأ تأسيس تطبيق مختبر Android مستقل للمحاكاة والقياس والتحقق العلمي. راجع [دليل ISLAM LAB](lab/README_AR.md)، [المعمارية](docs/ISLAM_LAB_ARCHITECTURE_AR.md)، [عقد البيانات](docs/ISLAM_LAB_DATA_CONTRACT_AR.md)، و[خطة التحقق](docs/ISLAM_LAB_VALIDATION_PLAN_AR.md). وحدة التطبيق: `:lab`.
+
+## هدف الجهاز النهائي — جاهز للتجميع ويواصل تطوير نفسه
+
+الهدف المعتمد ليس انتظار الاختبارات الميدانية لإكمال التطوير؛ نكمل التصميم والدارة وFirmware والتطبيق ومحرك التحليل والمحاكاة والاختبارات وحزمة التجميع بالتوازي. راجع [خطة جهاز إسلام 2 المكتمل ذاتي التطوير](docs/ISLAM2_AUTONOMOUS_READY_DEVICE_PLAN_AR.md). الاختبارات الميدانية لاحقاً لتحسين المعايرة والدقة وليست شرطاً لبدء أو إكمال التصميم.
+
+- تدقيق مقاومة النحاس لملف Mono Spiral ومقارنة أقطار 0.6/0.8/1.0 mm: [MONO_SPIRAL_DCR_RECONCILIATION_AR.md](docs/engineering/MONO_SPIRAL_DCR_RECONCILIATION_AR.md)
+- المعمارية النشطة للملف المشترك TX/RX: [PI_SYSTEM_BLOCK_ARCHITECTURE_AR.md](docs/engineering/PI_SYSTEM_BLOCK_ARCHITECTURE_AR.md) — المراجعة B هي المرجع الحالي.
+
+- هيكل Firmware ESP32-S3 الأولي وآلة حالات PI ذات القفل الآمن: [firmware/esp32s3/README_AR.md](firmware/esp32s3/README_AR.md). هذا الهيكل لا يقود دارة قدرة بعد.
