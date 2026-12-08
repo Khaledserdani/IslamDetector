@@ -51,7 +51,8 @@ jobs:
             cd tools/islam_agent
             python3 -m py_compile ./*.py
           else
-            echo "SKIP: tools/islam_agent is not part of this source revision yet."
+            echo "ERROR: required tools/islam_agent directory is missing from the selected source revision."
+            exit 1
           fi
 
       - name: Run bounded lab and agent tests when available
@@ -66,7 +67,8 @@ jobs:
               test_transient_circuit \
               test_ac_network
           else
-            echo "SKIP: Python agent/lab test suite is not part of this source revision yet."
+            echo "ERROR: required Python agent/lab test suite is missing from the selected source revision."
+            exit 1
           fi
 
   android-validation:
@@ -138,40 +140,42 @@ jobs:
           printf 'Validating modules: %s\n' "${MODULES[*]}"
           gradle --no-daemon --stacktrace "${TASKS[@]}"
 
-      - name: Verify primary APK package and integrity
+      - name: Verify every Android APK package and integrity
         working-directory: source
         env:
           SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
         run: |
           set -euo pipefail
-          if [[ -s agent/build/outputs/apk/debug/agent-debug.apk ]]; then
-            APK=agent/build/outputs/apk/debug/agent-debug.apk
-            EXPECTED_PACKAGE=com.islamfreeagent.app
-          elif [[ -s app/build/outputs/apk/debug/app-debug.apk ]]; then
-            APK=app/build/outputs/apk/debug/app-debug.apk
-            EXPECTED_PACKAGE=com.islamdetector.app
-          else
-            echo "No verified primary APK was produced"
-            exit 1
-          fi
-          unzip -t "$APK"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n1)"
           test -x "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='$EXPECTED_PACKAGE'"
-          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
-          SOURCE_SHA="$(git rev-parse HEAD)"
+          declare -A APK_PATHS=(
+            [app]="app/build/outputs/apk/debug/app-debug.apk"
+            [lab]="lab/build/outputs/apk/debug/lab-debug.apk"
+            [agent]="agent/build/outputs/apk/debug/agent-debug.apk"
+          )
+          declare -A EXPECTED_PACKAGES=(
+            [app]="com.islamdetector.app"
+            [lab]="com.islamlab.app"
+            [agent]="com.islamfreeagent.app"
+          )
           {
             echo "## ISLAM 2 nightly cycle"
             echo "- Source ref: $SOURCE_REF"
-            echo "- Source commit: $SOURCE_SHA"
-            echo "- Python validation: conditional on Python agent/lab files being present."
-            echo "- Android modules declared in settings.gradle: tested and assembled."
-            echo "- Primary APK package: $EXPECTED_PACKAGE"
-            echo "- APK size: $(stat -c%s "$APK") bytes"
-            echo "- APK SHA-256: $SHA256"
-            echo "- APK is verified on the runner; it is not published or uploaded by this workflow."
-            echo "- This workflow validates and builds. It does not autonomously author or merge code."
+            echo "- Source commit: $(git rev-parse HEAD)"
+            echo "- Python agent/lab suite: mandatory and passed."
+            echo "- Android unit tests and APK assembly: all declared app/lab/agent modules."
           } >> "$GITHUB_STEP_SUMMARY"
+          for module in app lab agent; do
+            APK="${APK_PATHS[$module]}"
+            test -s "$APK"
+            test "$(stat -c%s "$APK")" -gt 1000
+            unzip -t "$APK"
+            "$AAPT" dump badging "$APK" | grep -F "package: name='${EXPECTED_PACKAGES[$module]}'"
+            SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
+            SIZE="$(stat -c%s "$APK")"
+            echo "- $module APK: $SIZE bytes; SHA-256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "- APKs are validated on the runner only; none are published or uploaded." >> "$GITHUB_STEP_SUMMARY"
 
 
