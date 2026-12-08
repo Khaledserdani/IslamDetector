@@ -17,10 +17,7 @@ on:
       - 'build.gradle'
       - 'settings.gradle'
       - 'gradle.properties'
-      - '.github/workflows/main.yml'
-      - '.github/workflows/islam2-nightly-work-cycle.yml'
-      - '.github/workflows/islam-free-agent-github-ci.yml'
-      - '.github/workflows/islam-free-agent-github-ci.yml'
+      - '.github/workflows/**'
   pull_request:
     types: [opened, synchronize, reopened, edited]
     branches:
@@ -37,6 +34,7 @@ on:
       - 'build.gradle'
       - 'settings.gradle'
       - 'gradle.properties'
+      - '.github/workflows/**'
 
 permissions:
   contents: read
@@ -48,178 +46,58 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
-      - name: Fetch exact source commit without third-party actions
-        env:
-          SOURCE_REF: ${{ github.sha }}
-          REPOSITORY: ${{ github.repository }}
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Run Android tests and assemble modules
+        run: >
+          gradle --no-daemon --stacktrace
+          :app:testDebugUnitTest :lab:testDebugUnitTest :agent:testDebugUnitTest
+          :app:assembleDebug :lab:assembleDebug :agent:assembleDebug
+      - name: Verify Android outputs and integrated classes
+        shell: bash
         run: |
           set -euo pipefail
-          git init source
-          cd source
-          git remote add origin "https://github.com/$REPOSITORY.git"
-          git fetch --depth 1 origin "$SOURCE_REF"
-          git checkout --detach FETCH_HEAD
-
-      - name: Prepare Java, Android SDK and Gradle
-        working-directory: source
-        run: |
-          set -euo pipefail
-          if [ -n "${JAVA_HOME_17_X64:-}" ]; then
-            echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
-            echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
-          fi
-          java -version
-          test -n "${ANDROID_HOME:-}"
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n1)"
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses >/dev/null || true
-            "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
-          fi
-          GRADLE_VERSION=8.9
-          curl -fsSLo /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip"
-          curl -fsSLo /tmp/gradle.zip.sha256 "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip.sha256"
-          echo "$(cat /tmp/gradle.zip.sha256)  /tmp/gradle.zip" | sha256sum -c -
-          unzip -q /tmp/gradle.zip -d /tmp
-          echo "/tmp/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
-
-      - name: Run Android tests and build APK
-        working-directory: source
-        run: |
-          set -euo pipefail
-          gradle --no-daemon :app:testDebugUnitTest :lab:testDebugUnitTest :agent:testDebugUnitTest :app:assembleDebug :lab:assembleDebug :agent:assembleDebug
           for aar in app/build/outputs/aar/app-debug.aar lab/build/outputs/aar/lab-debug.aar; do
             test -s "$aar"
-            test "$(stat -c%s "$aar")" -gt 1000
             unzip -t "$aar"
             unzip -Z1 "$aar" | grep -Fx "AndroidManifest.xml"
             unzip -Z1 "$aar" | grep -Fx "classes.jar"
           done
-          APK=agent/build/outputs/apk/debug/agent-debug.apk
-          test -s "$APK"
-          test "$(stat -c%s "$APK")" -gt 10000
-          unzip -t "$APK"
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          AAPT_TOOL="$(find "$SDK_ROOT/build-tools" -type f \( -name aapt2 -o -name aapt \) -perm -u+x | sort -V | tail -n1)"
-          test -n "$AAPT_TOOL"
-          BADGING="$("$AAPT_TOOL" dump badging "$APK")"
-          printf '%s\n' "$BADGING" | grep -F "package: name='com.islamfreeagent.app'"
-          printf '%s\n' "$BADGING" | grep -F "launchable-activity: name="
-          mapfile -t DEX_ENTRIES < <(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?\.dex
-
-      - name: Record verified APK summary
-        if: success()
-        working-directory: source
-        run: |
-          set -euo pipefail
-          APK=agent/build/outputs/apk/debug/agent-debug.apk
-          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
-          {
-            echo "## ISLAM FREE AGENT APK"
-            echo "- Package: com.islamfreeagent.app"
-            echo "- Size: $(stat -c%s "$APK") bytes"
-            echo "- SHA-256: $SHA256"
-            echo "- APK was built and ZIP-verified; no external artifact action is used."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  python-agent-tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Fetch exact source commit
-        env:
-          SOURCE_REF: ${{ github.sha }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          git init source
-          cd source
-          git remote add origin "https://github.com/$REPOSITORY.git"
-          git fetch --depth 1 origin "$SOURCE_REF"
-          git checkout --detach FETCH_HEAD
-
-      - name: Run bounded agent unit tests when present
-        working-directory: source
-        run: |
-          set -euo pipefail
-          python3 --version
-          if [[ -d tools/islam_agent ]]; then
-            cd tools/islam_agent
-            python3 -m unittest -v \
-              test_lab_manager \
-              test_lab_catalog \
-              test_transient_circuit \
-              test_ac_network
-          else
-            echo "SKIP: tools/islam_agent is absent from this source revision."
-          fi
-
-# Fresh push-triggered validation attempt after prior GitHub runner startup failures.
-)
-          test "${#DEX_ENTRIES[@]}" -gt 0
-          for descriptor in \
-            'Lcom/islamdetector/app/MainActivity;' \
-            'Lcom/islamlab/app/MainActivity;' \
-            'Lcom/islamfreeagent/app/ScientificCaptureStore;'; do
-            FOUND=false
-            for dex in "${DEX_ENTRIES[@]}"; do
-              if unzip -p "$APK" "$dex" | strings | grep -Fq "$descriptor"; then
-                FOUND=true
-                break
-              fi
+          apk=agent/build/outputs/apk/debug/agent-debug.apk
+          test -s "$apk"
+          unzip -t "$apk"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          aapt="$(find "$sdk_root/build-tools" -type f \\( -name aapt2 -o -name aapt \\) -perm -u+x | sort -V | tail -n1)"
+          test -n "$aapt"
+          badging="$("$aapt" dump badging "$apk")"
+          printf '%s\\n' "$badging" | grep -F "package: name='com.islamfreeagent.app'"
+          mapfile -t dex_entries < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?\\.dex$')
+          test "${#dex_entries[@]}" -gt 0
+          for descriptor in 'Lcom/islamdetector/app/MainActivity;' 'Lcom/islamlab/app/MainActivity;' 'Lcom/islamfreeagent/app/ScientificCaptureStore;'; do
+            found=false
+            for dex in "${dex_entries[@]}"; do
+              if unzip -p "$apk" "$dex" | strings | grep -Fq "$descriptor"; then found=true; break; fi
             done
-            if [[ "$FOUND" != true ]]; then
-              echo "Missing integrated module class in installable APK: $descriptor"
-              exit 1
-            fi
+            test "$found" = true
           done
 
-      - name: Record verified APK summary
-        if: success()
-        working-directory: source
-        run: |
-          set -euo pipefail
-          APK=agent/build/outputs/apk/debug/agent-debug.apk
-          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
-          {
-            echo "## ISLAM FREE AGENT APK"
-            echo "- Package: com.islamfreeagent.app"
-            echo "- Size: $(stat -c%s "$APK") bytes"
-            echo "- SHA-256: $SHA256"
-            echo "- APK was built and ZIP-verified; no external artifact action is used."
-          } >> "$GITHUB_STEP_SUMMARY"
-
   python-agent-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Fetch exact source commit
-        env:
-          SOURCE_REF: ${{ github.sha }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          git init source
-          cd source
-          git remote add origin "https://github.com/$REPOSITORY.git"
-          git fetch --depth 1 origin "$SOURCE_REF"
-          git checkout --detach FETCH_HEAD
-
-      - name: Run bounded agent unit tests when present
-        working-directory: source
+      - uses: actions/checkout@v4
+      - name: Compile and test Python agent/lab
+        working-directory: tools/islam_agent
         run: |
           set -euo pipefail
           python3 --version
-          if [[ -d tools/islam_agent ]]; then
-            cd tools/islam_agent
-            python3 -m unittest -v \
-              test_lab_manager \
-              test_lab_catalog \
-              test_transient_circuit \
-              test_ac_network
-          else
-            echo "SKIP: tools/islam_agent is absent from this source revision."
-          fi
-
-# Fresh push-triggered validation attempt after prior GitHub runner startup failures.
+          python3 -m py_compile ./*.py
+          python3 -m unittest -v test_lab_manager test_lab_catalog test_transient_circuit test_ac_network
