@@ -125,7 +125,7 @@ jobs:
           set -euo pipefail
           MODULES=()
           for module in app lab agent; do
-            if grep -Eq "include.*:\${module}" settings.gradle; then
+            if grep -Eq "include.*:${module}" settings.gradle; then
               MODULES+=("$module")
             fi
           done
