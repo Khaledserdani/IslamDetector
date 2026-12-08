@@ -16,7 +16,8 @@ static bool profile_safe(const pi_tx_profile_t *p) {
         p->sample_window_count<=PI_MAX_SAMPLE_WINDOWS;
 }
 void pi_core_init(pi_core_t *c) {
-    if (!c) return; c->state=PI_STATE_LOCKED; c->latched_faults=0u; c->completed_pulses=0u;
+    if (!c) return;
+    c->state=PI_STATE_LOCKED; c->latched_faults=0u; c->completed_pulses=0u;
     c->tx_arm_request=false; c->high_gain_enable_request=false;
 }
 bool pi_core_begin_self_test(pi_core_t *c) {
@@ -49,7 +50,8 @@ bool pi_core_tx_stopped(pi_core_t *c, uint32_t hw_faults) {
 bool pi_core_flyback_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
     if (!c || !in || !in->flyback_complete) return false;
     if (c->state==PI_STATE_FAULT_FLYBACK) { c->state=PI_STATE_FAULT_LATCHED; return true; }
-    if (c->state!=PI_STATE_FLYBACK) return false; c->state=PI_STATE_RX_RECOVERY; return true;
+    if (c->state!=PI_STATE_FLYBACK) return false;
+    c->state=PI_STATE_RX_RECOVERY; return true;
 }
 bool pi_core_recovery_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
     if (!c || c->state!=PI_STATE_RX_RECOVERY || !in || !in->afe_recovery_complete ||
@@ -71,6 +73,7 @@ bool pi_core_clear_fault(pi_core_t *c, const pi_safety_inputs_t *in, bool ack, b
     c->latched_faults=0u; c->state=PI_STATE_SELF_TEST; return true;
 }
 void pi_core_watchdog_reset(pi_core_t *c) {
-    if (!c) return; c->latched_faults|=PI_FAULT_WATCHDOG; c->tx_arm_request=false;
+    if (!c) return;
+    c->latched_faults|=PI_FAULT_WATCHDOG; c->tx_arm_request=false;
     c->high_gain_enable_request=false; c->state=PI_STATE_FAULT_LATCHED;
 }
