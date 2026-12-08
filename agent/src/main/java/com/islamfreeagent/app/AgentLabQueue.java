@@ -21,6 +21,12 @@ final class AgentLabQueue {
 
     static synchronized String enqueue(Context context, double volts,
                                        List<AgentDcLab.Resistor> resistors) {
+        if (!Double.isFinite(volts) || Math.abs(volts) > 10000.0) {
+            throw new IllegalArgumentException("جهد المصدر خارج الحد الآمن للمحاكاة");
+        }
+        if (resistors == null || resistors.isEmpty() || resistors.size() > 100) {
+            throw new IllegalArgumentException("يسمح من مقاومة واحدة إلى 100 مقاومة");
+        }
         AgentDcLab.solve("0", "vcc", volts, resistors);
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSONArray jobs = read(prefs);
