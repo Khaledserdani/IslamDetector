@@ -135,7 +135,7 @@ jobs:
           for module in "${MODULES[@]}"; do
             TASKS+=(":$module:testDebugUnitTest" ":$module:assembleDebug")
           done
-          printf 'Validating modules: %s\\n' "${MODULES[*]}"
+          printf 'Validating modules: %s\n' "${MODULES[*]}"
           gradle --no-daemon --stacktrace "${TASKS[@]}"
 
       - name: Verify primary APK package and integrity
@@ -174,29 +174,4 @@ jobs:
             echo "- This workflow validates and builds. It does not autonomously author or merge code."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Verify APK package and integrity
-        working-directory: source
-        env:
-          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
-        run: |
-          set -euo pipefail
-          APK=agent/build/outputs/apk/debug/agent-debug.apk
-          test -s "$APK"
-          unzip -t "$APK"
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n1)"
-          test -x "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.islamfreeagent.app'"
-          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
-          SOURCE_SHA="$(git rev-parse HEAD)"
-          {
-            echo "## ISLAM 2 nightly cycle"
-            echo "- Source ref: $SOURCE_REF"
-            echo "- Source commit: $SOURCE_SHA"
-            echo "- Python validation: separate job; check its result independently."
-            echo "- Android unit tests and debug APK build: successful"
-            echo "- APK size: $(stat -c%s "$APK") bytes"
-            echo "- APK SHA-256: $SHA256"
-            echo "- APK is verified on the runner; it is not published or uploaded by this workflow."
-            echo "- This workflow validates and builds. It does not autonomously author or merge code."
-          } >> "$GITHUB_STEP_SUMMARY"
+
