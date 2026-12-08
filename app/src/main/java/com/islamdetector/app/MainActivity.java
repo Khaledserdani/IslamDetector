@@ -35,10 +35,9 @@ public class MainActivity extends Activity {
 
     private EditText hostInput;
     private TextView connectionText, signalText, confidenceText, depthText, calibrationText, lastUpdateText, historyText;
-    private Button connectButton, detectButton, calibrateButton;
+    private Button connectButton, detectButton, calibrateButton, resetButton, shutdownButton;
     private volatile String deviceBaseUrl = "http://" + DEFAULT_HOST;
     private boolean connected = false;
-    private boolean detecting = false;
     private long lastSavedAt = 0;
     private DetectorDb db;
 
@@ -129,17 +128,33 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams calLp = matchWrap(); calLp.topMargin = dp(12);
         page.addView(calibrationCard, calLp);
 
-        detectButton = button("بدء الكشف", Color.rgb(20, 112, 91));
+        detectButton = button("قراءة العمق", Color.rgb(20, 112, 91));
         LinearLayout.LayoutParams detectLp = matchWrap(); detectLp.height = dp(54); detectLp.topMargin = dp(16);
         page.addView(detectButton, detectLp);
-        detectButton.setOnClickListener(v -> sendControl(detecting ? "stop" : "start"));
+        detectButton.setOnClickListener(v -> fetchEndpoint("/depth"));
         detectButton.setEnabled(false);
 
-        calibrateButton = button("معايرة التربة", Color.rgb(45, 75, 112));
+        calibrateButton = button("قراءة السطح", Color.rgb(45, 75, 112));
         LinearLayout.LayoutParams calButtonLp = matchWrap(); calButtonLp.height = dp(50); calButtonLp.topMargin = dp(9);
         page.addView(calibrateButton, calButtonLp);
         calibrateButton.setEnabled(false);
-        calibrateButton.setOnClickListener(v -> sendControl("calibrate"));
+        calibrateButton.setOnClickListener(v -> fetchEndpoint("/surface"));
+
+        resetButton = button("إعادة ضبط الجهاز", Color.rgb(78, 85, 102));
+        LinearLayout.LayoutParams resetLp = matchWrap(); resetLp.height = dp(48); resetLp.topMargin = dp(8);
+        page.addView(resetButton, resetLp);
+        resetButton.setEnabled(false);
+        resetButton.setOnClickListener(v -> sendDeviceCommand("/reset"));
+
+        shutdownButton = button("إيقاف الجهاز", Color.rgb(122, 63, 67));
+        LinearLayout.LayoutParams shutdownLp = matchWrap(); shutdownLp.height = dp(48); shutdownLp.topMargin = dp(8);
+        page.addView(shutdownButton, shutdownLp);
+        shutdownButton.setEnabled(false);
+        shutdownButton.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("إيقاف الجهاز")
+                .setMessage("سيتم إرسال أمر الإيقاف إلى ESP32-S3. هل تريد المتابعة؟")
+                .setPositiveButton("إيقاف", (dialog, which) -> sendDeviceCommand("/shutdown"))
+                .setNegativeButton("إلغاء", null).show());
 
         TextView historyTitle = text("سجل القياسات المحفوظة", 18, Color.WHITE, true);
         LinearLayout.LayoutParams ht = matchWrap(); ht.topMargin = dp(24);
@@ -234,7 +249,7 @@ public class MainActivity extends Activity {
                     connected = true; connectButton.setEnabled(true); connectButton.setText("تحديث");
                     connectionText.setText("● متصل بالجهاز");
                     connectionText.setTextColor(Color.rgb(91, 220, 167));
-                    detectButton.setEnabled(true); calibrateButton.setEnabled(true);
+                    detectButton.setEnabled(true); calibrateButton.setEnabled(true); resetButton.setEnabled(true); shutdownButton.setEnabled(true);
                     applyStatus(data); handler.removeCallbacks(pollTask); handler.post(pollTask);
                     toast("تم الاتصال بالجهاز");
                 });
@@ -243,7 +258,7 @@ public class MainActivity extends Activity {
                     connected = false; connectButton.setEnabled(true);
                     connectionText.setText("● تعذّر الاتصال — تحقق من Wi‑Fi والعنوان");
                     connectionText.setTextColor(Color.rgb(255, 170, 110));
-                    detectButton.setEnabled(false); calibrateButton.setEnabled(false);
+                    detectButton.setEnabled(false); calibrateButton.setEnabled(false); resetButton.setEnabled(false); shutdownButton.setEnabled(false);
                     toast("لم نتمكن من قراءة /status");
                 });
             }
@@ -290,7 +305,7 @@ public class MainActivity extends Activity {
             InputStream stream = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
             String response = readAll(stream);
             if (code < 200 || code >= 300) throw new IOException("HTTP " + code + ": " + response);
-            return new JSONObject(response);
+            return response == null || response.trim().isEmpty() ? new JSONObject() : new JSONObject(response);
         } finally {
             c.disconnect();
         }
@@ -316,12 +331,6 @@ public class MainActivity extends Activity {
         double calibration = number(data, "calibration_percent", "calibration");
         if (!Double.isNaN(calibration)) calibrationText.setText("معايرة التربة: " + format(calibration) + "%");
         else calibrationText.setText(calibrated ? "التربة مُعايرة" : "المعايرة: لم تؤكد بعد");
-        String state = data.optString("state", data.optString("status", ""));
-        if ("detecting".equalsIgnoreCase(state) || data.optBoolean("detecting", false)) {
-            detecting = true; detectButton.setText("إيقاف الكشف");
-        } else if ("stopped".equalsIgnoreCase(state) || "idle".equalsIgnoreCase(state)) {
-            detecting = false; detectButton.setText("بدء الكشف");
-        }
         lastUpdateText.setText("آخر تحديث: " + timeFormat.format(new Date()) +
                 (data.has("device") ? " • " + data.optString("device") : ""));
         if (!Double.isNaN(signal) && System.currentTimeMillis() - lastSavedAt > 5000) {
@@ -342,24 +351,52 @@ public class MainActivity extends Activity {
         return String.format(Locale.getDefault(), "%.1f", n);
     }
 
-    private void sendControl(String command) {
+    private void fetchEndpoint(String endpoint) {
         if (!connected) { toast("اتصل بالجهاز أولاً"); return; }
         final String host = deviceBaseUrl;
         detectButton.setEnabled(false); calibrateButton.setEnabled(false);
         network.execute(() -> {
             try {
-                JSONObject body = new JSONObject(); body.put("command", command);
-                requestJson(host + "/control", "POST", body);
+                JSONObject data = requestJson(host + endpoint, "GET", null);
                 runOnUiThread(() -> {
-                    if ("start".equals(command)) { detecting = true; detectButton.setText("إيقاف الكشف"); }
-                    if ("stop".equals(command)) { detecting = false; detectButton.setText("بدء الكشف"); }
-                    toast("تم إرسال الأمر: " + command);
+                    applyStatus(data);
                     detectButton.setEnabled(true); calibrateButton.setEnabled(true);
+                    toast("تم تحديث القراءة من " + endpoint);
                 });
-            } catch (Exception e) {
+            } catch (Exception error) {
                 runOnUiThread(() -> {
                     detectButton.setEnabled(true); calibrateButton.setEnabled(true);
-                    toast("الجهاز لم يقبل الأمر. تحقق من إصدار ESP32");
+                    toast("الواجهة لم تستقبل " + endpoint + ". تحقق من إصدار Firmware.");
+                });
+            }
+        });
+    }
+
+    private void sendDeviceCommand(String endpoint) {
+        if (!connected) { toast("اتصل بالجهاز أولاً"); return; }
+        final String host = deviceBaseUrl;
+        resetButton.setEnabled(false); shutdownButton.setEnabled(false);
+        network.execute(() -> {
+            try {
+                requestJson(host + endpoint, "POST", new JSONObject());
+                runOnUiThread(() -> {
+                    toast("تم إرسال " + endpoint);
+                    if ("/shutdown".equals(endpoint)) {
+                        connected = false;
+                        handler.removeCallbacks(pollTask);
+                        connectionText.setText("● تم طلب إيقاف الجهاز");
+                        connectionText.setTextColor(Color.rgb(255, 190, 90));
+                        detectButton.setEnabled(false); calibrateButton.setEnabled(false);
+                        resetButton.setEnabled(false); shutdownButton.setEnabled(false);
+                    } else {
+                        resetButton.setEnabled(true); shutdownButton.setEnabled(true);
+                        fetchStatus();
+                    }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    resetButton.setEnabled(true); shutdownButton.setEnabled(true);
+                    toast("لم يقبل الجهاز الأمر " + endpoint + ". تحقق من إصدار Firmware.");
                 });
             }
         });
