@@ -10,7 +10,6 @@ on:
       - 'settings.gradle'
       - 'build.gradle'
       - 'gradle/**'
-      - 'agent/**'
   workflow_dispatch:
   pull_request:
     branches: [ main ]
@@ -21,6 +20,7 @@ on:
       - 'settings.gradle'
       - 'build.gradle'
       - 'gradle/**'
+      - 'agent/**'
 permissions:
   contents: read
 concurrency:
