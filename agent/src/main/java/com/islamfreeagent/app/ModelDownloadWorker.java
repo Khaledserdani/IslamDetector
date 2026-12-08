@@ -53,6 +53,9 @@ public final class ModelDownloadWorker extends Worker {
             });
             if (isStopped()) return Result.failure();
             if (completed[0]) return Result.success(new Data.Builder().putInt(KEY_PROGRESS, 100).build());
+            // A transient network failure keeps the partial file and retries with WorkManager's
+            // exponential backoff. Stop after a bounded number of worker attempts.
+            if (failure[0] != null && getRunAttemptCount() < 5) return Result.retry();
             return Result.failure(new Data.Builder().putString(KEY_ERROR,
                     failure[0] == null ? "توقف التنزيل قبل اكتمال الملف؛ الجزء المحفوظ باقٍ للاستكمال." : failure[0]).build());
         } catch (InterruptedException error) {
