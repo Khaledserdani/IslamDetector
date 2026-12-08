@@ -2,9 +2,12 @@ package com.islamdetector.app;
 
 import org.json.JSONObject;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
 
 import static org.junit.Assert.*;
 
+@RunWith(RobolectricTestRunner.class)
 public class DetectorStatusParserTest {
     @Test public void hardwareNotReadyClearsAllNumericReadings() throws Exception {
         JSONObject root = new JSONObject(
