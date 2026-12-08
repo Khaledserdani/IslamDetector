@@ -1,0 +1,11 @@
+menu "ISLAM 2 local Wi-Fi API"
+
+config ISLAM2_WIFI_AP_SSID
+    string "ISLAM 2 access point name"
+    default "ISLAM2-SETUP"
+
+config ISLAM2_WIFI_AP_PASSWORD
+    string "ISLAM 2 access point password"
+    default "Islam2-Setup-2026"
+
+endmenu
