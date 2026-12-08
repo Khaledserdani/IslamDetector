@@ -21,6 +21,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
     branches:
+      - main
       - feature/islam-free-agent-foundation
       - feature/islam-free-agent-schedule-labs
       - feature/islam-free-agent-phone-only-v6
