@@ -14,8 +14,6 @@ on:
       - 'agent/**'
       - 'app/**'
       - 'lab/**'
-      - 'app/**'
-      - 'lab/**'
       - 'build.gradle'
       - 'settings.gradle'
       - 'gradle.properties'
