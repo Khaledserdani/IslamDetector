@@ -502,7 +502,7 @@ public class MainActivity extends Activity {
             return updated > 0;
         }
         String exportCsv() {
-            StringBuilder b = new StringBuilder("timestamp,signal,confidence_percent,depth_cm,calibrated\n");
+            StringBuilder b = new StringBuilder("timestamp,signal,confidence_percent,predicted_depth_cm,actual_depth_cm,calibrated\n");
             try (Cursor c = getReadableDatabase().rawQuery("SELECT timestamp,signal,confidence,depth,actual_depth,calibrated FROM readings ORDER BY timestamp ASC", null)) {
                 while (c.moveToNext()) {
                     b.append(c.getLong(0)).append(',').append(c.getDouble(1)).append(',');
