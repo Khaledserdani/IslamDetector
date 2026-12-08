@@ -1,7 +1,7 @@
 name: Build and test ISLAM Android applications
 on:
   push:
-    branches: [ feature/islam-free-agent-foundation ]
+    branches: [ main, feature/islam-free-agent-foundation ]
     paths:
       - '.github/workflows/main.yml'
       - 'app/**'
@@ -10,10 +10,9 @@ on:
       - 'settings.gradle'
       - 'build.gradle'
       - 'gradle/**'
-      - 'agent/**'
   workflow_dispatch:
   pull_request:
-    branches: [ feature/islam-lab-searchcoil-redesign ]
+    branches: [ main ]
     paths:
       - '.github/workflows/main.yml'
       - 'app/**'
