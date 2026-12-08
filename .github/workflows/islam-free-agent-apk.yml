@@ -118,22 +118,71 @@ jobs:
         run: |
           set -euo pipefail
           java -version
-          gradle --no-daemon --stacktrace :app:testDebugUnitTest :lab:testDebugUnitTest :agent:testDebugUnitTest :agent:assembleDebug
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :lab:testDebugUnitTest :agent:testDebugUnitTest :app:assembleDebug :lab:assembleDebug :agent:assembleDebug
 
       - name: Verify APK package, version, ZIP integrity and checksum
         id: verify
         shell: bash
         run: |
           set -euo pipefail
+          for AAR in app/build/outputs/aar/app-debug.aar lab/build/outputs/aar/lab-debug.aar; do
+            test -s "$AAR"
+            test "$(stat -c%s "$AAR")" -gt 1000
+            unzip -t "$AAR"
+            unzip -Z1 "$AAR" | grep -Fx "AndroidManifest.xml"
+            unzip -Z1 "$AAR" | grep -Fx "classes.jar"
+          done
           APK=agent/build/outputs/apk/debug/agent-debug.apk
           test -s "$APK"
           test "$(stat -c%s "$APK")" -gt 10000
           unzip -t "$APK"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n1)"
-          test -x "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.islamfreeagent.app'"
-          "$AAPT" dump badging "$APK" | grep -F "versionName='0.5.0'"
+          AAPT_TOOL="$(find "$SDK_ROOT/build-tools" -type f \( -name aapt2 -o -name aapt \) -perm -u+x | sort -V | tail -n1)"
+          test -n "$AAPT_TOOL"
+          BADGING="$("$AAPT_TOOL" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.islamfreeagent.app'"
+          printf '%s\n' "$BADGING" | grep -F "versionName='0.5.0'"
+          printf '%s\n' "$BADGING" | grep -F "launchable-activity: name="
+          mapfile -t DEX_ENTRIES < <(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?\.dex
+          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
+          echo "$SHA256  $APK" | tee agent-apk-sha256.txt
+          echo "apk_sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$(stat -c%s "$APK")" >> "$GITHUB_OUTPUT"
+
+      - name: Write verification summary
+        env:
+          APK_SHA256: ${{ steps.verify.outputs.apk_sha256 }}
+          APK_SIZE: ${{ steps.verify.outputs.apk_size }}
+        shell: bash
+        run: |
+          {
+            echo "## ISLAM FREE AGENT APK verification"
+            echo "- Source commit: $GITHUB_SHA"
+            echo "- Package: com.islamfreeagent.app"
+            echo "- Version: 0.5.0"
+            echo "- APK size: $APK_SIZE bytes"
+            echo "- SHA-256: $APK_SHA256"
+            echo "- Third-party GitHub Actions were not used; repository policy permits only owner-controlled actions."
+            echo "- The APK was built and verified on the runner; artifact publication is intentionally not enabled until an owner-controlled upload path is configured."
+          } >> "$GITHUB_STEP_SUMMARY"
+)
+          test "${#DEX_ENTRIES[@]}" -gt 0
+          for descriptor in \
+            'Lcom/islamdetector/app/MainActivity;' \
+            'Lcom/islamlab/app/MainActivity;' \
+            'Lcom/islamfreeagent/app/ScientificCaptureStore;'; do
+            FOUND=false
+            for dex in "${DEX_ENTRIES[@]}"; do
+              if unzip -p "$APK" "$dex" | strings | grep -Fq "$descriptor"; then
+                FOUND=true
+                break
+              fi
+            done
+            if [[ "$FOUND" != true ]]; then
+              echo "Missing integrated module class in installable APK: $descriptor"
+              exit 1
+            fi
+          done
           SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
           echo "$SHA256  $APK" | tee agent-apk-sha256.txt
           echo "apk_sha256=$SHA256" >> "$GITHUB_OUTPUT"
