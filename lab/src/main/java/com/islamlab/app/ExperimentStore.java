@@ -12,7 +12,7 @@ import java.util.List;
 /** Durable local experiment store. Raw CSV is preserved alongside searchable metadata. */
 public final class ExperimentStore extends SQLiteOpenHelper {
     private static final String DB_NAME = "islam_lab_experiments.db";
-    private static final int DB_VERSION = 2;
+    private static final int DB_VERSION = 9;
     private static final String TABLE = "experiments";
     private static final String[] RECORD_COLUMNS = {
             "id", "name", "csv", "source_type", "acquisition_origin", "measurement_status",
@@ -40,11 +40,18 @@ public final class ExperimentStore extends SQLiteOpenHelper {
 
     public ExperimentStore(Context context) { super(context, DB_NAME, null, DB_VERSION); }
 
+    @Override public void onConfigure(SQLiteDatabase db) {
+        super.onConfigure(db);
+        db.setForeignKeyConstraintsEnabled(true);
+    }
+
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE " + TABLE + " (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, csv TEXT NOT NULL, source_type TEXT NOT NULL, acquisition_origin TEXT NOT NULL, measurement_status TEXT NOT NULL, created_epoch_ms INTEGER NOT NULL, updated_epoch_ms INTEGER NOT NULL, schema_version TEXT NOT NULL DEFAULT 'legacy_unknown', verification_status TEXT NOT NULL DEFAULT 'legacy_unverified', measurement_unit TEXT NOT NULL DEFAULT 'unknown', measurement_quantity TEXT NOT NULL DEFAULT 'unknown', sample_count INTEGER NOT NULL DEFAULT 0, device_id TEXT NOT NULL DEFAULT '', firmware_version TEXT NOT NULL DEFAULT '', soil_type TEXT NOT NULL DEFAULT '')");
         db.execSQL("CREATE INDEX idx_experiments_created ON " + TABLE + "(created_epoch_ms DESC)");
         db.execSQL("CREATE INDEX idx_experiments_source ON " + TABLE + "(source_type)");
         db.execSQL("CREATE INDEX idx_experiments_verification ON " + TABLE + "(verification_status)");
+        ScientificStorageSchema.create(db);
+        ScientificStorageSchema.createDatasetUsageEvents(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
@@ -60,6 +67,66 @@ public final class ExperimentStore extends SQLiteOpenHelper {
             backfillMetadata(db);
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_experiments_source ON " + TABLE + "(source_type)");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_experiments_verification ON " + TABLE + "(verification_status)");
+        }
+        if (oldVersion < 3) {
+            ScientificStorageSchema.create(db);
+        }
+        if (oldVersion < 4) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS evaluation_decisions ("
+                    + "decision_id TEXT PRIMARY KEY NOT NULL,"
+                    + "evaluation_run_id TEXT NOT NULL REFERENCES evaluation_runs(evaluation_run_id) ON DELETE RESTRICT,"
+                    + "decision TEXT NOT NULL CHECK(decision IN ('PROMOTE','REJECT','SHADOW_ONLY')),"
+                    + "policy_id TEXT NOT NULL, policy_version TEXT NOT NULL,"
+                    + "reviewer_id TEXT NOT NULL, rationale TEXT NOT NULL, evidence_ref TEXT NOT NULL,"
+                    + "decided_epoch_ms INTEGER NOT NULL)");
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_evaluation_decisions_no_update "
+                    + "BEFORE UPDATE ON evaluation_decisions BEGIN "
+                    + "SELECT RAISE(ABORT, 'evaluation_decisions is append-only'); END");
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_evaluation_decisions_no_delete "
+                    + "BEFORE DELETE ON evaluation_decisions BEGIN "
+                    + "SELECT RAISE(ABORT, 'evaluation_decisions is append-only'); END");
+        }
+        if (oldVersion < 5) {
+            ScientificStorageSchema.createGlobalTrainTestReuseGuard(db);
+        }
+        if (oldVersion < 6) {
+            ScientificStorageSchema.createDatasetUsageEvents(db);
+            ScientificStorageSchema.backfillDatasetUsageEvents(db);
+        }
+        // Databases older than v3 create the current scientific schema above, so avoid duplicate columns.
+        if (oldVersion >= 3 && oldVersion < 7) {
+            db.execSQL("ALTER TABLE review_events ADD COLUMN target_class TEXT");
+            db.execSQL("ALTER TABLE review_events ADD COLUMN soil_class TEXT");
+            db.execSQL("ALTER TABLE review_events ADD COLUMN ground_truth_positive INTEGER "
+                    + "CHECK(ground_truth_positive IS NULL OR ground_truth_positive IN (0,1))");
+        }
+        if (oldVersion < 8) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS evaluation_gate_results ("
+                    + "gate_result_id TEXT PRIMARY KEY NOT NULL,"
+                    + "evaluation_run_id TEXT NOT NULL REFERENCES evaluation_runs(evaluation_run_id) ON DELETE RESTRICT,"
+                    + "policy_id TEXT NOT NULL, policy_version TEXT NOT NULL, policy_json TEXT NOT NULL,"
+                    + "status TEXT NOT NULL CHECK(status IN ('ELIGIBLE_FOR_REVIEW','REJECTED','INSUFFICIENT_EVIDENCE')),"
+                    + "reason TEXT NOT NULL, metrics_json TEXT NOT NULL, created_epoch_ms INTEGER NOT NULL)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_gate_results_run ON evaluation_gate_results(evaluation_run_id, created_epoch_ms)");
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_evaluation_gate_results_no_update "
+                    + "BEFORE UPDATE ON evaluation_gate_results BEGIN "
+                    + "SELECT RAISE(ABORT, 'evaluation_gate_results is append-only'); END");
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_evaluation_gate_results_no_delete "
+                    + "BEFORE DELETE ON evaluation_gate_results BEGIN "
+                    + "SELECT RAISE(ABORT, 'evaluation_gate_results is append-only'); END");
+        }
+        if (oldVersion < 9) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS evaluation_policies ("
+                    + "policy_id TEXT NOT NULL, policy_version TEXT NOT NULL,"
+                    + "policy_json TEXT NOT NULL, policy_sha256 TEXT NOT NULL CHECK(length(policy_sha256)=64),"
+                    + "approved_by TEXT NOT NULL, approval_evidence_ref TEXT NOT NULL,"
+                    + "approved_epoch_ms INTEGER NOT NULL, PRIMARY KEY(policy_id,policy_version))");
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_evaluation_policies_no_update "
+                    + "BEFORE UPDATE ON evaluation_policies BEGIN "
+                    + "SELECT RAISE(ABORT, 'evaluation_policies is append-only'); END");
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_evaluation_policies_no_delete "
+                    + "BEFORE DELETE ON evaluation_policies BEGIN "
+                    + "SELECT RAISE(ABORT, 'evaluation_policies is append-only'); END");
         }
     }
 
@@ -196,6 +263,10 @@ public final class ExperimentStore extends SQLiteOpenHelper {
         } finally { db.endTransaction(); }
         return migrated;
     }
+
+    SQLiteDatabase scientificWritableDatabase() { return getWritableDatabase(); }
+
+    SQLiteDatabase scientificReadableDatabase() { return getReadableDatabase(); }
 
     private static String metadata(String csv, String key, String fallback) {
         if (csv == null) return fallback;
