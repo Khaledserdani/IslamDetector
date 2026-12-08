@@ -429,6 +429,10 @@ public class MainActivity extends Activity {
         try (Cursor c = db.latest(8)) {
             if (!c.moveToFirst()) { historyText.setText("لا توجد قياسات محفوظة بعد"); return; }
             do {
+                if (actualDepthText != null && c.getPosition() == 0) {
+                    actualDepthText.setText(c.isNull(5) ? "العمق الفعلي: لم يُسجل بعد"
+                            : "العمق الفعلي المسجل: " + format(c.getDouble(5)) + " سم");
+                }
                 String date = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(new Date(c.getLong(1)));
                 b.append(date).append("  |  إشارة ").append(format(c.getDouble(2)));
                 if (!c.isNull(3)) b.append("  |  ثقة ").append(format(c.getDouble(3))).append("%");
