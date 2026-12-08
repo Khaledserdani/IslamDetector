@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         statusCard.addView(lastUpdateText, upd);
         addCard(page, statusCard);
 
-        TextView connectionLabel = text("عنوان الجهاز عبر Wi‑Fi", 14, Color.WHITE, true);
+        TextView connectionLabel = text("اتصل أولاً بشبكة ISLAM2-SETUP من إعدادات Wi‑Fi في الهاتف. كلمة المرور الافتراضية: Islam2-Setup-2026 (يجب تغييرها قبل الاستخدام الميداني).", 12, Color.rgb(157, 178, 199), false);
         LinearLayout.LayoutParams labelLp = matchWrap(); labelLp.topMargin = dp(18);
         page.addView(connectionLabel, labelLp);
         LinearLayout connectionRow = new LinearLayout(this);
