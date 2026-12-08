@@ -620,12 +620,14 @@ public class ScientificCaptureStoreTest {
         store.appendReviewEvent(review("review-labels-2", "review-labels",
                 "ELIGIBLE_FOR_TRAINING", "REVIEWED", "CONFIRMED", "CONFIRMED", null, null));
         try (Cursor c = owner.scientificReadableDatabase().rawQuery(
-                "SELECT target_class,soil_class,ground_truth_positive FROM review_events "
-                        + "WHERE event_id='review-labels-2'", null)) {
+                "SELECT target_class,soil_class,ground_truth_positive,evidence_type,evidence_ref "
+                        + "FROM review_events WHERE event_id='review-labels-2'", null)) {
             assertTrue(c.moveToFirst());
             assertEquals("iron", c.getString(0));
             assertEquals("salty-soil", c.getString(1));
             assertEquals(1, c.getInt(2));
+            assertEquals("excavation_record", c.getString(3));
+            assertEquals("field-evidence-review-labels", c.getString(4));
         }
     }
 
