@@ -103,11 +103,9 @@ public final class EvaluationObservationLoader {
                         || blank(rows.getString(10)) || blank(rows.getString(11))
                         || rows.isNull(12))
                     throw new IllegalArgumentException("الحقيقة الأرضية أو فئة الهدف/التربة غير مؤكدة");
-                if (!rows.getString(10).equals(entry.optString("target_class"))
-                        || !rows.getString(11).equals(entry.optString("soil_class"))
-                        || entry.isNull("ground_truth_positive")
-                        || entry.getBoolean("ground_truth_positive") != (rows.getInt(12)==1))
-                    throw new IllegalStateException("بيان الحقيقة الأرضية لا يطابق آخر مراجعة");
+                if (!rows.getString(8).equals(entry.optString("review_lifecycle"))
+                        || !rows.getString(9).equals(entry.optString("ground_truth_status")))
+                    throw new IllegalStateException("حالة المراجعة في البيان لا تطابق سجل الحقيقة الأرضية");
 
                 try (Cursor usage = db.rawQuery("SELECT COUNT(*) FROM dataset_usage_events "
                         + "WHERE capture_id=? AND dataset_manifest_id=? AND dataset_manifest_sha256=? "
