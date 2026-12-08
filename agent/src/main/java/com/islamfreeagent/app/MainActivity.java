@@ -51,6 +51,22 @@ public class MainActivity extends Activity {
     private final ExecutorService modelExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
 
+    /** WorkManager normally initializes through AndroidX Startup; initialize explicitly as a safe fallback. */
+    private static synchronized androidx.work.WorkManager workManager(Context context) {
+        try {
+            return androidx.work.WorkManager.getInstance(context);
+        } catch (IllegalStateException notInitialized) {
+            try {
+                androidx.work.WorkManager.initialize(
+                        context.getApplicationContext(),
+                        new androidx.work.Configuration.Builder().build());
+            } catch (IllegalStateException initializationRace) {
+                // Another startup path may have initialized it between getInstance and initialize.
+            }
+            return androidx.work.WorkManager.getInstance(context);
+        }
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(BG);
@@ -70,7 +86,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (modelDownloadObserver != null) {
-            androidx.work.WorkManager.getInstance(getApplicationContext())
+            workManager(getApplicationContext())
                     .getWorkInfosForUniqueWorkLiveData(ModelDownloadWorker.UNIQUE_WORK_NAME)
                     .removeObserver(modelDownloadObserver);
             modelDownloadObserver = null;
@@ -425,7 +441,7 @@ public class MainActivity extends Activity {
                 refreshModelStatus();
             }
         };
-        androidx.work.WorkManager.getInstance(getApplicationContext())
+        workManager(getApplicationContext())
                 .getWorkInfosForUniqueWorkLiveData(ModelDownloadWorker.UNIQUE_WORK_NAME)
                 .observeForever(modelDownloadObserver);
     }
@@ -454,7 +470,7 @@ public class MainActivity extends Activity {
                             .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL,
                                     30, java.util.concurrent.TimeUnit.SECONDS)
                             .build();
-            androidx.work.WorkManager.getInstance(this).enqueueUniqueWork(
+            workManager(this).enqueueUniqueWork(
                     ModelDownloadWorker.UNIQUE_WORK_NAME,
                     androidx.work.ExistingWorkPolicy.KEEP, request);
             modelDownloadRunning = true;
