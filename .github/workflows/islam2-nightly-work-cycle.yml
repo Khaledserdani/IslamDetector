@@ -8,6 +8,8 @@ on:
     branches:
       - main
       - fix/islam-nightly-source-ref-scope
+      - fix/islam2-android-artifact-validation
+      - fix/islam2-android-artifact-validation-v2
   workflow_dispatch:
     inputs:
       source_ref:
@@ -72,7 +74,7 @@ jobs:
           fi
 
   android-validation:
-    name: Test and build ISLAM FREE AGENT APK
+    name: Test and build integrated ISLAM Android app
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -119,7 +121,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
 
-      - name: Run tests and assemble all Android modules present in this revision
+      - name: Run tests and assemble all Android modules
         working-directory: source
         run: |
           set -euo pipefail
@@ -129,8 +131,8 @@ jobs:
               MODULES+=("$module")
             fi
           done
-          if [[ ${#MODULES[@]} -eq 0 ]]; then
-            echo "No supported Android modules were declared in settings.gradle"
+          if [[ ${#MODULES[@]} -ne 3 ]]; then
+            echo "Expected app, lab and agent modules; found: ${MODULES[*]:-none}"
             exit 1
           fi
           TASKS=()
@@ -140,42 +142,69 @@ jobs:
           printf 'Validating modules: %s\n' "${MODULES[*]}"
           gradle --no-daemon --stacktrace "${TASKS[@]}"
 
-      - name: Verify every Android APK package and integrity
+      - name: Verify Android library bundles and installable app
         working-directory: source
         env:
           SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
         run: |
           set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n1)"
-          test -x "$AAPT"
-          declare -A APK_PATHS=(
-            [app]="app/build/outputs/apk/debug/app-debug.apk"
-            [lab]="lab/build/outputs/apk/debug/lab-debug.apk"
-            [agent]="agent/build/outputs/apk/debug/agent-debug.apk"
-          )
-          declare -A EXPECTED_PACKAGES=(
-            [app]="com.islamdetector.app"
-            [lab]="com.islamlab.app"
-            [agent]="com.islamfreeagent.app"
+          declare -A AAR_PATHS=(
+            [app]="app/build/outputs/aar/app-debug.aar"
+            [lab]="lab/build/outputs/aar/lab-debug.aar"
           )
           {
             echo "## ISLAM 2 nightly cycle"
             echo "- Source ref: $SOURCE_REF"
             echo "- Source commit: $(git rev-parse HEAD)"
-            echo "- Python agent/lab suite: mandatory and passed."
-            echo "- Android unit tests and APK assembly: all declared app/lab/agent modules."
+            echo "- Python agent/lab suite: passed."
+            echo "- Android unit tests: app, lab and agent modules passed."
           } >> "$GITHUB_STEP_SUMMARY"
-          for module in app lab agent; do
-            APK="${APK_PATHS[$module]}"
-            test -s "$APK"
-            test "$(stat -c%s "$APK")" -gt 1000
-            unzip -t "$APK"
-            "$AAPT" dump badging "$APK" | grep -F "package: name='${EXPECTED_PACKAGES[$module]}'"
-            SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
-            SIZE="$(stat -c%s "$APK")"
-            echo "- $module APK: $SIZE bytes; SHA-256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
+          for module in app lab; do
+            AAR="${AAR_PATHS[$module]}"
+            test -s "$AAR"
+            test "$(stat -c%s "$AAR")" -gt 1000
+            unzip -t "$AAR"
+            unzip -Z1 "$AAR" | grep -Fx "AndroidManifest.xml"
+            unzip -Z1 "$AAR" | grep -Fx "classes.jar"
+            SIZE="$(stat -c%s "$AAR")"
+            SHA256="$(sha256sum "$AAR" | cut -d' ' -f1)"
+            echo "- $module Android library AAR: $SIZE bytes; SHA-256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
           done
-          echo "- APKs are validated on the runner only; none are published or uploaded." >> "$GITHUB_STEP_SUMMARY"
-
-
+          AGENT_APK="agent/build/outputs/apk/debug/agent-debug.apk"
+          test -s "$AGENT_APK"
+          test "$(stat -c%s "$AGENT_APK")" -gt 1000
+          unzip -t "$AGENT_APK"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT_TOOL="$(find "$SDK_ROOT/build-tools" -type f \( -name aapt2 -o -name aapt \) -perm -u+x | sort -V | tail -n1)"
+          test -n "$AAPT_TOOL"
+          BADGING="$("$AAPT_TOOL" dump badging "$AGENT_APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.islamfreeagent.app'"
+          printf '%s\n' "$BADGING" | grep -F "launchable-activity: name="
+          mapfile -t DEX_ENTRIES < <(unzip -Z1 "$AGENT_APK" | grep -E '^classes([0-9]+)?\.dex
+          SHA256="$(sha256sum "$AGENT_APK" | cut -d' ' -f1)"
+          echo "- Installable integrated ISLAM APK: $SIZE bytes; SHA-256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
+          echo "- app and lab are Android library modules embedded in the agent APK; they are not separate installable APKs." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Artifacts are validated on the runner only; none are published or uploaded." >> "$GITHUB_STEP_SUMMARY"
+)
+          test "${#DEX_ENTRIES[@]}" -gt 0
+          for descriptor in \
+            'Lcom/islamdetector/app/MainActivity;' \
+            'Lcom/islamlab/app/MainActivity;' \
+            'Lcom/islamfreeagent/app/ScientificCaptureStore;'; do
+            FOUND=false
+            for dex in "${DEX_ENTRIES[@]}"; do
+              if unzip -p "$AGENT_APK" "$dex" | strings | grep -Fq "$descriptor"; then
+                FOUND=true
+                break
+              fi
+            done
+            if [[ "$FOUND" != true ]]; then
+              echo "Missing integrated module class in installable APK: $descriptor"
+              exit 1
+            fi
+          done
+          SIZE="$(stat -c%s "$AGENT_APK")"
+          SHA256="$(sha256sum "$AGENT_APK" | cut -d' ' -f1)"
+          echo "- Installable integrated ISLAM APK: $SIZE bytes; SHA-256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
+          echo "- app and lab are Android library modules embedded in the agent APK; they are not separate installable APKs." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Artifacts are validated on the runner only; none are published or uploaded." >> "$GITHUB_STEP_SUMMARY"
