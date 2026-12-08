@@ -24,7 +24,8 @@ final class AgentLabQueue {
         AgentDcLab.solve("0", "vcc", volts, resistors);
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSONArray jobs = read(prefs);
-        if (jobs.length() >= MAX_JOBS) throw new IllegalStateException("قائمة المختبر ممتلئة (100 تجربة)");
+        pruneTerminalJobs(jobs);
+        if (jobs.length() >= MAX_JOBS) throw new IllegalStateException("قائمة المختبر ممتلئة بتجارب لم تنتهِ؛ لم نحذف أي تجربة معلقة");
         JSONObject job = new JSONObject();
         String id = UUID.randomUUID().toString();
         try {
@@ -56,7 +57,8 @@ final class AgentLabQueue {
         input.validate();
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         JSONArray jobs = read(prefs);
-        if (jobs.length() >= MAX_JOBS) throw new IllegalStateException("قائمة المختبر ممتلئة (100 تجربة)");
+        pruneTerminalJobs(jobs);
+        if (jobs.length() >= MAX_JOBS) throw new IllegalStateException("قائمة المختبر ممتلئة بتجارب لم تنتهِ؛ لم نحذف أي تجربة معلقة");
         String id = UUID.randomUUID().toString();
         JSONObject job = new JSONObject();
         try {
@@ -110,6 +112,19 @@ final class AgentLabQueue {
                 job.getDouble("sample_start_s"),
                 job.getDouble("sample_stop_s"),
                 job.getDouble("time_step_s"));
+    }
+
+    /** Remove oldest terminal jobs only when capacity is needed; pending/running work is never discarded. */
+    private static void pruneTerminalJobs(JSONArray jobs) {
+        for (int i = 0; jobs.length() >= MAX_JOBS && i < jobs.length();) {
+            JSONObject job = jobs.optJSONObject(i);
+            String status = job == null ? "" : job.optString("status");
+            if ("completed".equals(status) || "failed".equals(status)) {
+                jobs.remove(i);
+            } else {
+                i++;
+            }
+        }
     }
 
     static synchronized JSONObject nextPending(Context context) {
