@@ -11,6 +11,8 @@ on:
       - feature/islam-free-agent-task-execution-fix
     paths:
       - 'agent/**'
+      - 'app/**'
+      - 'lab/**'
       - 'tools/islam_agent/**'
       - 'build.gradle'
       - 'settings.gradle'
