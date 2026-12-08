@@ -3,6 +3,8 @@ name: Build ISLAM FREE AGENT APK
 on:
   pull_request:
     branches:
+      - main
+      - feature/islam-free-agent-schedule-labs
       - feature/islam-free-agent-foundation
       - feature/islam-free-agent-github
       - feature/islam-free-agent-safe-write
@@ -20,6 +22,7 @@ on:
       - '.github/workflows/islam-free-agent-apk.yml'
   push:
     branches:
+      - feature/islam-free-agent-schedule-labs
       - feature/islam-free-agent-foundation
       - feature/islam-free-agent-github
       - feature/islam-free-agent-safe-write
