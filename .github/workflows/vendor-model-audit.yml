@@ -1,37 +1,52 @@
 name: ISLAM LAB vendor SPICE model compatibility audit
+
 on:
-  push:
-    branches: [ feature/islam-lab-foundation ]
-    paths:
-      - '.github/workflows/vendor-model-audit.yml'
-      - 'simulation/spice/inspect_vendor_models.sh'
   pull_request:
     branches: [ main ]
     paths:
       - '.github/workflows/vendor-model-audit.yml'
       - 'simulation/spice/inspect_vendor_models.sh'
   workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
   group: islam-lab-vendor-model-audit-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+
 jobs:
   inspect:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - name: Fetch exact pull request source without third-party actions
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+
       - name: Install ngspice and unzip
         run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y ngspice unzip
+
       - name: Fetch official vendor models and audit parser compatibility
-        run: bash simulation/spice/inspect_vendor_models.sh
-      - name: Upload vendor model audit report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ISLAM-LAB-vendor-model-audit
-          path: ${{ runner.temp }}/islam-vendor-model-audit/vendor_model_audit.txt
-          if-no-files-found: warn
+        working-directory: source
+        run: |
+          set -euo pipefail
+          RUNNER_TEMP="$RUNNER_TEMP" bash simulation/spice/inspect_vendor_models.sh
+          REPORT="$RUNNER_TEMP/islam-vendor-model-audit/vendor_model_audit.txt"
+          test -s "$REPORT"
+          {
+            echo "## ISLAM LAB vendor SPICE model audit"
+            echo "- Source commit: $GITHUB_SHA"
+            cat "$REPORT"
+          } >> "$GITHUB_STEP_SUMMARY"
