@@ -13,8 +13,6 @@ on:
       - 'agent/**'
       - 'app/**'
       - 'lab/**'
-      - 'app/**'
-      - 'lab/**'
       - 'tools/islam_agent/**'
       - 'build.gradle'
       - 'settings.gradle'
