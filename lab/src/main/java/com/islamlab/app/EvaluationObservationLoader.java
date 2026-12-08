@@ -125,8 +125,6 @@ public final class EvaluationObservationLoader {
                         "test", groupKey, rows.getString(10), rows.getString(11),
                         rows.getInt(12)==1, championDetected, candidateDetected));
             }
-        } catch (JSONException ex) {
-            throw new IllegalStateException("تعذر التحقق من بيانات الحقيقة الأرضية", ex);
         }
         if (observations.size() != testManifestCount)
             throw new IllegalStateException("عدد حالات TEST لا يطابق البيان المختوم");
