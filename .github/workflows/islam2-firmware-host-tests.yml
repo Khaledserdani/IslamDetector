@@ -1,0 +1,42 @@
+name: ISLAM 2 ESP32-S3 firmware safety host tests
+
+on:
+  pull_request:
+    branches:
+      - feature/islam-free-agent-schedule-labs
+    paths:
+      - "firmware/esp32s3/**"
+      - ".github/workflows/islam2-firmware-host-tests.yml"
+  push:
+    branches:
+      - feature/islam-nightly-durable-queue
+      - feature/islam-free-agent-phone-only-v6
+    paths:
+      - "firmware/esp32s3/**"
+      - ".github/workflows/islam2-firmware-host-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pi-safety-host-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch exact source revision without third-party actions
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          SOURCE_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --no-tags --branch "$SOURCE_REF" "https://github.com/$SOURCE_REPOSITORY.git" source
+      - name: Compile safety state machine with strict warnings
+        working-directory: source
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror \
+            firmware/esp32s3/main/islam2_pi_safety.c \
+            firmware/esp32s3/host_tests/test_pi_safety.c \
+            -o /tmp/islam2_pi_safety_test
+      - name: Run safety state machine tests
+        run: /tmp/islam2_pi_safety_test

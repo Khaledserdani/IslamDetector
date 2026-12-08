@@ -1,0 +1,34 @@
+name: ISLAM LAB Mono Spiral transient model tests
+
+on:
+  push:
+    branches:
+      - feature/islam-lab-searchcoil-redesign
+    paths:
+      - "simulation/spiral/**"
+      - ".github/workflows/mono-spiral-transient.yml"
+  pull_request:
+    paths:
+      - "simulation/spiral/**"
+      - ".github/workflows/mono-spiral-transient.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  transient-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch source using runner git (no external actions)
+        env:
+          SOURCE_REF: ${{ github.head_ref || github.ref_name }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --no-tags --branch "$SOURCE_REF" "https://github.com/$SOURCE_REPOSITORY.git" source
+          python3 --version
+      - name: Run all Mono Spiral tests
+        working-directory: source/simulation/spiral
+        run: python3 -m unittest -v

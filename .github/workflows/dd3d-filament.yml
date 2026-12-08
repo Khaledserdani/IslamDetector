@@ -1,0 +1,41 @@
+name: ISLAM LAB 3D filament kernel verification
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/dd3d-filament.yml'
+      - 'simulation/dd3d/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: islam-lab-dd3d-filament-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch exact source without third-party actions
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+
+      - name: Install numerical dependency and run verification
+        working-directory: source/simulation/dd3d
+        run: |
+          set -euo pipefail
+          python3 --version
+          python3 -m pip install --disable-pip-version-check numpy
+          python3 -m unittest -v test_filament_model.py
