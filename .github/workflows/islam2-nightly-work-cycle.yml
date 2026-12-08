@@ -6,13 +6,14 @@ on:
     - cron: '0 0 * * *'
   push:
     branches:
+      - main
       - fix/islam-nightly-source-ref-scope
   workflow_dispatch:
     inputs:
       source_ref:
         description: 'Branch or commit to validate'
         required: false
-        default: 'feature/islam-free-agent-task-execution-fix'
+        default: 'main'
         type: string
 
 permissions:
@@ -30,7 +31,7 @@ jobs:
     steps:
       - name: Fetch the exact scheduled source revision
         env:
-          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/feature/islam-free-agent-task-execution-fix' }}
+          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -65,7 +66,7 @@ jobs:
     steps:
       - name: Fetch the exact scheduled source revision
         env:
-          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/feature/islam-free-agent-task-execution-fix' }}
+          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -115,7 +116,7 @@ jobs:
       - name: Verify APK package and integrity
         working-directory: source
         env:
-          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/feature/islam-free-agent-task-execution-fix' }}
+          SOURCE_REF: ${{ github.event.inputs.source_ref || 'refs/heads/main' }}
         run: |
           set -euo pipefail
           APK=agent/build/outputs/apk/debug/agent-debug.apk
