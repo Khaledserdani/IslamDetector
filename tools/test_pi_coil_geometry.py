@@ -34,6 +34,11 @@ class SquareSpiralTests(unittest.TestCase):
         self.assertGreater(with_leads.copper_resistance_ohm_20c,
                            base.copper_resistance_ohm_20c)
 
+    def test_rejects_wire_od_smaller_than_copper(self):
+        with self.assertRaises(ValueError):
+            estimate_square_spiral(turns=13, outer_side_mm=350,
+                pitch_mm=1.4, copper_diameter_mm=1.0, wire_outer_diameter_mm=0.9)
+
     def test_rejects_impossible_geometry(self):
         with self.assertRaises(ValueError):
             estimate_square_spiral(
