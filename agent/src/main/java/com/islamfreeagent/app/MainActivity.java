@@ -39,6 +39,9 @@ public class MainActivity extends Activity {
     private EditText dcVoltageInput;
     private EditText dcResistorsInput;
     private TextView dcResultText;
+    private EditText circuitSpecInput;
+    private TextView circuitResultText;
+    private AgentGroundMapView groundMapView;
     private TextView aiStatusText;
     private TextView aiReplyText;
     private EditText aiPromptInput;
@@ -160,12 +163,80 @@ public class MainActivity extends Activity {
         });
         dcLab.addView(disableNight, actionButtonParams());
         Button queueStatus = actionButton("تحديث حالة تجارب المختبر");
-        queueStatus.setOnClickListener(v -> dcResultText.setText(AgentLabQueue.summary(this)));
+        queueStatus.setOnClickListener(v -> dcResultText.setText(
+                AgentLabQueue.summary(this) + "\n" + AgentLabRunStore.summary(this)));
         dcLab.addView(queueStatus, actionButtonParams());
+        Button historyButton = actionButton("عرض سجل نتائج المختبر");
+        historyButton.setOnClickListener(v -> showLabRunHistory());
+        dcLab.addView(historyButton, actionButtonParams());
+        Button catalogButton = actionButton("عرض خريطة قدرات المختبر");
+        catalogButton.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("قدرات ISLAM LAB").setMessage(AgentLabCatalog.describe())
+                .setPositiveButton("إغلاق", null).show());
+        dcLab.addView(catalogButton, actionButtonParams());
         dcResultText = text("لم تُشغّل محاكاة بعد.", 13, MUTED, false);
         LinearLayout.LayoutParams dr = matchWrap(); dr.topMargin = dp(9);
         dcLab.addView(dcResultText, dr);
         addPanel(page, dcLab, 12);
+
+        LinearLayout circuitPanel = panel();
+        circuitPanel.addView(text("مصمم الدارات متعدد الأرجل — محلي", 17, Color.WHITE, true), matchWrap());
+        TextView circuitHelp = text("أدخل مواصفة JSON بالإصدار 2. يراجع أنواع العناصر والأرجل وأرقام الحزمة والشبكات، ثم يولّد BOM وNetlist أولياً. لا يخمّن أرقام الأرجل ولا يشغّل SPICE أو KiCad على الهاتف في هذه المرحلة.", 12, MUTED, false);
+        LinearLayout.LayoutParams ch = matchWrap(); ch.topMargin = dp(7);
+        circuitPanel.addView(circuitHelp, ch);
+        circuitSpecInput = textInput("JSON: schema_version, name, ground, components", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        circuitSpecInput.setSingleLine(false); circuitSpecInput.setMinLines(5);
+        circuitSpecInput.setGravity(Gravity.TOP | Gravity.LEFT);
+        circuitSpecInput.setText("{\"schema_version\":2,\"name\":\"Islam circuit\",\"ground\":\"GND\",\"components\":[{\"ref\":\"R1\",\"type\":\"resistor\",\"pins\":{\"1\":\"VIN\",\"2\":\"GND\"},\"pin_numbers\":{\"1\":\"1\",\"2\":\"2\"},\"value\":1000,\"unit\":\"ohm\",\"rating\":{\"power_w\":0.25}}]}");
+        addInput(circuitPanel, circuitSpecInput);
+        Button compileCircuit = actionButton("تحقق من الدارة وتوليد BOM وNetlist");
+        compileCircuit.setOnClickListener(v -> compileCircuitSpec());
+        circuitPanel.addView(compileCircuit, actionButtonParams());
+        Button showCatalog = actionButton("عرض مكتبة المكونات والأرجل");
+        showCatalog.setOnClickListener(v -> {
+            try {
+                new AlertDialog.Builder(this).setTitle("مكتبة المكونات")
+                        .setMessage(AgentCircuitDesigner.catalog().toString(2))
+                        .setPositiveButton("إغلاق", null).show();
+            } catch (Exception error) {
+                circuitResultText.setText("تعذر عرض المكتبة: " + error.getMessage());
+            }
+        });
+        circuitPanel.addView(showCatalog, actionButtonParams());
+        circuitResultText = text("لم يتم فحص أي مخطط بعد.", 12, MUTED, false);
+        LinearLayout.LayoutParams cr = matchWrap(); cr.topMargin = dp(8);
+        circuitPanel.addView(circuitResultText, cr);
+        addPanel(page, circuitPanel, 12);
+
+        LinearLayout fullLabPanel = panel();
+        fullLabPanel.addView(text("مختبر ISLAM الهندسي المتكامل", 17, Color.WHITE, true), matchWrap());
+        TextView fullLabHelp = text("محركات النبضة PI وAFE وتحليل هندسة ملفات TX/RX. النتائج الحسابية مرجعية ولا تصبح قياسات جهاز حقيقي دون عتاد ومعايرة.", 12, MUTED, false);
+        fullLabPanel.addView(fullLabHelp, matchWrap());
+        Button openFullLab = actionButton("فتح المختبر الهندسي المدمج");
+        openFullLab.setOnClickListener(v -> startActivity(new Intent(this, com.islamlab.app.MainActivity.class)));
+        fullLabPanel.addView(openFullLab, actionButtonParams());
+        addPanel(page, fullLabPanel, 12);
+
+        LinearLayout mapPanel = panel();
+        mapPanel.addView(text("خريطة المسح ثلاثية الأبعاد", 17, Color.WHITE, true), matchWrap());
+        mapPanel.addView(text("شبكة مرجعية نسبية مع تكبير ومقياس يدوي/تلقائي. لا تعرض طبقات تربة أو فراغات أو معادن قبل وصول قراءات مكانية حقيقية ومعايرة.", 12, MUTED, false), matchWrap());
+        groundMapView = new AgentGroundMapView(this);
+        LinearLayout.LayoutParams mapParams = matchWrap(); mapParams.height = dp(250);
+        mapPanel.addView(groundMapView, mapParams);
+        LinearLayout mapControls = new LinearLayout(this);
+        mapControls.setOrientation(LinearLayout.HORIZONTAL);
+        Button zoomIn = actionButton("+ تكبير");
+        zoomIn.setOnClickListener(v -> groundMapView.zoomIn());
+        Button zoomOut = actionButton("- تصغير");
+        zoomOut.setOnClickListener(v -> groundMapView.zoomOut());
+        Button autoScale = actionButton("مقياس تلقائي");
+        autoScale.setOnClickListener(v -> groundMapView.useAutomaticScale());
+        mapControls.addView(zoomIn, new LinearLayout.LayoutParams(0, dp(46), 1));
+        mapControls.addView(zoomOut, new LinearLayout.LayoutParams(0, dp(46), 1));
+        mapControls.addView(autoScale, new LinearLayout.LayoutParams(0, dp(46), 1));
+        mapPanel.addView(mapControls, matchWrap());
+        addPanel(page, mapPanel, 12);
+
         addMonoSpiralPanel(page);
 
         addLocalAiPanel(page);
@@ -520,6 +591,14 @@ public class MainActivity extends Activity {
             if (task.id.equals(activeExecutionTaskId)) activeExecutionTaskId = null;
             return;
         }
+        if ("simulate_lab".equals(plan.optString("action", ""))) {
+            showLabPlanConfirmation(task, plan);
+            return;
+        }
+        if ("design_circuit".equals(plan.optString("action", ""))) {
+            showCircuitPlanConfirmation(task, plan);
+            return;
+        }
         StringBuilder preview = new StringBuilder("العملية: إنشاء الملفات وقراءتها للتحقق\n")
                 .append("المجلد: مساحة عمل التطبيق الخاصة\n\n");
         JSONArray plannedFiles = plan.optJSONArray("files");
@@ -767,6 +846,29 @@ public class MainActivity extends Activity {
         networkExecutor.execute(() -> {
             try {
                 AgentDcLab.Result result = AgentDcLab.solve("0", "vcc", volts, resistors);
+                JSONObject labInputs = new JSONObject();
+                JSONObject labOutputs = new JSONObject();
+                JSONArray resistorRows = new JSONArray();
+                JSONObject nodeVoltages = new JSONObject();
+                for (AgentDcLab.Resistor resistor : resistors) {
+                    resistorRows.put(new JSONObject().put("a", resistor.a).put("b", resistor.b).put("ohms", resistor.ohms));
+                }
+                for (java.util.Map.Entry<String, Double> entry : result.nodeVoltages.entrySet()) {
+                    nodeVoltages.put(entry.getKey(), entry.getValue());
+                }
+                labInputs.put("lab_id", AgentLabRunner.DC_LAB_ID);
+                labInputs.put("ground", "0");
+                labInputs.put("source_node", "vcc");
+                labInputs.put("source_voltage_v", volts);
+                labInputs.put("resistors", resistorRows);
+                labOutputs.put("node_voltages_v", nodeVoltages);
+                labOutputs.put("source_current_a", result.sourceCurrentAmps);
+                labOutputs.put("max_kcl_residual_a", result.maximumKclResidualAmps);
+                boolean numericallyVerified = result.maximumKclResidualAmps <= 1.0e-8;
+                AgentLabRunStore.record(this, AgentLabRunner.DC_LAB_ID,
+                        AgentLabRunner.DC_ENGINE_VERSION, "manual_ui", labInputs, labOutputs,
+                        numericallyVerified, "فحص KCL؛ أقصى متبقي تيار = "
+                                + String.format(java.util.Locale.US, "%.6e A", result.maximumKclResidualAmps));
                 StringBuilder report = new StringBuilder("النتيجة — جهد العقد:\n");
                 for (java.util.Map.Entry<String, Double> entry : result.nodeVoltages.entrySet()) {
                     report.append(entry.getKey()).append(" = ")
@@ -782,6 +884,113 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> dcResultText.setText("تعذر حل الدارة: " + error.getMessage()));
             }
         });
+    }
+
+    private void compileCircuitSpec() {
+        try {
+            JSONObject spec = new JSONObject(circuitSpecInput.getText().toString());
+            JSONObject result = AgentCircuitDesigner.compile(spec);
+            circuitResultText.setText(result.toString(2));
+        } catch (Exception error) {
+            circuitResultText.setText("رفض المخطط: " + error.getMessage());
+        }
+    }
+
+    private void showCircuitPlanConfirmation(AgentTaskStore.Task task, JSONObject plan) {
+        JSONObject design = plan.optJSONObject("design");
+        String preview;
+        try { preview = design == null ? plan.toString(2) : design.toString(2); }
+        catch (Exception error) { preview = plan.toString(); }
+        new AlertDialog.Builder(this)
+                .setTitle("مراجعة تصميم الدارة")
+                .setMessage("سيتم فحص بنية المكونات والأرجل وتوليد BOM وNetlist أوليين فقط. هذا ليس محاكاة كهربائية ولا اعتماداً للتصنيع أو KiCad/ERC.\n\n" + preview)
+                .setPositiveButton("موافقة وفحص المخطط", (dialog, which) -> {
+                    if (!store.contains(task.id) || !task.id.equals(activeExecutionTaskId)) {
+                        activeExecutionTaskId = null;
+                        showMessage("المهمة تغيّرت", "أُلغي الفحص لأن المهمة لم تعد موجودة.");
+                        return;
+                    }
+                    networkExecutor.execute(() -> {
+                        try {
+                            JSONObject result = new AgentTaskToolRunner(this).execute(plan);
+                            String report = result.toString(2);
+                            if (!store.setExecutionResult(task.id, true, report))
+                                throw new IllegalStateException("تعذر حفظ نتيجة فحص المخطط.");
+                            runOnUiThread(() -> {
+                                if (!task.id.equals(activeExecutionTaskId)) return;
+                                activeExecutionTaskId = null;
+                                aiReplyText.setText("اكتمل فحص البنية فقط؛ لم تُجرَ محاكاة أو مراجعة تصنيع.\n" + report);
+                                circuitResultText.setText(report);
+                                renderTasks();
+                            });
+                        } catch (Exception error) {
+                            String message = error.getMessage() == null ? "رفض المخطط" : error.getMessage();
+                            store.setExecutionResult(task.id, false, message);
+                            runOnUiThread(() -> {
+                                if (!task.id.equals(activeExecutionTaskId)) return;
+                                activeExecutionTaskId = null;
+                                aiReplyText.setText("رُفض المخطط: " + message);
+                                renderTasks();
+                            });
+                        }
+                    });
+                })
+                .setNegativeButton("إلغاء", (dialog, which) -> {
+                    activeExecutionTaskId = null;
+                    aiReplyText.setText("أُلغي فحص المخطط دون تنفيذ.");
+                }).show();
+    }
+
+    private void showLabPlanConfirmation(AgentTaskStore.Task task, JSONObject plan) {
+        String preview;
+        try { preview = plan.toString(2); } catch (Exception error) { preview = plan.toString(); }
+        new AlertDialog.Builder(this)
+                .setTitle("مراجعة محاكاة المختبر")
+                .setMessage("هذه محاكاة DC حسابية لشبكة مقاومات ومصدر جهد مثالي واحد؛ ليست اختباراً مادياً ولا محاكاة PI أو RLC.\n\n" + preview)
+                .setPositiveButton("موافقة وتشغيل المحاكاة", (dialog, which) -> {
+                    if (!store.contains(task.id) || !task.id.equals(activeExecutionTaskId)) {
+                        activeExecutionTaskId = null;
+                        showMessage("المهمة تغيّرت", "أُلغيت المحاكاة لأن المهمة لم تعد موجودة.");
+                        return;
+                    }
+                    networkExecutor.execute(() -> {
+                        try {
+                            JSONObject result = new AgentTaskToolRunner(this).execute(plan);
+                            String report = result.toString(2);
+                            if (!store.setExecutionResult(task.id, true, report))
+                                throw new IllegalStateException("تعذر حفظ نتيجة المحاكاة.");
+                            runOnUiThread(() -> {
+                                if (!task.id.equals(activeExecutionTaskId)) return;
+                                activeExecutionTaskId = null;
+                                aiReplyText.setText("اكتملت المحاكاة الحسابية وحُفظت في سجل المختبر.\n" + report);
+                                dcResultText.setText(AgentLabRunStore.summary(this));
+                                renderTasks();
+                            });
+                        } catch (Exception error) {
+                            String message = error.getMessage() == null ? "تعذر تشغيل محرك المختبر" : error.getMessage();
+                            store.setExecutionResult(task.id, false, "فشلت المحاكاة: " + message);
+                            runOnUiThread(() -> {
+                                if (!task.id.equals(activeExecutionTaskId)) return;
+                                activeExecutionTaskId = null;
+                                aiReplyText.setText("تعذر تشغيل المحاكاة: " + message);
+                                renderTasks();
+                            });
+                        }
+                    });
+                })
+                .setNegativeButton("إلغاء", (dialog, which) -> {
+                    activeExecutionTaskId = null;
+                    aiReplyText.setText("أُلغيت المحاكاة دون تشغيل.");
+                }).show();
+    }
+
+    private void showLabRunHistory() {
+        JSONArray history = AgentLabRunStore.recent(this, 20);
+        String message;
+        try { message = history.toString(2); } catch (Exception error) { message = history.toString(); }
+        if (history.length() == 0) message = "لا توجد نتائج محفوظة حتى الآن.";
+        new AlertDialog.Builder(this).setTitle("آخر نتائج ISLAM LAB")
+                .setMessage(message).setPositiveButton("إغلاق", null).show();
     }
 
     private EditText textInput(String hint, int type) {
