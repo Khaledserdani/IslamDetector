@@ -175,7 +175,32 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           AAPT_TOOL="$(find "$SDK_ROOT/build-tools" -type f \( -name aapt2 -o -name aapt \) -perm -u+x | sort -V | tail -n1)"
           test -n "$AAPT_TOOL"
-          "$AAPT_TOOL" dump badging "$AGENT_APK" | grep -F "package: name='com.islamfreeagent.app'"
+          BADGING="$("$AAPT_TOOL" dump badging "$AGENT_APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.islamfreeagent.app'"
+          printf '%s\n' "$BADGING" | grep -F "launchable-activity: name="
+          mapfile -t DEX_ENTRIES < <(unzip -Z1 "$AGENT_APK" | grep -E '^classes([0-9]+)?\.dex
+          SHA256="$(sha256sum "$AGENT_APK" | cut -d' ' -f1)"
+          echo "- Installable integrated ISLAM APK: $SIZE bytes; SHA-256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
+          echo "- app and lab are Android library modules embedded in the agent APK; they are not separate installable APKs." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Artifacts are validated on the runner only; none are published or uploaded." >> "$GITHUB_STEP_SUMMARY"
+)
+          test "${#DEX_ENTRIES[@]}" -gt 0
+          for descriptor in \
+            'Lcom/islamdetector/app/MainActivity;' \
+            'Lcom/islamlab/app/MainActivity;' \
+            'Lcom/islamfreeagent/app/ScientificCaptureStore;'; do
+            FOUND=false
+            for dex in "${DEX_ENTRIES[@]}"; do
+              if unzip -p "$AGENT_APK" "$dex" | strings | grep -Fq "$descriptor"; then
+                FOUND=true
+                break
+              fi
+            done
+            if [[ "$FOUND" != true ]]; then
+              echo "Missing integrated module class in installable APK: $descriptor"
+              exit 1
+            fi
+          done
           SIZE="$(stat -c%s "$AGENT_APK")"
           SHA256="$(sha256sum "$AGENT_APK" | cut -d' ' -f1)"
           echo "- Installable integrated ISLAM APK: $SIZE bytes; SHA-256: $SHA256" >> "$GITHUB_STEP_SUMMARY"
