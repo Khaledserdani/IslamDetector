@@ -27,6 +27,7 @@ typedef struct {
 } rev_a_uart_bridge_config_t;
 typedef struct {
     bool running;
+    uint64_t measurement_session_id;
     bool device_info_valid;
     rev_a_device_info_t device_info;
     uint32_t device_info_generation;
