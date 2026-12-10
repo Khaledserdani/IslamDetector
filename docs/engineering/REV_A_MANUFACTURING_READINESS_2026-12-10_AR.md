@@ -13,10 +13,10 @@ DD32 ببنية TX/RX منفصلين هو baseline Rev A الحالي. Mono Spir
 
 ## 2. حالة GitHub
 
-- HEAD قبل توثيق هذا التقرير: 4f6f4478b0e7e0597d0a924b79c8a7809f901cde؛ أُضيفت بعده تعديلات البرنامج والوثائق والتقرير نفسه على فرع العمل.
+- HEAD الحالي بعد تحديثات هذه الجولة: c6a30386b2c19207750ad7a4d1f4268c57287453. CI لم يُشغّل/يُسجل على هذا SHA بعد؛ آخر نجاح كامل هو #2151 على SHA 782731a.
 - PR #6: مغلق وغير مدمج منذ 2026-11-11؛ لا يُعاد فتحه أو دمجه تلقائياً.
 - PR #7: مفتوح Draft؛ يظل Draft ولا يتم دمجه.
-- مقارنة الفرع مع main عند بدء هذه الجولة: 691 commit ahead و34 behind. لا rebase/merge على main دون مراجعة منفصلة للفروقات.
+- مقارنة الفرع مع main بعد التحديثات: 795 commit ahead و34 behind حسب GitHub. لا rebase/merge على main دون مراجعة منفصلة للفروقات.
 
 ## 3. بناء CI المثبت قبل تغييرات 2026-12-10
 
@@ -104,3 +104,27 @@ Artifacts لهذا التشغيل:
 ## 8. قرار هذه الجولة
 
 لا تُعلن جاهزية التصنيع. تغييرات software/docs الحالية يجب أن تجتاز CI أولاً. لا تفتح بوابات ADC أو TX ولا تفلش build-only image. تبقى جميع القطع مرشحة وغير موجودة في المخزون المؤكد.
+
+
+## 9. تحديث بعد استكمال Batch RAW16 — HEAD c6a30386
+
+### ما أضيف برمجياً
+- ESP32 consumer task أصبح يفرغ MEASUREMENT queue ويحتفظ بالـhistory في ring buffer بحد 256 سجل، مع session ID عشوائي على تشغيل bridge وDEVICE_INFO generation guard.
+- Endpoint /measurements يدعم has_cursor وafter_sequence وحد limit=16، ويرجع more_available وgap_detected وlatest_sequence وsession identity، ويحتفظ بكل raw16 metadata دون تحويلها لقياسات مشتقة.
+- HTTP يتأكد من sample_count بين 1 و8 قبل إرسال أول chunk؛ query parsing يرفض overflow عبر errno/ERANGE.
+- Android يجلب الصفحات بالتتابع، يوقف على تغيير bridge session أو info_generation، يسجل فقد sequence، ويستخدم SQLite schema v5 session-aware uniqueness؛ توجد migration regression tests للـv1-v5 وتصدير CSV للـraw sweeps.
+- تم إزالة حفظ أحدث Sweep من /status داخل applyStatus؛ كل الحفظ يمر عبر ordered batch cursor لتجنب القفز فوق صفحات وسيطة.
+
+### نتيجة الاختبارات والبناء
+- أضيفت اختبارات C للتاريخ الدائري وwrap/gap/overwrite، واختبارات Python لمصدر Android/HTTP/DB migrations.
+- لم يظهر بعد أي GitHub Actions run على HEAD c6a303. لذلك لا يمكن تأكيد نجاح compile C/ESP-IDF أو build Android أو RP2040 UF2 لهذه التغييرات. GitHub connector في هذه الجلسة يوفر قراءة Actions وإعادة تشغيل jobs قديمة، ولا يعرض إجراء workflow_dispatch؛ إعادة تشغيل #2151 ستختبر SHA قديم فقط ولا تصلح كدليل على HEAD الحالي.
+- آخر CI #2151 (Run ID 47343800978) نجح 4/4 على SHA 782731a بتاريخ 2026-12-04. Artifacts القديمة لا تخص النسخة الحالية.
+
+### الحالة الهندسية والتصنيعية
+- DD32 يبقى baseline؛ Mono Spiral بديل مقارنة فقط.
+- /measurements history محدودة 256 Sweep؛ overflow يعلن gap لكنه لا يستعيد البيانات المتجاوزة. يجب قياس throughput/drop rate فعلياً.
+- لا توجد لوحة ESP32 محددة بموديل/مراجعة وschematic موثوق، ولا GPIO معتمدة أو UART loopback.
+- لا ADC حقيقي ولا تفعيل capture ولا قياسات DD32 DCR/L/Q/polarity/coupling/RX transient/clip-release.
+- لا ملفات KiCad/PCB/Gerber/Drill أو BOM نهائي أو PCBA/assembly instructions. لا توجد قطع مؤكدة بالمخزون.
+- جميع بوابات ADC/TX باقية مغلقة؛ لا تشغيل TX ولا شراء قطع.
+- **الحكم: NOT READY FOR FABRICATION.**
