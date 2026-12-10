@@ -2347,3 +2347,12 @@ APK واحد يشمل الكشف والمختبر والأرشيف والمحا�
 - PR #6 مغلق وغير مدمج؛ PR #7 مفتوح Draft. الفرع 824 ahead و34 behind main. لا دمج أو rebase.
 - لم تُختبر أي لوحة فعلية، ولا ADC capture أو UART loopback أو reset test، ولا قياسات DD32/AFE/TX. المخزون صفر.
 - لا ملفات تصنيع KiCad/PCB/BOM/Gerber/PCBA/assembly؛ Rev A غير جاهز للتصنيع.
+
+
+## متابعة Rev A — 2026-12-10 (DD32 Measurement Worksheet)
+
+- أضيف نموذج فارغ قابل للتعبئة: docs/engineering/REV_A_DD32_MEASUREMENT_RECORD_TEMPLATE_AR.md.
+- النموذج يسجل هندسة TX/RX وطوبولوجيا اللفات، DCR بطريقة Kelvin، L/Q بالتردد، أدوات المعايرة، القطبية/الطور، والاقتران. RX transient وclip-release قسم لاحق ولا ينفذ قبل مراجعة حماية TX/RX واختبار حمل بديل.
+- جرى ربط النموذج بخطة REV_A_BENCH_TEST_PLAN_AR.md.
+- لا يحتوي النموذج أي قياسات مفترضة؛ قيم لفات DD32 وDCR لا تزال أهدافاً فقط.
+- لا CI حديث على HEAD الحالي، ولا توجد مكونات أو قياسات فعلية. لا KiCad/BOM/Gerber/PCBA بعد؛ التصنيع غير جاهز.
