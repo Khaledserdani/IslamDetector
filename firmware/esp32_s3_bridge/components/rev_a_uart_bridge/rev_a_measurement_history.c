@@ -65,19 +65,20 @@ size_t rev_a_measurement_history_copy_after(
     }
 
     size_t copied = 0u;
-    bool previous_valid = false;
-    uint32_t previous_sequence = 0u;
+    bool previous_relevant_valid = has_cursor;
+    uint32_t previous_relevant_sequence = after_sequence;
     for (size_t i = 0u; i < history->count; ++i) {
         const size_t index = (history->start + i) % REV_A_MEASUREMENT_HISTORY_CAPACITY;
         const rev_a_session_measurement_t *item = &history->records[index];
-        if (previous_valid && item->raw.sequence != previous_sequence + 1u) {
-            *gap_detected_out = true;
-        }
-        previous_sequence = item->raw.sequence;
-        previous_valid = true;
         if (has_cursor && !sequence_after(item->raw.sequence, after_sequence)) {
             continue;
         }
+        if (previous_relevant_valid &&
+            item->raw.sequence != previous_relevant_sequence + 1u) {
+            *gap_detected_out = true;
+        }
+        previous_relevant_sequence = item->raw.sequence;
+        previous_relevant_valid = true;
         if (copied >= capacity) {
             *more_available_out = true;
             break;
