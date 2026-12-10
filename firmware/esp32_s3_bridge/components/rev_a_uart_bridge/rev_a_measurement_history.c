@@ -30,6 +30,7 @@ void rev_a_measurement_history_push(
 
 size_t rev_a_measurement_history_copy_after(
     const rev_a_measurement_history_t *history,
+    bool has_cursor,
     uint32_t after_sequence,
     rev_a_session_measurement_t *out,
     size_t capacity,
@@ -53,9 +54,8 @@ size_t rev_a_measurement_history_copy_after(
     const rev_a_session_measurement_t *newest = &history->records[newest_index];
     *latest_sequence_out = newest->raw.sequence;
 
-    if ((after_sequence == 0u && history->overwrites != 0u) ||
-        (after_sequence != 0u &&
-         sequence_after(oldest->raw.sequence, after_sequence + 1u))) {
+    if ((!has_cursor && history->overwrites != 0u) ||
+        (has_cursor && sequence_after(oldest->raw.sequence, after_sequence + 1u))) {
         *gap_detected_out = true;
     }
 
@@ -63,7 +63,7 @@ size_t rev_a_measurement_history_copy_after(
     for (size_t i = 0u; i < history->count; ++i) {
         const size_t index = (history->start + i) % REV_A_MEASUREMENT_HISTORY_CAPACITY;
         const rev_a_session_measurement_t *item = &history->records[index];
-        if (after_sequence != 0u && !sequence_after(item->raw.sequence, after_sequence)) {
+        if (has_cursor && !sequence_after(item->raw.sequence, after_sequence)) {
             continue;
         }
         if (copied >= capacity) {
