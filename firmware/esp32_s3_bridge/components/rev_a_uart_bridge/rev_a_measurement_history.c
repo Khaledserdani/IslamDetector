@@ -1,7 +1,5 @@
 #include "rev_a_measurement_history.h"
 
-#include <string.h>
-
 static bool sequence_after(uint32_t a, uint32_t b) {
     const uint32_t delta = a - b;
     return delta != 0u && delta < 0x80000000u;
@@ -9,7 +7,12 @@ static bool sequence_after(uint32_t a, uint32_t b) {
 
 void rev_a_measurement_history_reset(rev_a_measurement_history_t *history) {
     if (history == NULL) return;
-    memset(history, 0, sizeof(*history));
+    /* The history object may be reset while the bridge status lock is held.
+     * Reset indices only; zeroing the full 256-record buffer would extend the
+     * critical section unnecessarily. Records are ignored while count is zero. */
+    history->start = 0u;
+    history->count = 0u;
+    history->overwrites = 0u;
 }
 
 void rev_a_measurement_history_push(
