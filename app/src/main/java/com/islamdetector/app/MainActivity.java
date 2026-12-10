@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     private volatile long lastPersistedRawSequence = 0L;
     private volatile boolean lastPersistedRawCursorValid = false;
     private volatile long lastPersistedRawInfoGeneration = -1L;
+    private volatile String lastPersistedRawBridgeSessionId = "";
     private volatile long lastPersistedRawTimestamp = -1L;
     private volatile boolean rawPersistenceBlocked = false;
     private volatile boolean rawSequenceGapDetected = false;
@@ -340,10 +341,14 @@ public class MainActivity extends Activity {
         final int inputModeId = status.optInt("adc_input_mode_id", 0);
         final long vrefUv = status.optLong("adc_vref_uv", 0L);
         final long deviceInfoGeneration = status.optLong("device_info_generation", 0L);
+        final String bridgeSessionId = status.optString("measurement_session_id", "");
         final long newestSequence = status.optLong("raw_sequence", 0L);
+        if (!bridgeSessionId.matches("[0-9a-fA-F]{16}")) return;
 
-        if (lastPersistedRawInfoGeneration >= 0L &&
-                lastPersistedRawInfoGeneration != deviceInfoGeneration) {
+        if ((lastPersistedRawInfoGeneration >= 0L &&
+                lastPersistedRawInfoGeneration != deviceInfoGeneration) ||
+                (!lastPersistedRawBridgeSessionId.isEmpty() &&
+                        !lastPersistedRawBridgeSessionId.equals(bridgeSessionId))) {
             rawCursorValid = false;
             lastQueuedRawSequence = 0L;
             lastQueuedRawTimestamp = -1L;
@@ -365,7 +370,8 @@ public class MainActivity extends Activity {
                         "&after_sequence=" + cursor + "&limit=16";
                 JSONObject batch = requestJson(url, "GET", null);
                 if (batch.optBoolean("has_cursor", !requestHadCursor) != requestHadCursor ||
-                        batch.optLong("info_generation", -1L) != deviceInfoGeneration) break;
+                        batch.optLong("info_generation", -1L) != deviceInfoGeneration ||
+                        !bridgeSessionId.equals(batch.optString("measurement_session_id", ""))) break;
                 JSONArray measurements = batch.optJSONArray("measurements");
                 if (measurements == null || measurements.length() == 0) break;
 
@@ -379,6 +385,7 @@ public class MainActivity extends Activity {
                     item.put("adc_input_mode_id", inputModeId);
                     item.put("adc_vref_uv", vrefUv);
                     item.put("device_info_generation", deviceInfoGeneration);
+                    item.put("measurement_session_id", bridgeSessionId);
                     long itemSequence = item.optLong("raw_sequence", -1L);
                     long itemTimestamp = item.optLong("raw_timestamp_us", -1L);
                     persistRawSweepIfAvailable(item, true, true);
@@ -577,6 +584,10 @@ public class MainActivity extends Activity {
         final long profileCrc32 = data.optLong("raw_profile_crc32", 0L);
         final int flags = data.optInt("raw_flags", 0);
         final long deviceInfoGeneration = data.optLong("device_info_generation", 0L);
+        final String bridgeSessionId = data.optString("measurement_session_id", "");
+        if (!bridgeSessionId.matches("[0-9a-fA-F]{16}")) {
+            return "\nبيانات ADC الخام مرفوضة: معرّف جلسة غير صالح";
+        }
         final int supplyMv = data.optInt("raw_supply_mv", 0xFFFF);
         final int txCurrentMa = data.optInt("raw_tx_current_ma", 0xFFFF);
         final int temperatureCentiC = data.optInt("raw_temp_centi_c", 0x7FFF);
@@ -587,7 +598,7 @@ public class MainActivity extends Activity {
         storage.execute(() -> {
             try {
                 db.addRawSweep(sequence, deviceTimestampUs, deviceInfoGeneration,
-                        adcModelId, sampleFormatId, resolutionBits, inputModeId, vrefUv,
+                        bridgeSessionId, adcModelId, sampleFormatId, resolutionBits, inputModeId,
                         profileId, profileCrc32, flags, pulseWidthNs, pulseRateHz,
                         supplyMv, txCurrentMa, temperatureCentiC,
                         validMask, sampleCount, rawSamplesJson);
@@ -596,6 +607,7 @@ public class MainActivity extends Activity {
                     lastPersistedRawTimestamp = deviceTimestampUs;
                     lastPersistedRawCursorValid = true;
                     lastPersistedRawInfoGeneration = deviceInfoGeneration;
+                    lastPersistedRawBridgeSessionId = bridgeSessionId;
                 }
                 runOnUiThread(() -> {
                     if (!destroyed) refreshHistory();
@@ -674,6 +686,7 @@ public class MainActivity extends Activity {
                 lastPersistedRawSequence = lastQueuedRawSequence;
                 lastPersistedRawTimestamp = lastQueuedRawTimestamp;
                 lastPersistedRawInfoGeneration = cursor.getLong(2);
+                lastPersistedRawBridgeSessionId = cursor.getString(3);
                 lastPersistedRawCursorValid = true;
                 rawCursorValid = true;
             }
@@ -779,7 +792,7 @@ public class MainActivity extends Activity {
     }
 
     private static class DetectorDb extends SQLiteOpenHelper {
-        DetectorDb(Context c) { super(c, "islam_detector.db", null, 4); }
+        DetectorDb(Context c) { super(c, "islam_detector.db", null, 5); }
 
         private void createRawSweepTable(SQLiteDatabase db) {
             db.execSQL("CREATE TABLE IF NOT EXISTS raw_sweeps (" +
@@ -788,6 +801,7 @@ public class MainActivity extends Activity {
                     "sequence INTEGER NOT NULL," +
                     "device_timestamp_us INTEGER NOT NULL," +
                     "device_info_generation INTEGER NOT NULL DEFAULT 0," +
+                    "bridge_session_id TEXT NOT NULL DEFAULT '0000000000000000'," +
                     "adc_model_id INTEGER NOT NULL," +
                     "sample_format_id INTEGER NOT NULL," +
                     "resolution_bits INTEGER NOT NULL," +
@@ -804,7 +818,7 @@ public class MainActivity extends Activity {
                     "valid_mask INTEGER NOT NULL," +
                     "sample_count INTEGER NOT NULL," +
                     "raw_samples TEXT NOT NULL," +
-                    "UNIQUE(sequence, device_timestamp_us, device_info_generation))");
+                    "UNIQUE(bridge_session_id, device_info_generation, sequence, device_timestamp_us))");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_raw_sweeps_time ON raw_sweeps(received_timestamp DESC)");
         }
 
@@ -828,8 +842,7 @@ public class MainActivity extends Activity {
                 oldVersion = 3;
             }
             if (oldVersion < 4) {
-                // Include metadata generation in the unique key so a producer
-                // restart/sequence reset cannot collide with a prior session.
+                // v4 separated producer info generation in the unique key.
                 db.execSQL("DROP INDEX IF EXISTS idx_raw_sweeps_time");
                 db.execSQL("ALTER TABLE raw_sweeps RENAME TO raw_sweeps_v3");
                 createRawSweepTable(db);
@@ -842,6 +855,22 @@ public class MainActivity extends Activity {
                         "profile_crc32,flags,pulse_width_ns,pulse_rate_hz,supply_mv,tx_current_ma," +
                         "temperature_centi_c,valid_mask,sample_count,raw_samples FROM raw_sweeps_v3");
                 db.execSQL("DROP TABLE raw_sweeps_v3");
+                oldVersion = 4;
+            }
+            if (oldVersion < 5) {
+                db.execSQL("DROP INDEX IF EXISTS idx_raw_sweeps_time");
+                db.execSQL("ALTER TABLE raw_sweeps RENAME TO raw_sweeps_v4");
+                createRawSweepTable(db);
+                db.execSQL("INSERT INTO raw_sweeps (received_timestamp,sequence,device_timestamp_us," +
+                        "device_info_generation,bridge_session_id,adc_model_id,sample_format_id," +
+                        "resolution_bits,input_mode_id,vref_uv,profile_id,profile_crc32,flags," +
+                        "pulse_width_ns,pulse_rate_hz,supply_mv,tx_current_ma,temperature_centi_c," +
+                        "valid_mask,sample_count,raw_samples) " +
+                        "SELECT received_timestamp,sequence,device_timestamp_us,device_info_generation," +
+                        "'0000000000000000',adc_model_id,sample_format_id,resolution_bits,input_mode_id," +
+                        "vref_uv,profile_id,profile_crc32,flags,pulse_width_ns,pulse_rate_hz,supply_mv," +
+                        "tx_current_ma,temperature_centi_c,valid_mask,sample_count,raw_samples FROM raw_sweeps_v4");
+                db.execSQL("DROP TABLE raw_sweeps_v4");
             }
         }
 
@@ -854,7 +883,8 @@ public class MainActivity extends Activity {
         }
 
         void addRawSweep(long sequence, long deviceTimestampUs, long deviceInfoGeneration,
-                int adcModelId, int sampleFormatId, int resolutionBits, int inputModeId, long vrefUv,
+                String bridgeSessionId, int adcModelId, int sampleFormatId, int resolutionBits,
+                int inputModeId, long vrefUv,
                 int profileId, long profileCrc32, int flags, long pulseWidthNs,
                 int pulseRateHz, int supplyMv, int txCurrentMa, int temperatureCentiC,
                 int validMask, int sampleCount, String rawSamplesJson) {
@@ -863,6 +893,7 @@ public class MainActivity extends Activity {
             v.put("sequence", sequence);
             v.put("device_timestamp_us", deviceTimestampUs);
             v.put("device_info_generation", deviceInfoGeneration);
+            v.put("bridge_session_id", bridgeSessionId);
             v.put("adc_model_id", adcModelId);
             v.put("sample_format_id", sampleFormatId);
             v.put("resolution_bits", resolutionBits);
@@ -879,8 +910,23 @@ public class MainActivity extends Activity {
             v.put("valid_mask", validMask);
             v.put("sample_count", sampleCount);
             v.put("raw_samples", rawSamplesJson);
-            getWritableDatabase().insertWithOnConflict(
+            long inserted = getWritableDatabase().insertWithOnConflict(
                     "raw_sweeps", null, v, SQLiteDatabase.CONFLICT_IGNORE);
+            if (inserted < 0L && !rawSweepExists(
+                    bridgeSessionId, deviceInfoGeneration, sequence, deviceTimestampUs)) {
+                throw new IllegalStateException("SQLite did not persist raw sweep");
+            }
+        }
+
+        private boolean rawSweepExists(String bridgeSessionId, long generation,
+                long sequence, long deviceTimestampUs) {
+            try (Cursor c = getReadableDatabase().rawQuery(
+                    "SELECT 1 FROM raw_sweeps WHERE bridge_session_id=? " +
+                    "AND device_info_generation=? AND sequence=? AND device_timestamp_us=? LIMIT 1",
+                    new String[] { bridgeSessionId, Long.toString(generation),
+                            Long.toString(sequence), Long.toString(deviceTimestampUs) })) {
+                return c.moveToFirst();
+            }
         }
 
         int rawSweepCount() {
@@ -892,7 +938,7 @@ public class MainActivity extends Activity {
 
         Cursor latestRawCursor() {
             return getReadableDatabase().rawQuery(
-                    "SELECT sequence,device_timestamp_us,device_info_generation FROM raw_sweeps " +
+                    "SELECT sequence,device_timestamp_us,device_info_generation,bridge_session_id FROM raw_sweeps " +
                     "ORDER BY received_timestamp DESC,id DESC LIMIT 1", null);
         }
 
