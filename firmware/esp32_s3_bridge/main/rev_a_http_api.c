@@ -149,6 +149,10 @@ static esp_err_t measurements_get_handler(httpd_req_t *request) {
     for (size_t i = 0u; i < count; ++i) {
         const rev_a_session_measurement_t *item = &items[i];
         const rev_a_measurement_t *raw = &item->raw;
+        if (raw->sample_count == 0u || raw->sample_count > 8u) {
+            return send_json(request, "500 Internal Server Error",
+                "{\"accepted\":false,\"reason\":\"INVALID_STORED_SAMPLE_COUNT\"}");
+        }
         written = snprintf(
             chunk, sizeof(chunk),
             "%s{\"raw_sweep_available\":true,"
