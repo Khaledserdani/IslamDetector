@@ -93,6 +93,7 @@ bool rev_a_http_build_status_json(
         "\"device_info_valid\":%s,"
         "\"uart_running\":%s,"
         "\"measurement_source\":\"%s\","
+        "\"availability_reason\":\"%s\","
         "\"raw_sweep_available\":%s,"
         "\"raw_sequence\":%lu,"
         "\"raw_timestamp_us\":%lu,"
@@ -113,6 +114,7 @@ bool rev_a_http_build_status_json(
         device_info_valid ? "true" : "false",
         uart_running ? "true" : "false",
         raw_sweep_available ? "raw_adc_sweep" : "none",
+        availability_reason,
         raw_sweep_available ? "true" : "false",
         (unsigned long)(raw_sweep_available ? device_status->raw_sequence : 0u),
         (unsigned long)(raw_sweep_available ? device_status->raw_timestamp_us : 0u),
