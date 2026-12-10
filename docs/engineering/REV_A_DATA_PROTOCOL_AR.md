@@ -466,3 +466,19 @@ CRC يحسب من VERSION حتى آخر عينة، ولا يشمل SYNC أو ب�
 - نتيجة `insertWithOnConflict` السالبة لا تعتبر نجاحاً تلقائياً؛ يتحقق التطبيق من وجود السجل المطابق للمفتاح المركب، وإلا يتعامل مع ذلك كفشل تخزين ولا يتقدم cursor.
 
 هذا يحسن idempotency وإعادة التشغيل برمجياً، لكنه لا يعوض عن اختبار انقطاع/إعادة تشغيل فعلي للوحتي ESP32 وRP2040 أو اختبار Android runtime.
+
+
+## 14. Producer sequence epoch — rollover مقابل إعادة تشغيل RP2040
+
+يبدأ عداد `raw_sequence` في Firmware RP2040 من الصفر بعد إعادة تشغيل المتحكم، بينما قد يبقى جسر ESP32 قيد التشغيل. لذلك لا يكفي استخدام المقارنة العددية العادية أو اعتبار كل رجوع في sequence خطأً.
+
+قواعد v0.1 الحالية في session decoder:
+1. الزيادة الموجبة ضمن حساب modulo 2^32 مقبولة؛ الانتقال `0xFFFFFFFF → 0` rollover طبيعي ولا يبطل الجلسة.
+2. إعادة نفس sequence بالضبط ضمن جلسة المصدر نفسها تُرفض كـduplicate ولا تدخل history.
+3. رجوع غير أمامي خارج مجال نصف العداد (modular delta ≥ 0x80000000) يُعامل كإعادة تشغيل للمصدر/producer epoch rollback: تبطل طبقة session هوية DEVICE_INFO، وتُمسح history، ويُطلب GET_INFO جديد قبل قبول أي MEASUREMENT.
+4. قبول DEVICE_INFO جديد يبدأ producer sequence epoch جديداً ويعيد تهيئة last_sequence tracking. يزداد info_generation؛ تطبيق Android يكتشف ذلك ويعيد cursor إلى بداية epoch.
+5. فقد عينات وسطية مع استمرار العداد الأمامي لا يبطل الهوية؛ يظهر كـsequence gap في history/HTTP batch بدلاً من تفسيره كإعادة تشغيل.
+
+النتيجة البرمجية يجب أن تظل محافظة: لا تحفظ عينة بعد rollback حتى يعاد التحقق من DEVICE_INFO، ولا تحول RAW16 إلى depth أو classification. اختبارات C تغطي duplicate وnormal rollover وproducer rollback، لكن يلزم أيضاً اختبار reset حقيقي للوحة RP2040 وهي متصلة بجسر ESP32 ثم التحقق من GET_INFO/HTTP cursor/SQLite session migration.
+
+**تنبيه:** sequence وحده لا يكشف إعادة تشغيل RP2040 إذا لم يُرسل أي Measurement بعد إعادة التشغيل. أثناء الالتقاط الفعلي ينبغي إضافة boot/session nonce من RP2040 إلى DEVICE_INFO في إصدار بروتوكول لاحق، أو اعتماد heartbeat/reconnect موثق، قبل اعتبار اكتشاف إعادة التشغيل شاملاً لكل حالات reset.
