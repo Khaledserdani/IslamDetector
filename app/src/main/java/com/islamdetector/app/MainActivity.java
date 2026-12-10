@@ -359,11 +359,13 @@ public class MainActivity extends Activity {
 
         for (int page = 0; page < 16; page++) {
             try {
+                final boolean requestHadCursor = rawCursorValid;
                 String url = host + "/measurements?has_cursor=" +
-                        (rawCursorValid ? "1" : "0") +
+                        (requestHadCursor ? "1" : "0") +
                         "&after_sequence=" + cursor + "&limit=16";
                 JSONObject batch = requestJson(url, "GET", null);
-                if (batch.optLong("info_generation", -1L) != deviceInfoGeneration) break;
+                if (batch.optBoolean("has_cursor", !requestHadCursor) != requestHadCursor ||
+                        batch.optLong("info_generation", -1L) != deviceInfoGeneration) break;
                 JSONArray measurements = batch.optJSONArray("measurements");
                 if (measurements == null || measurements.length() == 0) break;
 
@@ -398,7 +400,8 @@ public class MainActivity extends Activity {
                     break;
                 }
                 if (!batch.optBoolean("more_available", false)) break;
-                if (rawCursorValid && cursor == batch.optLong("after_sequence", cursor)) break;
+                if (rawCursorValid == requestHadCursor &&
+                        cursor == batch.optLong("after_sequence", cursor)) break;
             } catch (Exception ignored) {
                 break;
             }
