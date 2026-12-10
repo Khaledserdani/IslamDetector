@@ -353,7 +353,11 @@ size_t rev_a_uart_bridge_copy_measurements_after(
     bool *more_available_out,
     uint32_t *latest_sequence_out,
     uint32_t *info_generation_out) {
-    if (info_generation_out == NULL) return 0u;
+    if (info_generation_out == NULL || gap_detected_out == NULL ||
+        more_available_out == NULL || latest_sequence_out == NULL ||
+        (capacity > 0u && out == NULL)) {
+        return 0u;
+    }
     *info_generation_out = 0u;
     portENTER_CRITICAL(&s_status_mux);
     *info_generation_out = s_status.device_info_generation;
