@@ -58,7 +58,8 @@ size_t rev_a_measurement_history_copy_after(
     const rev_a_session_measurement_t *newest = &history->records[newest_index];
     *latest_sequence_out = newest->raw.sequence;
 
-    if ((!has_cursor && history->overwrites != 0u) ||
+    if ((!has_cursor &&
+         (history->overwrites != 0u || oldest->raw.sequence != 0u)) ||
         (has_cursor && sequence_after(oldest->raw.sequence, after_sequence + 1u))) {
         *gap_detected_out = true;
     }
