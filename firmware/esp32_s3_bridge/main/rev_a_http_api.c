@@ -44,8 +44,23 @@ static esp_err_t status_get_handler(httpd_req_t *request) {
         device_status.adc_input_mode_id = bridge_status.device_info.adc_input_mode_id;
         device_status.adc_vref_uv = bridge_status.device_info.adc_vref_uv;
     }
+    if (device_status.device_info_valid && bridge_status.latest_measurement_valid &&
+        bridge_status.latest_measurement.info_generation == bridge_status.device_info_generation) {
+        const rev_a_measurement_t *raw = &bridge_status.latest_measurement.raw;
+        device_status.raw_sweep_available = true;
+        device_status.raw_sequence = raw->sequence;
+        device_status.raw_timestamp_us = raw->timestamp_us;
+        device_status.raw_profile_id = raw->profile_id;
+        device_status.raw_profile_crc32 = bridge_status.latest_measurement.profile_crc32;
+        device_status.raw_flags = raw->flags;
+        device_status.raw_pulse_width_ns = raw->pulse_width_ns;
+        device_status.raw_pulse_rate_hz = raw->pulse_rate_hz;
+        device_status.raw_valid_mask = raw->valid_mask;
+        device_status.raw_sample_count = raw->sample_count;
+        memcpy(device_status.raw_samples, raw->samples, sizeof(device_status.raw_samples));
+    }
 
-    char body[640];
+    char body[768];
     if (!rev_a_http_build_status_json(&device_status, body, sizeof(body))) {
         return ESP_FAIL;
     }
