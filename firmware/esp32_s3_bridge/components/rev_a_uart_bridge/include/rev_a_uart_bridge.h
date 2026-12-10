@@ -43,6 +43,8 @@ typedef struct {
     rev_a_ack_t last_ack;
     uint32_t accepted_device_info;
     uint32_t accepted_measurements;
+    uint32_t duplicate_measurements;
+    uint32_t measurement_sequence_resets;
     uint32_t rejected_measurements_without_info;
     uint32_t rejected_measurements_without_adc;
     uint32_t rejected_measurements_profile_mismatch;
