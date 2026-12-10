@@ -69,7 +69,8 @@ size_t rev_a_uart_bridge_copy_measurements_after(
     bool *gap_detected_out,
     bool *more_available_out,
     uint32_t *latest_sequence_out,
-    uint32_t *info_generation_out);
+    uint32_t *info_generation_out,
+    uint64_t *measurement_session_id_out);
 #ifdef __cplusplus
 }
 #endif
