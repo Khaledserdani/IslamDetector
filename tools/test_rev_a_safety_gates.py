@@ -153,6 +153,7 @@ class RevASafetyGateTests(unittest.TestCase):
 
     def test_n16r8_module_level_gpio_exclusions_are_documented_without_assigning_uart_pins(self):
         self.assertIn("ESP32-S3-WROOM-1-N16R8", self.pinmap_draft)
+        self.assertIn("−40 إلى +65°C", self.pinmap_draft)
         for gpio in ("GPIO33–GPIO37", "GPIO0", "GPIO3", "GPIO45", "GPIO46",
                      "GPIO19", "GPIO20", "GPIO43", "GPIO44"):
             self.assertIn(gpio, self.pinmap_draft)
