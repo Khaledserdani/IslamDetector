@@ -24,6 +24,17 @@ typedef struct {
     uint8_t adc_resolution_bits;
     uint8_t adc_input_mode_id;
     uint32_t adc_vref_uv;
+    bool raw_sweep_available;
+    uint32_t raw_sequence;
+    uint32_t raw_timestamp_us;
+    uint8_t raw_profile_id;
+    uint32_t raw_profile_crc32;
+    uint16_t raw_flags;
+    uint32_t raw_pulse_width_ns;
+    uint16_t raw_pulse_rate_hz;
+    uint8_t raw_valid_mask;
+    uint8_t raw_sample_count;
+    uint16_t raw_samples[8];
 } rev_a_http_device_status_t;
 
 /*
