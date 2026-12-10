@@ -971,23 +971,27 @@ public class MainActivity extends Activity {
                 }
             }
             try (Cursor c = database.rawQuery(
-                    "SELECT received_timestamp,sequence,device_timestamp_us,adc_model_id," +
-                    "device_info_generation,sample_format_id,resolution_bits,input_mode_id,vref_uv,profile_id," +
+                    "SELECT received_timestamp,sequence,device_timestamp_us,device_info_generation," +
+                    "bridge_session_id,adc_model_id,sample_format_id,resolution_bits,input_mode_id,vref_uv,profile_id," +
                     "profile_crc32,flags,pulse_width_ns,pulse_rate_hz,supply_mv,tx_current_ma,temperature_centi_c," +
                     "valid_mask,sample_count,raw_samples " +
                     "FROM raw_sweeps ORDER BY received_timestamp ASC", null)) {
                 if (c.moveToFirst()) {
                     if (b.length() > 0) b.append('\n');
-                    b.append("raw_received_timestamp,sequence,device_timestamp_us,adc_model_id," +
-                            "device_info_generation,sample_format_id,resolution_bits,input_mode_id,vref_uv,profile_id," +
+                    b.append("raw_received_timestamp,sequence,device_timestamp_us,device_info_generation," +
+                            "bridge_session_id,adc_model_id,sample_format_id,resolution_bits,input_mode_id,vref_uv,profile_id," +
                             "profile_crc32,flags,pulse_width_ns,pulse_rate_hz,supply_mv,tx_current_ma,temperature_centi_c," +
                             "valid_mask,sample_count,raw_samples_json\n");
                     do {
-                        for (int i = 0; i < 19; i++) {
+                        for (int i = 0; i < 4; i++) {
                             if (i > 0) b.append(',');
                             b.append(c.getLong(i));
                         }
-                        String raw = c.getString(19).replace("\"", "\"\"");
+                        b.append(",\"").append(c.getString(4).replace("\"", "\"\"")).append("\"");
+                        for (int i = 5; i < 20; i++) {
+                            b.append(',').append(c.getLong(i));
+                        }
+                        String raw = c.getString(20).replace("\"", "\"\"");
                         b.append(",\"").append(raw).append("\"\n");
                     } while (c.moveToNext());
                 }
