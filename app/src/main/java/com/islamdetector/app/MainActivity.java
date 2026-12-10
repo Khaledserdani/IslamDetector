@@ -394,6 +394,7 @@ public class MainActivity extends Activity {
                 if (rawPersistenceBlocked) {
                     lastQueuedRawSequence = lastPersistedRawSequence;
                     lastQueuedRawTimestamp = lastPersistedRawTimestamp;
+                    rawCursorValid = lastPersistedRawCursorValid;
                     break;
                 }
                 if (!batch.optBoolean("more_available", false)) break;
