@@ -191,6 +191,15 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("has_cursor", self.http_api)
         self.assertIn("has_cursor_value > 1u", self.http_api)
         self.assertIn("info_generation", self.http_api)
+        handler_start = self.http_api.index("static esp_err_t measurements_get_handler")
+        sample_guard = self.http_api.index(
+            "items[i].raw.sample_count == 0u || items[i].raw.sample_count > 8u",
+            handler_start,
+        )
+        first_chunk = self.http_api.index(
+            "httpd_resp_send_chunk(request, chunk, written)", handler_start
+        )
+        self.assertLess(sample_guard, first_chunk)
 
     def test_android_reads_all_batch_pages_and_migrates_raw_metadata(self):
         self.assertIn("fetchRawMeasurementBatches(host, data)", self.android_main)
