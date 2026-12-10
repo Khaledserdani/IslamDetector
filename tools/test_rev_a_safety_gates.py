@@ -169,7 +169,7 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("rev_a_uart_bridge_copy_measurements_after", self.uart_bridge_header)
         self.assertIn("rev_a_measurement_history_push", self.uart_driver)
         self.assertIn("sequence_after(oldest->raw.sequence, after_sequence + 1u)", self.history_c)
-        self.assertIn("item->raw.sequence != previous_sequence + 1u", self.history_c)
+        self.assertIn("item->raw.sequence != previous_relevant_sequence + 1u", self.history_c)
         self.assertIn("*gap_detected_out = true;", self.history_c)
         self.assertIn("history->overwrites", self.history_c)
         self.assertIn("bool has_cursor", self.history_header)
