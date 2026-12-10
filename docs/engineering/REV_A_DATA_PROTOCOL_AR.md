@@ -434,7 +434,7 @@ CRC يحسب من VERSION حتى آخر عينة، ولا يشمل SYNC أو ب�
 - كل عنصر يحمل `raw_sequence` و`raw_timestamp_us` و`raw_info_generation` وprofile/CRC/flags/pulse metadata وsentinel fields للجهد/التيار/الحرارة و`raw_valid_mask` و`raw_samples[0..7]`.
 - `gap_detected=true` إذا تم تجاوز تسلسل بعد المؤشر، أو إذا امتلأت الحلقة وتم استبدال عناصر قبل أول قراءة للعميل. هذا تنبيه فقد، وليس محاولة لإعادة بناء عينات مفقودة.
 - الحلقة تُصفّر عند فقد/تجديد DEVICE_INFO، وكل عنصر يجب أن يطابق `info_generation` الحالي. Android يتحقق من الجيل بين /status والدفعات قبل حفظها.
-- Android يطلب صفحات متتالية بحد أقصى 16 صفحة في دورة polling، ويخزن RAW16 في جدول مستقل `raw_sweeps` (SQLite schema v3) مع metadata والـsentinels. CSV يصدّر صفوف RAW منفصلة عن readings التحليلية.
+- Android يطلب صفحات متتالية بحد أقصى 16 صفحة في دورة polling، ويخزن RAW16 في جدول مستقل `raw_sweeps` (SQLite schema v5) مع metadata والـsentinels. CSV يصدّر صفوف RAW منفصلة عن readings التحليلية.
 - مؤشر Android لا يتقدم بعد فشل كتابة SQLite؛ ينتظر اكتمال كتابات الصفحة ويعيد الطلب انطلاقاً من آخر سجل محفوظ. رفض البيانات غير الصالحة لا يحوّلها إلى قراءة تحليلية.
 
 **ميزانية الاحتفاظ (حسابية لا مقاسة):** 256 Sweep ÷ 100 Sweep/s = 2.56s تقريباً. مع polling كل 2s توجد مهلة اسمية 0.56s فقط للتأخر/إعادة الاتصال. إذا تجاوز المصدر 128Hz أو تأخر العميل أكثر من مدة الحلقة، يمكن أن تظهر `gap_detected=true`؛ يلزم حينها زيادة الحلقة أو استخدام stream أكثر مباشرة بعد قياس الذاكرة ومعدل البيانات.
@@ -454,3 +454,15 @@ CRC يحسب من VERSION حتى آخر عينة، ولا يشمل SYNC أو ب�
 - HTTP يرفض has_cursor خارج {0,1}. Android يستعيد الصلاحية والقيمة وجيل DEVICE_INFO من SQLite.
 - مفتاح عدم التكرار في SQLite هو (sequence, device_timestamp_us, device_info_generation) حتى لا تتصادم جلسات RP2040 بعد إعادة التشغيل.
 - كشف الفجوة يشمل تجاوز أقدم سجل بعد المؤشر، overwrite قبل بدء العميل، وكذلك فجوات داخل الحلقة نفسها نتيجة إسقاط UART queue frame. المقارنة تستخدم نصف مدى uint32 لتكون wrap-aware.
+
+### 9.16.2 معرّف جلسة ESP32 ومنع تصادم السجلات بعد إعادة التشغيل — 2026-12-10
+
+لأن sequence وtimestamp وDEVICE_INFO generation قد تعود إلى قيم سابقة بعد إعادة تشغيل اللوحتين، أضيف `measurement_session_id` عشوائي 64-bit يُنشأ عند بدء جسر ESP32. يرسل كقيمة hex من 16 خانة في `/status` وفي رأس كل استجابة `/measurements`.
+
+- Android يشترط أن يطابق session ID الموجود في كل صفحة قيمة `/status` قبل حفظ عناصرها.
+- SQLite schema v5 يخزن `bridge_session_id` كنص hex، ويستخدم مفتاح عدم تكرار: `(bridge_session_id, device_info_generation, sequence, device_timestamp_us)`.
+- عند ترقية السجلات الأقدم، يعطى القديم session ID صفرياً كهوية تاريخية، ولا يتصادم مع جلسة جديدة ذات معرف عشوائي.
+- مؤشر الاستئناف يستعيد sequence وtimestamp وDEVICE_INFO generation وbridge session ID. أي تغير في الجلسة أو generation يبطل cursor القديم ويبدأ قراءة جديدة.
+- نتيجة `insertWithOnConflict` السالبة لا تعتبر نجاحاً تلقائياً؛ يتحقق التطبيق من وجود السجل المطابق للمفتاح المركب، وإلا يتعامل مع ذلك كفشل تخزين ولا يتقدم cursor.
+
+هذا يحسن idempotency وإعادة التشغيل برمجياً، لكنه لا يعوض عن اختبار انقطاع/إعادة تشغيل فعلي للوحتي ESP32 وRP2040 أو اختبار Android runtime.
