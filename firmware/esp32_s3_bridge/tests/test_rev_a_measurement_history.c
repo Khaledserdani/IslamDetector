@@ -83,7 +83,12 @@ int main(void) {
     count = rev_a_measurement_history_copy_after(
         &history, false, 0u, page, 4u, &gap, &more, &latest);
     assert(count == 2u && gap && !more);
-
+    count = rev_a_measurement_history_copy_after(
+        &history, true, 12u, page, 4u, &gap, &more, &latest);
+    assert(count == 0u && !gap && !more);
+    count = rev_a_measurement_history_copy_after(
+        &history, true, 10u, page, 4u, &gap, &more, &latest);
+    assert(count == 1u && !gap && page[0].raw.sequence == 12u);
 
     rev_a_measurement_history_reset(&history);
     assert(history.count == 0u && history.overwrites == 0u);
