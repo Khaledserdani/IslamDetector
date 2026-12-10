@@ -2,6 +2,7 @@
 #include "rev_a_http_api.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cJSON.h"
@@ -65,6 +66,118 @@ static esp_err_t status_get_handler(httpd_req_t *request) {
         return ESP_FAIL;
     }
     return send_json(request, "200 OK", body);
+}
+
+
+
+#define REV_A_HTTP_BATCH_LIMIT 32u
+
+static bool parse_query_u32(httpd_req_t *request, const char *name,
+                            uint32_t default_value, uint32_t *value_out) {
+    if (value_out == NULL) return false;
+    *value_out = default_value;
+    size_t query_length = httpd_req_get_url_query_len(request);
+    if (query_length == 0u) return true;
+    if (query_length >= 96u) return false;
+    char query[96];
+    if (httpd_req_get_url_query_str(request, query, sizeof(query)) != ESP_OK) return false;
+    char value[24];
+    esp_err_t err = httpd_query_key_value(query, name, value, sizeof(value));
+    if (err == ESP_ERR_NOT_FOUND) return true;
+    if (err != ESP_OK || value[0] == '\0' || value[0] == '-') return false;
+    char *end = NULL;
+    unsigned long parsed = strtoul(value, &end, 10);
+    if (end == value || *end != '\0' || parsed > UINT32_MAX) return false;
+    *value_out = (uint32_t)parsed;
+    return true;
+}
+
+static esp_err_t measurements_get_handler(httpd_req_t *request) {
+    uint32_t after_sequence = 0u;
+    uint32_t limit = REV_A_HTTP_BATCH_LIMIT;
+    if (!parse_query_u32(request, "after_sequence", 0u, &after_sequence) ||
+        !parse_query_u32(request, "limit", REV_A_HTTP_BATCH_LIMIT, &limit) ||
+        limit == 0u || limit > REV_A_HTTP_BATCH_LIMIT) {
+        return send_json(request, "400 Bad Request",
+            "{\"accepted\":false,\"reason\":\"INVALID_CURSOR_OR_LIMIT\"}");
+    }
+
+    rev_a_session_measurement_t items[REV_A_HTTP_BATCH_LIMIT];
+    bool gap_detected = false;
+    bool more_available = false;
+    uint32_t latest_sequence = 0u;
+    uint32_t info_generation = 0u;
+    const size_t count = rev_a_uart_bridge_copy_measurements_after(
+        after_sequence, items, (size_t)limit, &gap_detected,
+        &more_available, &latest_sequence, &info_generation);
+
+    httpd_resp_set_type(request, "application/json");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    char chunk[640];
+    int written = snprintf(
+        chunk, sizeof(chunk),
+        "{\"after_sequence\":%lu,\"latest_sequence\":%lu,"
+        "\"gap_detected\":%s,\"more_available\":%s,"
+        "\"info_generation\":%lu,\"count\":%u,\"measurements\":[",
+        (unsigned long)after_sequence,
+        (unsigned long)latest_sequence,
+        gap_detected ? "true" : "false",
+        more_available ? "true" : "false",
+        (unsigned long)info_generation,
+        (unsigned)count);
+    if (written < 0 || (size_t)written >= sizeof(chunk)) return ESP_FAIL;
+    esp_err_t result = httpd_resp_send_chunk(request, chunk, written);
+    if (result != ESP_OK) return result;
+
+    for (size_t i = 0u; i < count; ++i) {
+        const rev_a_session_measurement_t *item = &items[i];
+        const rev_a_measurement_t *raw = &item->raw;
+        written = snprintf(
+            chunk, sizeof(chunk),
+            "%s{\"raw_sweep_available\":true,"
+            "\"raw_sequence\":%lu,\"raw_timestamp_us\":%lu,"
+            "\"raw_info_generation\":%lu,\"raw_profile_id\":%u,"
+            "\"raw_profile_crc32\":%lu,\"raw_flags\":%u,"
+            "\"raw_pulse_width_ns\":%lu,\"raw_pulse_rate_hz\":%u,"
+            "\"raw_supply_mv\":%u,\"raw_tx_current_ma\":%u,"
+            "\"raw_temp_centi_c\":%d,\"raw_valid_mask\":%u,"
+            "\"raw_sample_count\":%u,\"raw_samples\":[",
+            i == 0u ? "" : ",",
+            (unsigned long)raw->sequence,
+            (unsigned long)raw->timestamp_us,
+            (unsigned long)item->info_generation,
+            (unsigned)raw->profile_id,
+            (unsigned long)item->profile_crc32,
+            (unsigned)raw->flags,
+            (unsigned long)raw->pulse_width_ns,
+            (unsigned)raw->pulse_rate_hz,
+            (unsigned)raw->supply_mv,
+            (unsigned)raw->tx_current_ma,
+            (int)raw->temp_centi_c,
+            (unsigned)raw->valid_mask,
+            (unsigned)raw->sample_count);
+        if (written < 0 || (size_t)written >= sizeof(chunk)) return ESP_FAIL;
+        result = httpd_resp_send_chunk(request, chunk, written);
+        if (result != ESP_OK) return result;
+
+        size_t used = 0u;
+        for (uint8_t sample = 0u; sample < raw->sample_count; ++sample) {
+            written = snprintf(
+                chunk + used, sizeof(chunk) - used,
+                "%s%u", sample == 0u ? "" : ",",
+                (unsigned)raw->samples[sample]);
+            if (written < 0 || (size_t)written >= sizeof(chunk) - used) return ESP_FAIL;
+            used += (size_t)written;
+        }
+        written = snprintf(chunk + used, sizeof(chunk) - used, "]}");
+        if (written < 0 || (size_t)written >= sizeof(chunk) - used) return ESP_FAIL;
+        result = httpd_resp_send_chunk(request, chunk, used + (size_t)written);
+        if (result != ESP_OK) return result;
+    }
+
+    result = httpd_resp_send_chunk(request, "]}", 2);
+    if (result != ESP_OK) return result;
+    return httpd_resp_send_chunk(request, NULL, 0);
 }
 
 static const char *status_phrase(int status_code) {
@@ -198,8 +311,8 @@ esp_err_t rev_a_http_api_start(void) {
     }
 
     httpd_config_t server_config = HTTPD_DEFAULT_CONFIG();
-    server_config.max_uri_handlers = 2;
-    server_config.stack_size = 4096;
+    server_config.max_uri_handlers = 3;
+    server_config.stack_size = 8192;
     error = httpd_start(&s_http_server, &server_config);
     if (error != ESP_OK) {
         s_http_server = NULL;
@@ -219,10 +332,19 @@ esp_err_t rev_a_http_api_start(void) {
         .handler = control_post_handler,
         .user_ctx = NULL
     };
+    const httpd_uri_t measurements_uri = {
+        .uri = "/measurements",
+        .method = HTTP_GET,
+        .handler = measurements_get_handler,
+        .user_ctx = NULL
+    };
 
     error = httpd_register_uri_handler(s_http_server, &status_uri);
     if (error == ESP_OK) {
         error = httpd_register_uri_handler(s_http_server, &control_uri);
+    }
+    if (error == ESP_OK) {
+        error = httpd_register_uri_handler(s_http_server, &measurements_uri);
     }
     if (error != ESP_OK) {
         (void)httpd_stop(s_http_server);
