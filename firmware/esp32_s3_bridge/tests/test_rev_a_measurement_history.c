@@ -26,7 +26,7 @@ int main(void) {
     bool more = false;
     uint32_t latest = 0u;
     assert(rev_a_measurement_history_copy_after(
-        &history, 0u, page, 16u, &gap, &more, &latest) == 0u);
+        &history, false, 0u, page, 16u, &gap, &more, &latest) == 0u);
     assert(!gap && !more && latest == 0u);
 
     for (uint32_t sequence = 0u; sequence < 3u; ++sequence) {
@@ -34,12 +34,16 @@ int main(void) {
         rev_a_measurement_history_push(&history, &item);
     }
     size_t count = rev_a_measurement_history_copy_after(
-        &history, 0u, page, 2u, &gap, &more, &latest);
+        &history, false, 0u, page, 2u, &gap, &more, &latest);
     assert(count == 2u && !gap && more && latest == 2u);
     assert(page[0].raw.sequence == 0u && page[1].raw.sequence == 1u);
     assert(page[1].raw.samples[0] == 1u);
+    // Sequence zero is a real sequence value, not an absent-cursor sentinel.
     count = rev_a_measurement_history_copy_after(
-        &history, 1u, page, 2u, &gap, &more, &latest);
+        &history, true, 0u, page, 16u, &gap, &more, &latest);
+    assert(count == 2u && page[0].raw.sequence == 1u && page[1].raw.sequence == 2u);
+    count = rev_a_measurement_history_copy_after(
+        &history, true, 1u, page, 2u, &gap, &more, &latest);
     assert(count == 1u && !gap && !more);
     assert(page[0].raw.sequence == 2u);
 
@@ -51,7 +55,7 @@ int main(void) {
     wrapped = make_item(1u);
     rev_a_measurement_history_push(&history, &wrapped);
     count = rev_a_measurement_history_copy_after(
-        &history, UINT32_MAX, page, 16u, &gap, &more, &latest);
+        &history, true, UINT32_MAX, page, 16u, &gap, &more, &latest);
     assert(count == 2u && !gap && !more);
     assert(page[0].raw.sequence == 0u && page[1].raw.sequence == 1u);
 
@@ -61,12 +65,12 @@ int main(void) {
         rev_a_measurement_history_push(&history, &item);
     }
     count = rev_a_measurement_history_copy_after(
-        &history, 0u, page, 4u, &gap, &more, &latest);
+        &history, false, 0u, page, 4u, &gap, &more, &latest);
     assert(count == 4u && gap && more && latest == REV_A_MEASUREMENT_HISTORY_CAPACITY);
     assert(page[0].raw.sequence == 1u && page[3].raw.sequence == 4u);
 
     count = rev_a_measurement_history_copy_after(
-        &history, 1u, page, 4u, &gap, &more, &latest);
+        &history, true, 1u, page, 4u, &gap, &more, &latest);
     assert(count == 4u && !gap && more);
     assert(page[0].raw.sequence == 2u && page[3].raw.sequence == 5u);
 
