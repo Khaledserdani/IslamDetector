@@ -144,6 +144,26 @@ DIN لا يحتاج GPIO لأنه مربوط إلى DVDD. يجب إضافة مق
 **تحذير:** هذه مسودة توصيلات منخفضة الجهد للقياس فقط. لا تربط ملف البحث أو MOSFET بمرحلة TX قبل إكمال حساب الطاقة والجهد العكسي وحماية RX واختبارها بأجهزة قياس مناسبة.
 
 
+## 9.0.1 قيود وحدة ESP32-S3-N16R8 قبل اختيار UART GPIO
+
+> **تحديد مشروط للجزء:** إذا كانت الوحدة المقصودة هي `ESP32-S3-WROOM-1-N16R8` (أو WROOM-1U-N16R8)، فإن ورقة Espressif الرسمية v1.8 تسجل 16MB Quad-SPI Flash و8MB Octal-SPI PSRAM. هذا التحديد لا يثبت أن لوحة التطوير الفعلية تستخدم هذه الوحدة؛ يجب قراءة الاسم الكامل على الدرع/اللوحة ومراجعة schematic الخاص بمراجعة اللوحة قبل اعتماد pin map.
+
+قيود يجب تطبيقها عند مراجعة أي مخطط لوحة مبني على WROOM-1-N16R8:
+
+| GPIO | القيد الوظيفي للوحدة/الشريحة | قرار Rev A الحالي |
+|---|---|---|
+| GPIO33–GPIO37 | مجال واجهة Octal-SPI المرتبط بذاكرة PSRAM في إصدار R8؛ لا تستخدمه لوظائف UART أو GPIO عامة. وتذكر ورقة WROOM-1 أن GPIO35/36/37 غير متاحة للاستخدام الخارجي في وحدات Octal-PSRAM. | مستبعدة من قائمة UART |
+| GPIO0 وGPIO3 وGPIO45 وGPIO46 | أرجل strap/boot أو إعدادات بدء التشغيل (GPIO3 له وظيفة اختيار مصدر JTAG، وGPIO45 يتحكم في VDD_SPI، وGPIO0/GPIO46 في boot/ROM configuration). قد تؤثر أي مقاومة أو peripheral خارجية في الإقلاع. | تجنّبها لـUART في Rev A |
+| GPIO19 وGPIO20 | USB_D− وUSB_D+، وتستخدمان مع USB OTG أو USB Serial/JTAG. | لا تستخدمهما إذا كانت USB مطلوبة على اللوحة؛ تحقق من مسار اللوحة |
+| GPIO43 وGPIO44 | U0TXD وU0RXD، وهما UART0 الافتراضيان. قد يكونان موصولين بجسر USB-to-UART أو console على لوحة التطوير. | يظلان محجوزين للـconsole في التصميم الحالي |
+| GPIO47 وGPIO48 | وظائف GPIO مع وظائف تفاضلية/طرفية أخرى؛ جهد GPIO48 قد يختلف في بعض نسخ R16V وليس N16R8 المعتاد. | لا تعتمد دون تأكيد part number والـboard schematic |
+
+المراجع الرسمية:
+- [ESP32-S3-WROOM-1 / WROOM-1U Datasheet v1.8](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf): جدول variant في الصفحة المطبوعة 3، Pin Definitions في الصفحتين 11–12، Boot Configurations في الصفحة 13.
+- [ESP32-S3 Hardware Design Guidelines — Flash/PSRAM mapping](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/schematic-checklist.html): يوضح أن GPIO33–GPIO37 ترتبط بذاكرة Octal-PSRAM في إصدارات R8/R16V.
+
+**قرار هذه المسودة:** لا نختار زوجاً بديلاً بالحدس. يبقى `CONFIG_REV_A_UART_TX_GPIO=-1` و`CONFIG_REV_A_UART_RX_GPIO=-1` و`CONFIG_REV_A_UART_ENABLE=n` حتى تحديد لوحة التطوير ورقم مراجعتها وفتح مخططها الرسمي. بعد ذلك تُراجع الأرجل الخارجة فعلياً، والـUSB-UART bridge، ومفاتيح الإقلاع، وأي مكونات موصولة على اللوحة، ثم continuity والـ3.3V UART loopback وهي مفصولة عن TX/ADC.
+
 ## 9. أرجل UART على ESP32-S3 — غير محسومة
 
 - GP0/GP1 على RP2040-Zero مبدئيان لـUART0 TX/RX كما في الجدول أعلاه.
