@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
             getWindow().getDecorView().setSystemUiVisibility(0);
         }
         db = new DetectorDb(this);
+        restoreRawMeasurementCursor();
         buildScreen();
         loadSettings();
         activeHost = baseUrl();
@@ -641,6 +642,20 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void restoreRawMeasurementCursor() {
+        try (Cursor cursor = db.latestRawCursor()) {
+            if (cursor.moveToFirst()) {
+                lastQueuedRawSequence = cursor.getLong(0);
+                lastQueuedRawTimestamp = cursor.getLong(1);
+                lastPersistedRawSequence = lastQueuedRawSequence;
+                lastPersistedRawTimestamp = lastQueuedRawTimestamp;
+            }
+        } catch (RuntimeException ignored) {
+            // Keep the zero cursor on a new/older database; SQLiteOpenHelper
+            // upgrades the schema before latestRawCursor() executes.
+        }
+    }
+
     private void refreshHistory() {
         if (historyText == null || destroyed) return;
         storage.execute(() -> {
@@ -830,6 +845,12 @@ public class MainActivity extends Activity {
                     "SELECT COUNT(*) FROM raw_sweeps", null)) {
                 return c.moveToFirst() ? c.getInt(0) : 0;
             }
+        }
+
+        Cursor latestRawCursor() {
+            return getReadableDatabase().rawQuery(
+                    "SELECT sequence,device_timestamp_us FROM raw_sweeps " +
+                    "ORDER BY received_timestamp DESC,id DESC LIMIT 1", null);
         }
 
         Cursor latestRaw(int limit) {
