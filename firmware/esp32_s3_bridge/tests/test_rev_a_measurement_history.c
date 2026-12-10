@@ -88,7 +88,7 @@ int main(void) {
     assert(count == 0u && !gap && !more);
     count = rev_a_measurement_history_copy_after(
         &history, true, 10u, page, 4u, &gap, &more, &latest);
-    assert(count == 1u && !gap && page[0].raw.sequence == 12u);
+    assert(count == 1u && gap && page[0].raw.sequence == 12u);
 
     rev_a_measurement_history_reset(&history);
     assert(history.count == 0u && history.overwrites == 0u);
