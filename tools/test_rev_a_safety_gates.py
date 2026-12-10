@@ -172,6 +172,8 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("item->raw.sequence != previous_sequence + 1u", self.history_c)
         self.assertIn("*gap_detected_out = true;", self.history_c)
         self.assertIn("history->overwrites", self.history_c)
+        self.assertIn("bool has_cursor", self.history_header)
+        self.assertIn("if (has_cursor && !sequence_after(item->raw.sequence, after_sequence))", self.history_c)
         self.assertIn("*more_available_out = true;", self.history_c)
         self.assertIn("UINT32_MAX", self.history_test)
         self.assertIn("REV_A_MEASUREMENT_HISTORY_CAPACITY + 1u", self.history_test)
@@ -183,6 +185,8 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("gap_detected", self.http_api)
         self.assertIn("more_available", self.http_api)
         self.assertIn("REV_A_HTTP_BATCH_LIMIT 16u", self.http_api)
+        self.assertIn('"has_cursor"', self.http_api)
+        self.assertIn("has_cursor_value > 1u", self.http_api)
         self.assertIn("info_generation", self.http_api)
 
     def test_android_reads_all_batch_pages_and_migrates_raw_metadata(self):
@@ -190,7 +194,8 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("/measurements?has_cursor=", self.android_main)
         self.assertIn("for (int page = 0; page < 16; page++)", self.android_main)
         self.assertIn("rawSequenceGapDetected", self.android_main)
-        self.assertIn("super(c, \"islam_detector.db\", null, 3)", self.android_main)
+        self.assertIn("super(c, \"islam_detector.db\", null, 4)", self.android_main)
+        self.assertIn("UNIQUE(sequence, device_timestamp_us, device_info_generation)", self.android_main)
         self.assertIn("temperature_centi_c", self.android_main)
         self.assertIn("device_info_generation", self.android_main)
         self.assertIn("rawCursorValid", self.android_main)
