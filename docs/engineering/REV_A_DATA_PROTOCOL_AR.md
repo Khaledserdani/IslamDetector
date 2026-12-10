@@ -422,3 +422,26 @@ CRC يحسب من VERSION حتى آخر عينة، ولا يشمل SYNC أو ب�
 - واجهة ADS7054 التسلسلية ليست واجهة ADS8861؛ دعم metadata لا يعني أن PIO driver الحالي يدعمه.
 
 [CI #2123](https://github.com/Khaledserdani/IslamDetector/actions/runs/46150043671)
+
+## 9.16 نقل دفعات RAW16 إلى Android مع كشف الفجوات — 2026-12-10
+
+أضيف مسار HTTP منفصل للعينات الخام لأن `GET /status` يعرض أحدث Sweep فقط ولا يصلح وحده لجمع كل Sweeps عند معدل أعلى من معدل polling:
+
+- `GET /measurements?after_sequence=N&limit=16` يعيد صفحة مرتبة من الإطارات المقبولة بعد N.
+- `limit` المسموح من 1 إلى 16؛ الافتراضي 16. كل صفحة تستخدم HTTP chunked response لتجنب تجميع JSON كبير داخل ذاكرة/مكدس الخادم.
+- ESP32 يحتفظ بحلقة تاريخية من 256 `rev_a_session_measurement_t`؛ عند امتلائها يستبدل الأقدم ويزيد عداد overwrite.
+- الرد يحتوي `after_sequence` و`latest_sequence` و`count` و`more_available` و`gap_detected` و`info_generation` ومصفوفة `measurements`.
+- كل عنصر يحمل `raw_sequence` و`raw_timestamp_us` و`raw_info_generation` وprofile/CRC/flags/pulse metadata وsentinel fields للجهد/التيار/الحرارة و`raw_valid_mask` و`raw_samples[0..7]`.
+- `gap_detected=true` إذا تم تجاوز تسلسل بعد المؤشر، أو إذا امتلأت الحلقة وتم استبدال عناصر قبل أول قراءة للعميل. هذا تنبيه فقد، وليس محاولة لإعادة بناء عينات مفقودة.
+- الحلقة تُصفّر عند فقد/تجديد DEVICE_INFO، وكل عنصر يجب أن يطابق `info_generation` الحالي. Android يتحقق من الجيل بين /status والدفعات قبل حفظها.
+- Android يطلب صفحات متتالية بحد أقصى 16 صفحة في دورة polling، ويخزن RAW16 في جدول مستقل `raw_sweeps` (SQLite schema v3) مع metadata والـsentinels. CSV يصدّر صفوف RAW منفصلة عن readings التحليلية.
+- مؤشر Android لا يتقدم بعد فشل كتابة SQLite؛ ينتظر اكتمال كتابات الصفحة ويعيد الطلب انطلاقاً من آخر سجل محفوظ. رفض البيانات غير الصالحة لا يحوّلها إلى قراءة تحليلية.
+
+**ميزانية الاحتفاظ (حسابية لا مقاسة):** 256 Sweep ÷ 100 Sweep/s = 2.56s تقريباً. مع polling كل 2s توجد مهلة اسمية 0.56s فقط للتأخر/إعادة الاتصال. إذا تجاوز المصدر 128Hz أو تأخر العميل أكثر من مدة الحلقة، يمكن أن تظهر `gap_detected=true`؛ يلزم حينها زيادة الحلقة أو استخدام stream أكثر مباشرة بعد قياس الذاكرة ومعدل البيانات.
+
+**حدود مهمة:**
+- /measurements ينقل البيانات الخام ولا يفعّل `measurement_available`.
+- `signal` و`confidence` و`depth_cm` تبقى null، و`measurement_available=false`.
+- لا ADC أو TX حقيقي في الوضع الافتراضي: DEVICE_INFO يظل ADC_NONE وبوابات capture/physical TX تظل مغلقة.
+- هذا وصف لتنفيذ المصدر؛ لا يوجد CI ناجح على HEAD الذي أضافه حتى الآن، ولا اختبار UART/HTTP أو Android على لوحات فعلية.
+
