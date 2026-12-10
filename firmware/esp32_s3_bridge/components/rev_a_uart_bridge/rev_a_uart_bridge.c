@@ -162,6 +162,16 @@ static void parser_frame_callback(void *ctx, const rev_a_frame_t *frame) {
             if (s_measurement_queue == NULL || xQueueSend(s_measurement_queue, &item, 0) != pdTRUE)
                 status_add(&s_status.dropped_measurements, 1u);
             else status_add(&s_status.accepted_measurements, 1u);
+        } else if (result == REV_A_SESSION_DUPLICATE_MEASUREMENT) {
+            status_add(&s_status.duplicate_measurements, 1u);
+        } else if (result == REV_A_SESSION_SEQUENCE_RESET) {
+            /* RP2040 rebooted or the producer sequence moved backwards.
+             * Discard old-generation history and require fresh DEVICE_INFO. */
+            status_set_device_info(NULL, 0u);
+            status_add(&s_status.measurement_sequence_resets, 1u);
+            s_info_request_sent = false;
+            s_last_info_request_tick = 0u;
+            ESP_LOGW(TAG, "Measurement sequence rolled backwards; cleared history and requesting fresh DEVICE_INFO");
         }
         status_set_parser_counters();
     }
