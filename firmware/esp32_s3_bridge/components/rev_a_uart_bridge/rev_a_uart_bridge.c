@@ -176,17 +176,21 @@ static void measurement_consumer_task(void *arg) {
         }
         if (!s_running) break;
         if (xSemaphoreTake(s_history_mutex, portMAX_DELAY) == pdTRUE) {
+            bool measurement_is_current = false;
             portENTER_CRITICAL(&s_status_mux);
             if (s_status.device_info_valid &&
                 measurement.info_generation == s_status.device_info_generation) {
                 s_status.latest_measurement = measurement;
                 s_status.latest_measurement_valid = true;
                 ++s_status.consumed_measurements;
-                rev_a_measurement_history_push(&s_measurement_history, &measurement);
+                measurement_is_current = true;
             } else {
                 ++s_status.stale_queued_measurements;
             }
             portEXIT_CRITICAL(&s_status_mux);
+            if (measurement_is_current) {
+                rev_a_measurement_history_push(&s_measurement_history, &measurement);
+            }
             xSemaphoreGive(s_history_mutex);
         } else {
             status_add(&s_status.dropped_measurements, 1u);
