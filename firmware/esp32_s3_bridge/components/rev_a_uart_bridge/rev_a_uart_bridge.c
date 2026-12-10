@@ -3,6 +3,7 @@
 #include <string.h>
 #include "driver/uart.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -307,6 +308,9 @@ esp_err_t rev_a_uart_bridge_start(const rev_a_uart_bridge_config_t *cfg) {
                        UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     if (err != ESP_OK) { release_resources(true); return err; }
     (void)uart_flush_input(s_uart_port);
+    s_status.measurement_session_id =
+        ((uint64_t)esp_random() << 32) | (uint64_t)esp_random();
+    if (s_status.measurement_session_id == 0u) s_status.measurement_session_id = 1u;
     s_initialized = true; s_running = true; status_set_running(true);
     if (xTaskCreate(rev_a_uart_task, "rev_a_uart", stack, NULL, priority, &s_task) != pdPASS) {
         release_resources(true); return ESP_ERR_NO_MEM;
