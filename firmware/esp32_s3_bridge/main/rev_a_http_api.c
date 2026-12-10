@@ -113,16 +113,16 @@ static esp_err_t measurements_get_handler(httpd_req_t *request) {
     bool more_available = false;
     uint32_t latest_sequence = 0u;
     uint32_t info_generation = 0u;
+    const size_t count = rev_a_uart_bridge_copy_measurements_after(
+        has_cursor_value != 0u, after_sequence, items, (size_t)limit, &gap_detected,
+        &more_available, &latest_sequence, &info_generation);
     rev_a_uart_bridge_status_t bridge_status;
     rev_a_uart_bridge_get_status(&bridge_status);
-    if (!bridge_status.running ||
+    if (!bridge_status.running || !bridge_status.device_info_valid ||
         bridge_status.device_info_generation != info_generation) {
         return send_json(request, "409 Conflict",
             "{\"accepted\":false,\"reason\":\"DEVICE_INFO_SESSION_CHANGED\"}");
     }
-    const size_t count = rev_a_uart_bridge_copy_measurements_after(
-        has_cursor_value != 0u, after_sequence, items, (size_t)limit, &gap_detected,
-        &more_available, &latest_sequence, &info_generation);
 
     httpd_resp_set_type(request, "application/json");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
