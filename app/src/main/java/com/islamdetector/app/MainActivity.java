@@ -53,7 +53,10 @@ public class MainActivity extends Activity {
     private long lastSavedAt = 0;
     private volatile long lastQueuedRawSequence = 0L;
     private volatile long lastQueuedRawTimestamp = -1L;
+    private volatile boolean rawCursorValid = false;
     private volatile long lastPersistedRawSequence = 0L;
+    private volatile boolean lastPersistedRawCursorValid = false;
+    private volatile long lastPersistedRawInfoGeneration = -1L;
     private volatile long lastPersistedRawTimestamp = -1L;
     private volatile boolean rawPersistenceBlocked = false;
     private volatile boolean rawSequenceGapDetected = false;
@@ -324,6 +327,7 @@ public class MainActivity extends Activity {
         if (rawPersistenceBlocked) {
             lastQueuedRawSequence = lastPersistedRawSequence;
             lastQueuedRawTimestamp = lastPersistedRawTimestamp;
+            rawCursorValid = lastPersistedRawCursorValid;
             rawPersistenceBlocked = false;
         }
         final boolean infoValid = status.optBoolean("device_info_valid", false);
@@ -338,16 +342,26 @@ public class MainActivity extends Activity {
         final long deviceInfoGeneration = status.optLong("device_info_generation", 0L);
         final long newestSequence = status.optLong("raw_sequence", 0L);
 
-        long cursor = lastQueuedRawSequence;
-        if (newestSequence < cursor && cursor - newestSequence < 0x80000000L) {
-            cursor = 0L;
+        if (lastPersistedRawInfoGeneration >= 0L &&
+                lastPersistedRawInfoGeneration != deviceInfoGeneration) {
+            rawCursorValid = false;
             lastQueuedRawSequence = 0L;
             lastQueuedRawTimestamp = -1L;
+        }
+        long cursor = rawCursorValid ? lastQueuedRawSequence : 0L;
+        if (rawCursorValid && newestSequence < cursor &&
+                cursor - newestSequence < 0x80000000L) {
+            rawCursorValid = false;
+            lastQueuedRawSequence = 0L;
+            lastQueuedRawTimestamp = -1L;
+            cursor = 0L;
         }
 
         for (int page = 0; page < 16; page++) {
             try {
-                String url = host + "/measurements?after_sequence=" + cursor + "&limit=16";
+                String url = host + "/measurements?has_cursor=" +
+                        (rawCursorValid ? "1" : "0") +
+                        "&after_sequence=" + cursor + "&limit=16";
                 JSONObject batch = requestJson(url, "GET", null);
                 if (batch.optLong("info_generation", -1L) != deviceInfoGeneration) break;
                 JSONArray measurements = batch.optJSONArray("measurements");
@@ -366,7 +380,8 @@ public class MainActivity extends Activity {
                     long itemSequence = item.optLong("raw_sequence", -1L);
                     long itemTimestamp = item.optLong("raw_timestamp_us", -1L);
                     persistRawSweepIfAvailable(item, true, true);
-                    if (lastQueuedRawSequence != itemSequence || lastQueuedRawTimestamp != itemTimestamp) {
+                    if (!rawCursorValid || lastQueuedRawSequence != itemSequence ||
+                            lastQueuedRawTimestamp != itemTimestamp) {
                         rawPersistenceBlocked = true;
                         break;
                     }
@@ -382,7 +397,7 @@ public class MainActivity extends Activity {
                     break;
                 }
                 if (!batch.optBoolean("more_available", false)) break;
-                if (cursor == batch.optLong("after_sequence", cursor)) break;
+                if (rawCursorValid && cursor == batch.optLong("after_sequence", cursor)) break;
             } catch (Exception ignored) {
                 break;
             }
@@ -537,16 +552,18 @@ public class MainActivity extends Activity {
         if (sequence < 0L || deviceTimestampUs < 0L) {
             return "\nبيانات ADC الخام مرفوضة: sequence/timestamp غير صالح";
         }
-        if (sequence == lastQueuedRawSequence && deviceTimestampUs == lastQueuedRawTimestamp) {
+        if (rawCursorValid && sequence == lastQueuedRawSequence &&
+                deviceTimestampUs == lastQueuedRawTimestamp) {
             return "\nآخر Sweep خام: " + sampleCount + " عينات (غير محللة)";
         }
-        if (lastQueuedRawSequence > sequence &&
+        if (rawCursorValid && lastQueuedRawSequence > sequence &&
                 lastQueuedRawSequence - sequence < 0x80000000L) {
             return "\nتم تجاهل Sweep أقدم من المؤشر الحالي";
         }
 
         lastQueuedRawSequence = sequence;
         lastQueuedRawTimestamp = deviceTimestampUs;
+        rawCursorValid = true;
         final int adcModelId = data.optInt("adc_model_id", 0);
         final int sampleFormatId = data.optInt("sample_format_id", 0);
         final int resolutionBits = data.optInt("adc_resolution_bits", 0);
@@ -573,6 +590,8 @@ public class MainActivity extends Activity {
                 if (!rawPersistenceBlocked) {
                     lastPersistedRawSequence = sequence;
                     lastPersistedRawTimestamp = deviceTimestampUs;
+                    lastPersistedRawCursorValid = true;
+                    lastPersistedRawInfoGeneration = deviceInfoGeneration;
                 }
                 runOnUiThread(() -> {
                     if (!destroyed) refreshHistory();
@@ -581,6 +600,7 @@ public class MainActivity extends Activity {
                 rawPersistenceBlocked = true;
                 lastQueuedRawSequence = lastPersistedRawSequence;
                 lastQueuedRawTimestamp = lastPersistedRawTimestamp;
+                rawCursorValid = lastPersistedRawCursorValid;
                 runOnUiThread(() -> {
                     if (!destroyed) toast("تعذر حفظ عينات ADC الخام؛ سيعاد طلب البيانات من آخر سجل محفوظ");
                 });
