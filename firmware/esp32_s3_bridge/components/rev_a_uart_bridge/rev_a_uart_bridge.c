@@ -391,13 +391,15 @@ size_t rev_a_uart_bridge_copy_measurements_after(
     bool *gap_detected_out,
     bool *more_available_out,
     uint32_t *latest_sequence_out,
-    uint32_t *info_generation_out) {
-    if (info_generation_out == NULL || gap_detected_out == NULL ||
-        more_available_out == NULL || latest_sequence_out == NULL ||
-        (capacity > 0u && out == NULL)) {
+    uint32_t *info_generation_out,
+    uint64_t *measurement_session_id_out) {
+    if (info_generation_out == NULL || measurement_session_id_out == NULL ||
+        gap_detected_out == NULL || more_available_out == NULL ||
+        latest_sequence_out == NULL || (capacity > 0u && out == NULL)) {
         return 0u;
     }
     *info_generation_out = 0u;
+    *measurement_session_id_out = 0u;
     if (s_history_mutex == NULL ||
         xSemaphoreTake(s_history_mutex, portMAX_DELAY) != pdTRUE) {
         *gap_detected_out = true;
@@ -407,6 +409,7 @@ size_t rev_a_uart_bridge_copy_measurements_after(
     }
     portENTER_CRITICAL(&s_status_mux);
     *info_generation_out = s_status.device_info_generation;
+    *measurement_session_id_out = s_status.measurement_session_id;
     portEXIT_CRITICAL(&s_status_mux);
     const size_t copied = rev_a_measurement_history_copy_after(
         &s_measurement_history, has_cursor, after_sequence, out, capacity,
