@@ -340,6 +340,7 @@ void rev_a_uart_bridge_get_status(rev_a_uart_bridge_status_t *out) {
 }
 
 size_t rev_a_uart_bridge_copy_measurements_after(
+    bool has_cursor,
     uint32_t after_sequence,
     rev_a_session_measurement_t *out,
     size_t capacity,
@@ -352,7 +353,7 @@ size_t rev_a_uart_bridge_copy_measurements_after(
     portENTER_CRITICAL(&s_status_mux);
     *info_generation_out = s_status.device_info_generation;
     const size_t copied = rev_a_measurement_history_copy_after(
-        &s_measurement_history, after_sequence, out, capacity,
+        &s_measurement_history, has_cursor, after_sequence, out, capacity,
         gap_detected_out, more_available_out, latest_sequence_out);
     portEXIT_CRITICAL(&s_status_mux);
     return copied;
