@@ -8,11 +8,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "rev_a_session.h"
+#include "rev_a_measurement_history.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define REV_A_MEASUREMENT_HISTORY_CAPACITY 256u
-
 typedef struct {
     uart_port_t uart_port;
     int tx_gpio_num; /* Must be taken from the exact ESP32-S3 board schematic. */
