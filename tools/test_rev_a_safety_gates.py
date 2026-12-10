@@ -17,6 +17,8 @@ TX_INTERLOCK_SPEC = ROOT / "docs/engineering/REV_A_TX_INTERLOCK_SPEC_AR.md"
 TX_CURRENT_LIMIT_CANDIDATES = ROOT / "docs/engineering/REV_A_TX_CURRENT_LIMIT_CANDIDATES_AR.md"
 TX_CLAMP_SCHEMATIC = ROOT / "docs/engineering/REV_A_TX_POWER_STAGE_BLOCK_SCHEMATIC_AR.md"
 TX_CLAMP_COMPARISON = ROOT / "docs/engineering/REV_A_TX_CLAMP_COMPARISON_AR.md"
+PINMAP_DRAFT = ROOT / "docs/engineering/REV_A_PINMAP_DRAFT_AR.md"
+ESP32_UART_GUIDE = ROOT / "docs/engineering/REV_A_ESP32_UART_INTEGRATION_AR.md"
 PURCHASE_PLAN = ROOT / "docs/engineering/REV_A_PURCHASE_PLAN_AR.md"
 COIL_STUDY = ROOT / "docs/engineering/COIL_TOPOLOGY_STUDY_AR.md"
 HTTP_POLICY = ROOT / "firmware/esp32_s3_bridge/main/rev_a_http_api_policy.c"
@@ -44,6 +46,8 @@ class RevASafetyGateTests(unittest.TestCase):
         cls.tx_current_limit_candidates = TX_CURRENT_LIMIT_CANDIDATES.read_text(encoding="utf-8")
         cls.tx_clamp_schematic = TX_CLAMP_SCHEMATIC.read_text(encoding="utf-8")
         cls.tx_clamp_comparison = TX_CLAMP_COMPARISON.read_text(encoding="utf-8")
+        cls.pinmap_draft = PINMAP_DRAFT.read_text(encoding="utf-8")
+        cls.esp32_uart_guide = ESP32_UART_GUIDE.read_text(encoding="utf-8")
         cls.purchase_plan = PURCHASE_PLAN.read_text(encoding="utf-8")
         cls.coil_study = COIL_STUDY.read_text(encoding="utf-8")
         cls.http_policy = HTTP_POLICY.read_text(encoding="utf-8")
@@ -146,6 +150,16 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("DD32 ببنية TX/RX منفصلين هو baseline Rev A الحالي", self.coil_study)
         self.assertNotIn("الملف Mono Spiral المشترك هو المسار المعتمد", self.coil_study)
         self.assertIn("Mono Spiral PI 35×35cm/13 لفة/0.60mm بملف T/R مشترك بديل محفوظ للمقارنة", self.coil_study)
+
+    def test_n16r8_module_level_gpio_exclusions_are_documented_without_assigning_uart_pins(self):
+        self.assertIn("ESP32-S3-WROOM-1-N16R8", self.pinmap_draft)
+        for gpio in ("GPIO33–GPIO37", "GPIO0", "GPIO3", "GPIO45", "GPIO46",
+                     "GPIO19", "GPIO20", "GPIO43", "GPIO44"):
+            self.assertIn(gpio, self.pinmap_draft)
+        self.assertIn("CONFIG_REV_A_UART_TX_GPIO=-1", self.pinmap_draft)
+        self.assertIn("CONFIG_REV_A_UART_RX_GPIO=-1", self.pinmap_draft)
+        self.assertIn("default -1", self.kconfig)
+        self.assertIn("GPIO33–GPIO37", self.esp32_uart_guide)
 
     def test_esp32_measurement_queue_has_a_consumer_and_http_exposes_raw_only(self):
         self.assertIn("measurement_consumer_task", self.uart_driver)
