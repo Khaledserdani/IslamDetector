@@ -26,10 +26,7 @@ static TaskHandle_t s_task;
 static TaskHandle_t s_measurement_task;
 static rev_a_parser_t s_parser;
 static rev_a_session_t s_session;
-static rev_a_session_measurement_t s_measurement_history[REV_A_MEASUREMENT_HISTORY_CAPACITY];
-static size_t s_measurement_history_start;
-static size_t s_measurement_history_count;
-static uint32_t s_measurement_history_overwrites;
+static rev_a_measurement_history_t s_measurement_history;
 static uint32_t s_info_retry_ms = DEFAULT_INFO_RETRY_MS;
 static TickType_t s_last_info_request_tick;
 static bool s_info_request_sent;
@@ -65,9 +62,7 @@ static void status_set_device_info(const rev_a_device_info_t *info, uint32_t gen
     /* A new or invalidated ADC identity must never expose a previous sweep. */
     s_status.latest_measurement_valid = false;
     memset(&s_status.latest_measurement, 0, sizeof(s_status.latest_measurement));
-    s_measurement_history_start = 0u;
-    s_measurement_history_count = 0u;
-    s_measurement_history_overwrites = 0u;
+    rev_a_measurement_history_reset(&s_measurement_history);
     portEXIT_CRITICAL(&s_status_mux);
 }
 static void status_set_ack(const rev_a_ack_t *ack) {
@@ -171,18 +166,7 @@ static void measurement_consumer_task(void *arg) {
             measurement.info_generation == s_status.device_info_generation) {
             s_status.latest_measurement = measurement;
             s_status.latest_measurement_valid = true;
-            size_t history_index;
-            if (s_measurement_history_count < REV_A_MEASUREMENT_HISTORY_CAPACITY) {
-                history_index = (s_measurement_history_start + s_measurement_history_count) %
-                    REV_A_MEASUREMENT_HISTORY_CAPACITY;
-                ++s_measurement_history_count;
-            } else {
-                history_index = s_measurement_history_start;
-                s_measurement_history_start =
-                    (s_measurement_history_start + 1u) % REV_A_MEASUREMENT_HISTORY_CAPACITY;
-                ++s_measurement_history_overwrites;
-            }
-            s_measurement_history[history_index] = measurement;
+            rev_a_measurement_history_push(&s_measurement_history, &measurement);
             ++s_status.consumed_measurements;
         } else {
             ++s_status.stale_queued_measurements;
@@ -355,10 +339,6 @@ void rev_a_uart_bridge_get_status(rev_a_uart_bridge_status_t *out) {
     portENTER_CRITICAL(&s_status_mux); *out = s_status; portEXIT_CRITICAL(&s_status_mux);
 }
 
-static bool sequence_after(uint32_t a, uint32_t b) {
-    return (int32_t)(a - b) > 0;
-}
-
 size_t rev_a_uart_bridge_copy_measurements_after(
     uint32_t after_sequence,
     rev_a_session_measurement_t *out,
@@ -367,53 +347,13 @@ size_t rev_a_uart_bridge_copy_measurements_after(
     bool *more_available_out,
     uint32_t *latest_sequence_out,
     uint32_t *info_generation_out) {
-    if ((capacity > 0u && out == NULL) || gap_detected_out == NULL ||
-        more_available_out == NULL || latest_sequence_out == NULL ||
-        info_generation_out == NULL) {
-        return 0u;
-    }
-
-    *gap_detected_out = false;
-    *more_available_out = false;
-    *latest_sequence_out = 0u;
+    if (info_generation_out == NULL) return 0u;
     *info_generation_out = 0u;
-
-    size_t copied = 0u;
     portENTER_CRITICAL(&s_status_mux);
     *info_generation_out = s_status.device_info_generation;
-    if (s_measurement_history_count == 0u) {
-        portEXIT_CRITICAL(&s_status_mux);
-        return 0u;
-    }
-
-    const rev_a_session_measurement_t *oldest =
-        &s_measurement_history[s_measurement_history_start];
-    const size_t newest_index =
-        (s_measurement_history_start + s_measurement_history_count - 1u) %
-        REV_A_MEASUREMENT_HISTORY_CAPACITY;
-    const rev_a_session_measurement_t *newest = &s_measurement_history[newest_index];
-    *latest_sequence_out = newest->raw.sequence;
-
-    if ((after_sequence == 0u && s_measurement_history_overwrites != 0u) ||
-        (after_sequence != 0u &&
-         sequence_after(oldest->raw.sequence, after_sequence + 1u))) {
-        *gap_detected_out = true;
-    }
-
-    for (size_t i = 0u; i < s_measurement_history_count; ++i) {
-        const size_t index =
-            (s_measurement_history_start + i) % REV_A_MEASUREMENT_HISTORY_CAPACITY;
-        const rev_a_session_measurement_t *item = &s_measurement_history[index];
-        if (after_sequence != 0u && !sequence_after(item->raw.sequence, after_sequence)) {
-            continue;
-        }
-        if (copied >= capacity) {
-            *more_available_out = true;
-            break;
-        }
-        out[copied++] = *item;
-    }
+    const size_t copied = rev_a_measurement_history_copy_after(
+        &s_measurement_history, after_sequence, out, capacity,
+        gap_detected_out, more_available_out, latest_sequence_out);
     portEXIT_CRITICAL(&s_status_mux);
     return copied;
 }
-
