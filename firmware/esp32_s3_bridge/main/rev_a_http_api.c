@@ -95,9 +95,12 @@ static bool parse_query_u32(httpd_req_t *request, const char *name,
 
 static esp_err_t measurements_get_handler(httpd_req_t *request) {
     uint32_t after_sequence = 0u;
+    uint32_t has_cursor_value = 0u;
     uint32_t limit = REV_A_HTTP_BATCH_LIMIT;
     if (!parse_query_u32(request, "after_sequence", 0u, &after_sequence) ||
+        !parse_query_u32(request, "has_cursor", 0u, &has_cursor_value) ||
         !parse_query_u32(request, "limit", REV_A_HTTP_BATCH_LIMIT, &limit) ||
+        has_cursor_value > 1u ||
         limit == 0u || limit > REV_A_HTTP_BATCH_LIMIT) {
         return send_json(request, "400 Bad Request",
             "{\"accepted\":false,\"reason\":\"INVALID_CURSOR_OR_LIMIT\"}");
@@ -109,7 +112,7 @@ static esp_err_t measurements_get_handler(httpd_req_t *request) {
     uint32_t latest_sequence = 0u;
     uint32_t info_generation = 0u;
     const size_t count = rev_a_uart_bridge_copy_measurements_after(
-        after_sequence, items, (size_t)limit, &gap_detected,
+        has_cursor_value != 0u, after_sequence, items, (size_t)limit, &gap_detected,
         &more_available, &latest_sequence, &info_generation);
 
     httpd_resp_set_type(request, "application/json");
@@ -117,9 +120,10 @@ static esp_err_t measurements_get_handler(httpd_req_t *request) {
     char chunk[640];
     int written = snprintf(
         chunk, sizeof(chunk),
-        "{\"after_sequence\":%lu,\"latest_sequence\":%lu,"
+        "{\"has_cursor\":%s,\"after_sequence\":%lu,\"latest_sequence\":%lu,"
         "\"gap_detected\":%s,\"more_available\":%s,"
         "\"info_generation\":%lu,\"count\":%u,\"measurements\":[",
+        has_cursor_value != 0u ? "true" : "false",
         (unsigned long)after_sequence,
         (unsigned long)latest_sequence,
         gap_detected ? "true" : "false",
