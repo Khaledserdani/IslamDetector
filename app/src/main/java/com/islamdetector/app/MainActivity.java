@@ -24,8 +24,10 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
@@ -51,6 +53,9 @@ public class MainActivity extends Activity {
     private long lastSavedAt = 0;
     private volatile long lastQueuedRawSequence = 0L;
     private volatile long lastQueuedRawTimestamp = -1L;
+    private volatile long lastPersistedRawSequence = 0L;
+    private volatile long lastPersistedRawTimestamp = -1L;
+    private volatile boolean rawPersistenceBlocked = false;
     private volatile boolean rawSequenceGapDetected = false;
     private DetectorDb db;
 
@@ -314,6 +319,12 @@ public class MainActivity extends Activity {
     }
 
     private void fetchRawMeasurementBatches(String host, JSONObject status) {
+        if (!flushStorageWrites()) return;
+        if (rawPersistenceBlocked) {
+            lastQueuedRawSequence = lastPersistedRawSequence;
+            lastQueuedRawTimestamp = lastPersistedRawTimestamp;
+            rawPersistenceBlocked = false;
+        }
         final boolean infoValid = status.optBoolean("device_info_valid", false);
         final boolean adcPresent = status.optBoolean("adc_present", false);
         if (!infoValid || !adcPresent) return;
@@ -351,14 +362,42 @@ public class MainActivity extends Activity {
                     item.put("adc_input_mode_id", inputModeId);
                     item.put("adc_vref_uv", vrefUv);
                     item.put("device_info_generation", deviceInfoGeneration);
+                    long itemSequence = item.optLong("raw_sequence", -1L);
+                    long itemTimestamp = item.optLong("raw_timestamp_us", -1L);
                     persistRawSweepIfAvailable(item, true, true);
-                    cursor = item.optLong("raw_sequence", cursor);
+                    if (lastQueuedRawSequence != itemSequence || lastQueuedRawTimestamp != itemTimestamp) {
+                        rawPersistenceBlocked = true;
+                        break;
+                    }
+                    cursor = itemSequence;
+                }
+                if (!flushStorageWrites()) {
+                    rawPersistenceBlocked = true;
+                    break;
+                }
+                if (rawPersistenceBlocked) {
+                    lastQueuedRawSequence = lastPersistedRawSequence;
+                    lastQueuedRawTimestamp = lastPersistedRawTimestamp;
+                    break;
                 }
                 if (!batch.optBoolean("more_available", false)) break;
                 if (cursor == batch.optLong("after_sequence", cursor)) break;
             } catch (Exception ignored) {
                 break;
             }
+        }
+    }
+
+    private boolean flushStorageWrites() {
+        final CountDownLatch barrier = new CountDownLatch(1);
+        try {
+            storage.execute(barrier::countDown);
+            return barrier.await(2500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 
@@ -494,9 +533,15 @@ public class MainActivity extends Activity {
 
         final long sequence = data.optLong("raw_sequence", -1L);
         final long deviceTimestampUs = data.optLong("raw_timestamp_us", -1L);
-        if (sequence < 0L || deviceTimestampUs < 0L ||
-                (sequence == lastQueuedRawSequence && deviceTimestampUs == lastQueuedRawTimestamp)) {
+        if (sequence < 0L || deviceTimestampUs < 0L) {
+            return "\nبيانات ADC الخام مرفوضة: sequence/timestamp غير صالح";
+        }
+        if (sequence == lastQueuedRawSequence && deviceTimestampUs == lastQueuedRawTimestamp) {
             return "\nآخر Sweep خام: " + sampleCount + " عينات (غير محللة)";
+        }
+        if (lastQueuedRawSequence > sequence &&
+                lastQueuedRawSequence - sequence < 0x80000000L) {
+            return "\nتم تجاهل Sweep أقدم من المؤشر الحالي";
         }
 
         lastQueuedRawSequence = sequence;
