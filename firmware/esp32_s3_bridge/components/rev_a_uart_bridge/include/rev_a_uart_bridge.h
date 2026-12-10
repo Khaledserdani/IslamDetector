@@ -28,6 +28,11 @@ typedef struct {
     bool running;
     bool device_info_valid;
     rev_a_device_info_t device_info;
+    uint32_t device_info_generation;
+    bool latest_measurement_valid;
+    rev_a_session_measurement_t latest_measurement;
+    uint32_t consumed_measurements;
+    uint32_t stale_queued_measurements;
     uint32_t rx_bytes;
     uint32_t parser_rejections;
     uint32_t parser_discarded_bytes;
