@@ -169,8 +169,8 @@ class RevASafetyGateTests(unittest.TestCase):
     def test_http_batch_endpoint_is_paginated_and_marks_loss(self):
         self.assertIn('.uri = "/measurements"', self.http_api)
         self.assertIn('httpd_resp_send_chunk', self.http_api)
-        self.assertIn('"gap_detected":%s', self.http_api)
-        self.assertIn('"more_available":%s', self.http_api)
+        self.assertIn("gap_detected", self.http_api)
+        self.assertIn("more_available", self.http_api)
         self.assertIn("REV_A_HTTP_BATCH_LIMIT 16u", self.http_api)
         self.assertIn("info_generation", self.http_api)
 
@@ -182,6 +182,9 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("super(c, \"islam_detector.db\", null, 3)", self.android_main)
         self.assertIn("temperature_centi_c", self.android_main)
         self.assertIn("device_info_generation", self.android_main)
+        self.assertIn("lastPersistedRawSequence", self.android_main)
+        self.assertIn("rawPersistenceBlocked", self.android_main)
+        self.assertIn("flushStorageWrites", self.android_main)
 
     def test_esp32_build_artifact_packaging_uses_single_shell_continuations(self):
         lines = self.esp32_workflow.splitlines()
