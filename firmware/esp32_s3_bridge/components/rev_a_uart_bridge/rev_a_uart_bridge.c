@@ -156,11 +156,12 @@ static void parser_frame_callback(void *ctx, const rev_a_frame_t *frame) {
 static void measurement_consumer_task(void *arg) {
     (void)arg;
     for (;;) {
+        if (!s_running) break;
         rev_a_session_measurement_t measurement;
         if (xQueueReceive(s_measurement_queue, &measurement, pdMS_TO_TICKS(100)) != pdTRUE) {
-            if (!s_running) break;
             continue;
         }
+        if (!s_running) break;
         portENTER_CRITICAL(&s_status_mux);
         if (s_status.device_info_valid &&
             measurement.info_generation == s_status.device_info_generation) {
@@ -226,13 +227,9 @@ static void rev_a_uart_task(void *arg) {
     const TickType_t t = pdMS_TO_TICKS(s_info_retry_ms == 0u ? DEFAULT_INFO_RETRY_MS : s_info_retry_ms);
     const TickType_t retry = t == 0u ? 1u : t;
     for (;;) {
-        if (!s_running) {
-            /* stop() owns task deletion; suspension avoids a self-delete race. */
-            vTaskSuspend(NULL);
-            continue;
-        }
+        if (!s_running) break;
         uart_event_t event;
-        if (xQueueReceive(s_event_queue, &event, pdMS_TO_TICKS(100)) == pdTRUE) {
+        if (xQueueReceive(s_event_queue, &event, pdMS_TO_TICKS(100)) == pdTRUE && s_running) {
             switch (event.type) {
                 case UART_DATA: drain_uart_rx(); break;
                 case UART_FIFO_OVF:
@@ -249,10 +246,21 @@ static void rev_a_uart_task(void *arg) {
                 request_device_info();
         }
     }
+    s_task = NULL;
+    vTaskDelete(NULL);
 }
-static void release_resources(bool installed) {
+static void wait_for_tasks_to_exit(void) {
+    /* UART and measurement tasks are bounded by their 100ms queue waits. */
+    for (unsigned i = 0u; i < 30u && (s_task != NULL || s_measurement_task != NULL); ++i) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    /* A stuck task is a controlled shutdown failure; delete only after the grace period. */
     if (s_measurement_task != NULL) { vTaskDelete(s_measurement_task); s_measurement_task = NULL; }
     if (s_task != NULL) { vTaskDelete(s_task); s_task = NULL; }
+}
+static void release_resources(bool installed) {
+    s_running = false;
+    wait_for_tasks_to_exit();
     if (installed) (void)uart_driver_delete(s_uart_port);
     if (s_measurement_queue != NULL) { vQueueDelete(s_measurement_queue); s_measurement_queue = NULL; }
     if (s_tx_mutex != NULL) { vSemaphoreDelete(s_tx_mutex); s_tx_mutex = NULL; }
@@ -322,8 +330,7 @@ esp_err_t rev_a_uart_bridge_stop(void) {
         s_running = false; xSemaphoreGive(s_tx_mutex);
     } else s_running = false;
     status_set_running(false);
-    if (s_measurement_task != NULL) { vTaskDelete(s_measurement_task); s_measurement_task = NULL; }
-    if (s_task != NULL) { vTaskDelete(s_task); s_task = NULL; }
+    wait_for_tasks_to_exit();
     const esp_err_t err = uart_driver_delete(s_uart_port);
     s_event_queue = NULL;
     if (s_measurement_queue != NULL) { vQueueDelete(s_measurement_queue); s_measurement_queue = NULL; }
