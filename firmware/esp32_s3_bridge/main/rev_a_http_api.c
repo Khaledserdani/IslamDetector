@@ -1,6 +1,7 @@
 #include "sdkconfig.h"
 #include "rev_a_http_api.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,8 +90,9 @@ static bool parse_query_u32(httpd_req_t *request, const char *name,
     if (err == ESP_ERR_NOT_FOUND) return true;
     if (err != ESP_OK || value[0] == '\0' || value[0] == '-') return false;
     char *end = NULL;
+    errno = 0;
     unsigned long parsed = strtoul(value, &end, 10);
-    if (end == value || *end != '\0' || parsed > UINT32_MAX) return false;
+    if (errno == ERANGE || end == value || *end != '\0' || parsed > UINT32_MAX) return false;
     *value_out = (uint32_t)parsed;
     return true;
 }
