@@ -38,6 +38,8 @@ static esp_err_t status_get_handler(httpd_req_t *request) {
     device_status.uart_running = bridge_status.running;
     device_status.device_info_valid =
         bridge_status.running && bridge_status.device_info_valid;
+    device_status.measurement_session_id =
+        bridge_status.running ? bridge_status.measurement_session_id : 0u;
     if (device_status.device_info_valid) {
         device_status.adc_model_id = bridge_status.device_info.adc_model_id;
         device_status.sample_format_id = bridge_status.device_info.sample_format_id;
@@ -111,6 +113,13 @@ static esp_err_t measurements_get_handler(httpd_req_t *request) {
     bool more_available = false;
     uint32_t latest_sequence = 0u;
     uint32_t info_generation = 0u;
+    rev_a_uart_bridge_status_t bridge_status;
+    rev_a_uart_bridge_get_status(&bridge_status);
+    if (!bridge_status.running ||
+        bridge_status.device_info_generation != info_generation) {
+        return send_json(request, "409 Conflict",
+            "{\"accepted\":false,\"reason\":\"DEVICE_INFO_SESSION_CHANGED\"}");
+    }
     const size_t count = rev_a_uart_bridge_copy_measurements_after(
         has_cursor_value != 0u, after_sequence, items, (size_t)limit, &gap_detected,
         &more_available, &latest_sequence, &info_generation);
@@ -120,10 +129,13 @@ static esp_err_t measurements_get_handler(httpd_req_t *request) {
     char chunk[640];
     int written = snprintf(
         chunk, sizeof(chunk),
-        "{\"has_cursor\":%s,\"after_sequence\":%lu,\"latest_sequence\":%lu,"
+        "{\"has_cursor\":%s,\"measurement_session_id\":\"%08lx%08lx\","
+        "\"after_sequence\":%lu,\"latest_sequence\":%lu,"
         "\"gap_detected\":%s,\"more_available\":%s,"
         "\"info_generation\":%lu,\"count\":%u,\"measurements\":[",
         has_cursor_value != 0u ? "true" : "false",
+        (unsigned long)(uint32_t)(bridge_status.measurement_session_id >> 32),
+        (unsigned long)(uint32_t)bridge_status.measurement_session_id,
         (unsigned long)after_sequence,
         (unsigned long)latest_sequence,
         gap_detected ? "true" : "false",
