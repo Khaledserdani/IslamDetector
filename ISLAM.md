@@ -2334,3 +2334,16 @@ APK واحد يشمل الكشف والمختبر والأرشيف والمحا�
 - CI #2151 ناجح على SHA 782731a فقط؛ لا CI حديث على HEAD 96247e6. لا نعتبر التعديلات الحالية compiled/tested حتى run جديد.
 - لا UART/SoftAP loopback أو قياس توقيت فعلي/lock latency. ولا ADC أو قياسات DD32/AFE/TX. لا KiCad/BOM/Gerber/PCBA. المخزون صفر.
 - الجاهزية: NOT READY FOR FABRICATION. المرجع التفصيلي: docs/PROJECT_CHECKPOINT_AR.md وdocs/engineering/REV_A_MANUFACTURING_READINESS_2026-12-10_AR.md.
+
+
+## متابعة Rev A — 2026-12-10 (Producer Sequence Epoch + HTTP Session Snapshot)
+
+- HEAD قبل تحديث السجل: 246561eda59b6d58ee73ae7b382b74fe6169e241؛ التغييرات الإضافية في التوثيق على فرع hardware/rev-a-measurement-design فقط.
+- أضيفت atomic history session ID إلى API نسخ القياسات؛ endpoint /measurements يرفض 409 إذا تغيرت bridge session بين أخذ history snapshot وقراءة status، فلا ينسب صفحة قديمة لجلسة جديدة.
+- session decoder يتتبع producer sequence: يقبل rollover الطبيعي UINT32_MAX->0، يرفض duplicate، وعند backwards jump يبطل DEVICE_INFO ويمسح history ويطلب GET_INFO جديداً. counters جديدة: duplicate_measurements وmeasurement_sequence_resets.
+- اختبارات C تغطي rollover وduplicate وproducer reset؛ source guards تغطي الاستجابة ومسار إعادة طلب DEVICE_INFO. لم تُشغّل محلياً أو على CI بعد.
+- قيد معروف: لا يمكن كشف reset من دون وصول MEASUREMENT لاحق؛ بروتوكول مستقبلي يحتاج boot nonce/heartbeat لتغطية انقطاع الإرسال دون قياسات.
+- لا CI على HEAD 246561e أو التغييرات اللاحقة؛ آخر نجاح #2151 على 782731a فقط.
+- PR #6 مغلق وغير مدمج؛ PR #7 مفتوح Draft. الفرع 824 ahead و34 behind main. لا دمج أو rebase.
+- لم تُختبر أي لوحة فعلية، ولا ADC capture أو UART loopback أو reset test، ولا قياسات DD32/AFE/TX. المخزون صفر.
+- لا ملفات تصنيع KiCad/PCB/BOM/Gerber/PCBA/assembly؛ Rev A غير جاهز للتصنيع.
