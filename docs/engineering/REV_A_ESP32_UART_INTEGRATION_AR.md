@@ -202,3 +202,14 @@ https://docs.espressif.com/projects/esp-idf/en/release-v5.4/esp32s3/get-started/
 المرجع: [ESP32-S3-WROOM-1/WROOM-1U Datasheet v1.8](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf)، و[Espressif ESP32-S3 Hardware Design Guidelines](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/schematic-checklist.html).
 
 لا يتغير قرار Kconfig: UART disabled وGPIO TX/RX=-1 حتى مراجعة لوحة محددة ونجاح continuity وloopback 3.3V منخفض الجهد.
+
+
+## استعادة producer sequence بعد إعادة تشغيل RP2040
+
+طبقة `rev_a_session` تتبع آخر sequence صالح في جلسة ADC:
+- تقبل modular forward increments بما فيها rollover الطبيعي `UINT32_MAX → 0`.
+- ترفض duplicate sequence.
+- عند backward jump غير مفسر، ترجع `REV_A_SESSION_SEQUENCE_RESET` وتبطل DEVICE_INFO. جسر ESP32 يمسح history، يزيد `measurement_sequence_resets`، ويعيد طلب GET_INFO.
+- لا يخلط هذا بين sequence gap عادي وبين producer reset؛ gap أمامي يُسجل في measurement history.
+
+هذه معالجة برمجية لحالة اكتشافها عند وصول القياس التالي. لا تكشف وحدها reset حدث أثناء عدم إرسال القياسات؛ يلزم boot nonce/heartbeat في إصدار بروتوكول لاحق إذا أصبح الالتقاط مستمراً. اختبر reset فعلياً على RP2040 متصل بـESP32 قبل اعتمادها ميدانياً.
