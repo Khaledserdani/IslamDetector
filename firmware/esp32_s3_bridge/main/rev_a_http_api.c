@@ -44,6 +44,7 @@ static esp_err_t status_get_handler(httpd_req_t *request) {
         device_status.adc_resolution_bits = bridge_status.device_info.adc_resolution_bits;
         device_status.adc_input_mode_id = bridge_status.device_info.adc_input_mode_id;
         device_status.adc_vref_uv = bridge_status.device_info.adc_vref_uv;
+        device_status.device_info_generation = bridge_status.device_info_generation;
     }
     if (device_status.device_info_valid && bridge_status.latest_measurement_valid &&
         bridge_status.latest_measurement.info_generation == bridge_status.device_info_generation) {
