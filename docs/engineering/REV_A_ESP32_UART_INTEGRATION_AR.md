@@ -187,3 +187,18 @@ https://docs.espressif.com/projects/esp-idf/en/release-v5.4/esp32s3/get-started/
 - ESP32-S3 build-only artifact ID `15131466287`، الحجم 118,806 bytes؛ build وimage_info ناجحان، لكنه غير معتمد للتفليش.
 - هذه إعادة تحقق برمجية للتوثيق؛ لا تضيف أي إثبات UART/SoftAP/ADC على العتاد.
 - [CI #2117](https://github.com/Khaledserdani/IslamDetector/actions/runs/45844798196)
+
+
+## قيود GPIO لوحدة N16R8 — مرجع مراجعة قبل تفعيل الجسر
+
+إذا كانت الوحدة المركبة فعلياً هي ESP32-S3-WROOM-1-N16R8 أو WROOM-1U-N16R8، فالداتا شيت الرسمية v1.8 تصف 16MB QSPI Flash و8MB Octal-PSRAM. هذه مواصفات module conditional، ولا تثبت نوع لوحة التطوير أو توصيلاتها الخارجية.
+
+- تعامل مع GPIO33–GPIO37 على أنها غير متاحة لوظائف UART/GPIO العامة في إصدار Octal-PSRAM R8؛ GPIO35–GPIO37 مذكورة صراحةً في pin table أنها غير متاحة في وحدات Octal-PSRAM.
+- تجنب GPIO0/3/45/46 لـUART؛ لها أدوار strap/boot/VDD_SPI/JTAG.
+- لا تستخدم GPIO19/20 إذا كانت واجهة USB D−/D+ مطلوبة.
+- أبق GPIO43/44 للـUART0 console ما لم يثبت schematic اللوحة أنهما غير محجوزتين. مشروع Rev A يستخدم UART1 افتراضياً.
+- لا تستنتج GPIO من SoC datasheet وحده؛ مخطط لوحة التطوير ورقم مراجعتها يحددان الأرجل الخارجة وما يتصل بها من USB-UART/LED/زر boot/مكونات أخرى.
+
+المرجع: [ESP32-S3-WROOM-1/WROOM-1U Datasheet v1.8](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf)، و[Espressif ESP32-S3 Hardware Design Guidelines](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/schematic-checklist.html).
+
+لا يتغير قرار Kconfig: UART disabled وGPIO TX/RX=-1 حتى مراجعة لوحة محددة ونجاح continuity وloopback 3.3V منخفض الجهد.
