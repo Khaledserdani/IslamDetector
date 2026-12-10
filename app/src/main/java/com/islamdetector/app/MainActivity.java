@@ -569,17 +569,19 @@ public class MainActivity extends Activity {
                         profileId, profileCrc32, flags, pulseWidthNs, pulseRateHz,
                         supplyMv, txCurrentMa, temperatureCentiC,
                         validMask, sampleCount, rawSamplesJson);
+                if (!rawPersistenceBlocked) {
+                    lastPersistedRawSequence = sequence;
+                    lastPersistedRawTimestamp = deviceTimestampUs;
+                }
                 runOnUiThread(() -> {
                     if (!destroyed) refreshHistory();
                 });
             } catch (RuntimeException e) {
+                rawPersistenceBlocked = true;
+                lastQueuedRawSequence = lastPersistedRawSequence;
+                lastQueuedRawTimestamp = lastPersistedRawTimestamp;
                 runOnUiThread(() -> {
-                    if (lastQueuedRawSequence == sequence &&
-                            lastQueuedRawTimestamp == deviceTimestampUs) {
-                        lastQueuedRawSequence = 0L;
-                        lastQueuedRawTimestamp = Long.MIN_VALUE;
-                    }
-                    if (!destroyed) toast("تعذر حفظ عينات ADC الخام");
+                    if (!destroyed) toast("تعذر حفظ عينات ADC الخام؛ سيعاد طلب البيانات من آخر سجل محفوظ");
                 });
             }
         });
