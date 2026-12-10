@@ -2306,3 +2306,18 @@ APK واحد يشمل الكشف والمختبر والأرشيف والمحا�
 - PR #6 مغلق وغير مدمج؛ PR #7 مفتوح Draft. لا merge/rebase ولا تعديل main.
 - لا مخزون إلكتروني مؤكد ولا قياسات مادية. لا KiCad/BOM/Gerbers/PCBA/تعليمات تجميع نهائية. لا توصل TX أو ملف البحث قبل تصميم الحماية وقياسات الحمل/الاستعادة.
 - نقطة الحفظ التفصيلية: docs/engineering/REV_A_MANUFACTURING_READINESS_2026-12-10_AR.md.
+
+
+## متابعة Rev A — 2026-12-10 (تحديث بعد Batch RAW16)
+
+- HEAD الحالي على فرع العمل: c6a30386b2c19207750ad7a4d1f4268c57287453. الفرع 795 ahead و34 behind main؛ لا مزامنة أو merge/rebase تلقائي.
+- PR #6 مغلق وغير مدمج، وPR #7 مفتوح Draft. لا دمج.
+- CI #2151 / run ID 47343800978 نجاح 4/4 على SHA 782731a فقط؛ لا يوجد CI حديث مثبت على HEAD c6a303. لا تنسب Artifacts القديمة للرأس الحالي.
+- ESP32: FreeRTOS consumer لطابور القياسات، bounded history 256، API copy-after-cursor، /measurements batch pages (16 max) مع sequence-gap/overwrite detection وsession ID وinfo_generation.
+- Android: batch cursor reads، SQLite raw_sweeps v5 مع session-aware dedup، migrations v1-v5، وCSV export. /status لم يعد مسار حفظ مباشر للـlatest raw sweep؛ الحفظ يأتي من batch cursor فقط لتجنب إسقاط صفحات وسيطة.
+- أضيفت regression tests للتاريخ الدائري، sequence wrap/gaps، batch HTTP، SQLite migrations وsource safety. تم إصلاح sample-count validation قبل HTTP chunking وquery integer overflow guard.
+- لا يزال CI على HEAD الحالي غائباً؛ التغييرات الحديثة لا تعد ناجحة البناء حتى يثبت تشغيل كامل. لا اختبار UART/HTTP end-to-end فعلي ولا اتصال هاتف/لوحات.
+- بوابات السلامة كما هي: ENABLE_ADS8861_CAPTURE=0؛ ADS8861_HARDWARE_VALIDATED=0؛ REV_A_PHYSICAL_TX_VALIDATED=0؛ DEVICE_INFO=ADC_NONE افتراضياً؛ UART وSoftAP مغلقان افتراضياً وGPIO غير محددة.
+- DD32 TX/RX المنفصل هو baseline. Mono Spiral بديل مقارنة فقط. لا توجد قياسات DCR/L/Q/القطبية/الاقتران أو RX transient/clip-release؛ المخزون المؤكد صفر.
+- لا يوجد KiCad schematic/PCB أو BOM نهائي أو Gerber/Drill أو PCBA أو دليل تجميع. حالة المشروع NOT READY FOR FABRICATION.
+- نقطة الاستئناف التفصيلية: docs/PROJECT_CHECKPOINT_AR.md، وتقرير الجاهزية: docs/engineering/REV_A_MANUFACTURING_READINESS_2026-12-10_AR.md.
