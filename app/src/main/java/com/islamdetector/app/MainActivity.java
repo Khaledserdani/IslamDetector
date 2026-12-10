@@ -503,7 +503,8 @@ public class MainActivity extends Activity {
         } else {
             rp2040State = "UART غير مفعّل";
         }
-        String rawSweepState = persistRawSweepIfAvailable(data, deviceInfoValid, adcPresent);
+        String rawSweepState = data.optBoolean("raw_sweep_available", false)
+                ? "\nSweep خام متاح عبر الجهاز؛ الحفظ المتسلسل يتم من واجهة /measurements" : "";
         String gapState = rawSequenceGapDetected
                 ? "\nتحذير: اكتُشفت فجوة في تسلسل البيانات الخام" : "";
         lastUpdateText.setText("آخر تحديث: " + timeFormat.format(new Date()) +
