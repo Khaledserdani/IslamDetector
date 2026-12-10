@@ -55,6 +55,12 @@ bool rev_a_http_build_status_json(
     const uint32_t adc_vref_uv =
         device_info_valid ? device_status->adc_vref_uv : 0u;
     const bool adc_present = device_info_valid && adc_model_id != 0u;
+    const uint8_t sample_count =
+        device_status != NULL && device_status->raw_sample_count <= 8u
+            ? device_status->raw_sample_count : 0u;
+    const bool raw_sweep_available =
+        device_info_valid && adc_present && device_status->raw_sweep_available &&
+        sample_count > 0u && device_status->raw_valid_mask != 0u;
 
     const char *availability_reason = !uart_running
         ? "UART_DISABLED_OR_STOPPED"
@@ -62,9 +68,11 @@ bool rev_a_http_build_status_json(
             ? "WAITING_FOR_DEVICE_INFO"
             : (!adc_present
                 ? "ADC_NOT_INSTALLED"
-                : "MEASUREMENT_PIPELINE_NOT_IMPLEMENTED"));
+                : (raw_sweep_available
+                    ? "RAW_SWEEP_AVAILABLE_ANALYSIS_NOT_IMPLEMENTED"
+                    : "MEASUREMENT_PIPELINE_NOT_IMPLEMENTED")));
 
-    const int written = snprintf(
+    int written = snprintf(
         buffer,
         buffer_capacity,
         "{\"device\":\"Islam Detector\","
@@ -84,8 +92,18 @@ bool rev_a_http_build_status_json(
         "\"adc_vref_uv\":%lu,"
         "\"device_info_valid\":%s,"
         "\"uart_running\":%s,"
-        "\"measurement_source\":\"none\","
-        "\"availability_reason\":\"%s\"}",
+        "\"measurement_source\":\"%s\","
+        "\"raw_sweep_available\":%s,"
+        "\"raw_sequence\":%lu,"
+        "\"raw_timestamp_us\":%lu,"
+        "\"raw_profile_id\":%u,"
+        "\"raw_profile_crc32\":%lu,"
+        "\"raw_flags\":%u,"
+        "\"raw_pulse_width_ns\":%lu,"
+        "\"raw_pulse_rate_hz\":%u,"
+        "\"raw_valid_mask\":%u,"
+        "\"raw_sample_count\":%u,"
+        "\"raw_samples\":[",
         adc_present ? "true" : "false",
         (unsigned)adc_model_id,
         (unsigned)sample_format_id,
@@ -94,6 +112,36 @@ bool rev_a_http_build_status_json(
         (unsigned long)adc_vref_uv,
         device_info_valid ? "true" : "false",
         uart_running ? "true" : "false",
-        availability_reason);
-    return written >= 0 && (size_t)written < buffer_capacity;
+        raw_sweep_available ? "raw_adc_sweep" : "none",
+        raw_sweep_available ? "true" : "false",
+        (unsigned long)(raw_sweep_available ? device_status->raw_sequence : 0u),
+        (unsigned long)(raw_sweep_available ? device_status->raw_timestamp_us : 0u),
+        (unsigned)(raw_sweep_available ? device_status->raw_profile_id : 0u),
+        (unsigned long)(raw_sweep_available ? device_status->raw_profile_crc32 : 0u),
+        (unsigned)(raw_sweep_available ? device_status->raw_flags : 0u),
+        (unsigned long)(raw_sweep_available ? device_status->raw_pulse_width_ns : 0u),
+        (unsigned)(raw_sweep_available ? device_status->raw_pulse_rate_hz : 0u),
+        (unsigned)(raw_sweep_available ? device_status->raw_valid_mask : 0u),
+        (unsigned)(raw_sweep_available ? sample_count : 0u));
+    if (written < 0 || (size_t)written >= buffer_capacity) {
+        return false;
+    }
+
+    size_t used = (size_t)written;
+    const uint8_t emitted_count = raw_sweep_available ? sample_count : 0u;
+    for (uint8_t i = 0u; i < emitted_count; ++i) {
+        written = snprintf(
+            buffer + used,
+            buffer_capacity - used,
+            "%s%u",
+            i == 0u ? "" : ",",
+            (unsigned)device_status->raw_samples[i]);
+        if (written < 0 || (size_t)written >= buffer_capacity - used) {
+            return false;
+        }
+        used += (size_t)written;
+    }
+
+    written = snprintf(buffer + used, buffer_capacity - used, "]}");
+    return written >= 0 && (size_t)written < buffer_capacity - used;
 }
