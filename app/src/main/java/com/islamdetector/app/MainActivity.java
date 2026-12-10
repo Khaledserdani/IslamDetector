@@ -335,7 +335,7 @@ public class MainActivity extends Activity {
 
         for (int page = 0; page < 16; page++) {
             try {
-                String url = host + "/measurements?after_sequence=" + cursor + "&limit=32";
+                String url = host + "/measurements?after_sequence=" + cursor + "&limit=16";
                 JSONObject batch = requestJson(url, "GET", null);
                 if (batch.optLong("info_generation", -1L) != deviceInfoGeneration) break;
                 JSONArray measurements = batch.optJSONArray("measurements");
@@ -531,7 +531,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (lastQueuedRawSequence == sequence &&
                             lastQueuedRawTimestamp == deviceTimestampUs) {
-                        lastQueuedRawSequence = Long.MIN_VALUE;
+                        lastQueuedRawSequence = 0L;
                         lastQueuedRawTimestamp = Long.MIN_VALUE;
                     }
                     if (!destroyed) toast("تعذر حفظ عينات ADC الخام");
