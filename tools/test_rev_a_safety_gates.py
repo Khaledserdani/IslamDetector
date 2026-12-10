@@ -142,8 +142,8 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("xQueueReceive(s_measurement_queue", self.uart_driver)
         self.assertIn("measurement.info_generation == s_status.device_info_generation", self.uart_driver)
         self.assertIn("raw_sweep_available", self.http_policy)
-        self.assertIn("\\"measurement_available\\":false", self.http_policy)
-        self.assertIn("\\"signal\\":null", self.http_policy)
+        self.assertIn('"measurement_available":false', self.http_policy)
+        self.assertIn('"signal":null', self.http_policy)
         self.assertIn("raw_samples[8]", self.http_policy_header)
 
     def test_android_persists_raw_sweeps_without_treating_them_as_depth_or_signal(self):
@@ -151,7 +151,7 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("db.addRawSweep", self.android_main)
         self.assertIn("CREATE TABLE IF NOT EXISTS raw_sweeps", self.android_main)
         self.assertIn("SQLiteDatabase.CONFLICT_IGNORE", self.android_main)
-        self.assertIn("measurementAvailable = data.optBoolean(\\"measurement_available\\", false)", self.android_main)
+        self.assertIn('measurementAvailable = data.optBoolean("measurement_available", false)', self.android_main)
         self.assertIn("&& deviceInfoValid && adcPresent;", self.android_main)
 
     def test_esp32_build_artifact_packaging_uses_single_shell_continuations(self):
