@@ -32,7 +32,7 @@ int main(void) {
     assert(!result.accepted);
 
 
-    char status_json[768];
+    char status_json[1024];
     rev_a_http_device_status_t device_status = {0};
 
     assert(!rev_a_http_build_status_json(NULL, NULL, sizeof(status_json)));
@@ -64,6 +64,26 @@ int main(void) {
     assert(strstr(status_json, "\"adc_vref_uv\":4096000") != NULL);
     assert(strstr(status_json, "\"measurement_available\":false") != NULL);
     assert(strstr(status_json, "\"availability_reason\":\"MEASUREMENT_PIPELINE_NOT_IMPLEMENTED\"") != NULL);
+    device_status.raw_sweep_available = true;
+    device_status.raw_sequence = 42u;
+    device_status.raw_timestamp_us = 123456u;
+    device_status.raw_profile_id = 1u;
+    device_status.raw_profile_crc32 = 0x1234ABCDu;
+    device_status.raw_flags = 0x0100u;
+    device_status.raw_pulse_width_ns = 20000u;
+    device_status.raw_pulse_rate_hz = 100u;
+    device_status.raw_valid_mask = 0xFFu;
+    device_status.raw_sample_count = 8u;
+    for (unsigned i = 0u; i < 8u; ++i) {
+        device_status.raw_samples[i] = (uint16_t)(0x8000u + i);
+    }
+    assert(rev_a_http_build_status_json(&device_status, status_json, sizeof(status_json)));
+    assert(strstr(status_json, "\"raw_sweep_available\":true") != NULL);
+    assert(strstr(status_json, "\"raw_sequence\":42") != NULL);
+    assert(strstr(status_json, "\"raw_samples\":[32768,32769,32770,32771,32772,32773,32774,32775]") != NULL);
+    assert(strstr(status_json, "\"measurement_available\":false") != NULL);
+    assert(strstr(status_json, "\"signal\":null") != NULL);
+    assert(strstr(status_json, "\"depth_cm\":null") != NULL);
 
     char tiny_buffer[8];
     assert(!rev_a_http_build_status_json(&device_status, tiny_buffer, sizeof(tiny_buffer)));
