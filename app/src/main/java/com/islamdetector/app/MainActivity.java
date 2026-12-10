@@ -727,8 +727,10 @@ public class MainActivity extends Activity {
 
         @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
             if (oldVersion < 2) {
+                // Create the current raw schema for databases upgrading directly
+                // from v1; avoid ALTERing columns that were just created.
                 createRawSweepTable(db);
-                oldVersion = 2;
+                return;
             }
             if (oldVersion < 3) {
                 db.execSQL("ALTER TABLE raw_sweeps ADD COLUMN device_info_generation INTEGER NOT NULL DEFAULT 0");
@@ -813,20 +815,22 @@ public class MainActivity extends Activity {
             }
             try (Cursor c = database.rawQuery(
                     "SELECT received_timestamp,sequence,device_timestamp_us,adc_model_id," +
-                    "sample_format_id,resolution_bits,input_mode_id,vref_uv,profile_id," +
-                    "profile_crc32,flags,pulse_width_ns,pulse_rate_hz,valid_mask,sample_count,raw_samples " +
+                    "device_info_generation,sample_format_id,resolution_bits,input_mode_id,vref_uv,profile_id," +
+                    "profile_crc32,flags,pulse_width_ns,pulse_rate_hz,supply_mv,tx_current_ma,temperature_centi_c," +
+                    "valid_mask,sample_count,raw_samples " +
                     "FROM raw_sweeps ORDER BY received_timestamp ASC", null)) {
                 if (c.moveToFirst()) {
                     if (b.length() > 0) b.append('\n');
                     b.append("raw_received_timestamp,sequence,device_timestamp_us,adc_model_id," +
-                            "sample_format_id,resolution_bits,input_mode_id,vref_uv,profile_id," +
-                            "profile_crc32,flags,pulse_width_ns,pulse_rate_hz,valid_mask,sample_count,raw_samples_json\n");
+                            "device_info_generation,sample_format_id,resolution_bits,input_mode_id,vref_uv,profile_id," +
+                            "profile_crc32,flags,pulse_width_ns,pulse_rate_hz,supply_mv,tx_current_ma,temperature_centi_c," +
+                            "valid_mask,sample_count,raw_samples_json\n");
                     do {
-                        for (int i = 0; i < 15; i++) {
+                        for (int i = 0; i < 19; i++) {
                             if (i > 0) b.append(',');
                             b.append(c.getLong(i));
                         }
-                        String raw = c.getString(15).replace("\"", "\"\"");
+                        String raw = c.getString(19).replace("\"", "\"\"");
                         b.append(",\"").append(raw).append("\"\n");
                     } while (c.moveToNext());
                 }
