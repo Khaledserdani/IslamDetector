@@ -225,6 +225,15 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("restoreRawMeasurementCursor", self.android_main)
         self.assertIn("latestRawCursor()", self.android_main)
         self.assertIn("matches(\"[0-9a-fA-F]{16}\")", self.android_main)
+        apply_status_start = self.android_main.index("private void applyStatus(")
+        raw_helper_start = self.android_main.index(
+            "private String persistRawSweepIfAvailable(", apply_status_start
+        )
+        self.assertNotIn(
+            "persistRawSweepIfAvailable",
+            self.android_main[apply_status_start:raw_helper_start],
+        )
+        self.assertIn("fetchRawMeasurementBatches(host, data)", self.android_main)
 
     def test_esp32_build_artifact_packaging_uses_single_shell_continuations(self):
         lines = self.esp32_workflow.splitlines()
