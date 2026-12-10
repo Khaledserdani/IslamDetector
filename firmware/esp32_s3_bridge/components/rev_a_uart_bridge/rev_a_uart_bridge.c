@@ -29,6 +29,7 @@ static rev_a_session_t s_session;
 static rev_a_session_measurement_t s_measurement_history[REV_A_MEASUREMENT_HISTORY_CAPACITY];
 static size_t s_measurement_history_start;
 static size_t s_measurement_history_count;
+static uint32_t s_measurement_history_overwrites;
 static uint32_t s_info_retry_ms = DEFAULT_INFO_RETRY_MS;
 static TickType_t s_last_info_request_tick;
 static bool s_info_request_sent;
@@ -66,6 +67,7 @@ static void status_set_device_info(const rev_a_device_info_t *info, uint32_t gen
     memset(&s_status.latest_measurement, 0, sizeof(s_status.latest_measurement));
     s_measurement_history_start = 0u;
     s_measurement_history_count = 0u;
+    s_measurement_history_overwrites = 0u;
     portEXIT_CRITICAL(&s_status_mux);
 }
 static void status_set_ack(const rev_a_ack_t *ack) {
@@ -178,6 +180,7 @@ static void measurement_consumer_task(void *arg) {
                 history_index = s_measurement_history_start;
                 s_measurement_history_start =
                     (s_measurement_history_start + 1u) % REV_A_MEASUREMENT_HISTORY_CAPACITY;
+                ++s_measurement_history_overwrites;
             }
             s_measurement_history[history_index] = measurement;
             ++s_status.consumed_measurements;
@@ -390,8 +393,9 @@ size_t rev_a_uart_bridge_copy_measurements_after(
     const rev_a_session_measurement_t *newest = &s_measurement_history[newest_index];
     *latest_sequence_out = newest->raw.sequence;
 
-    if (after_sequence != 0u &&
-        sequence_after(oldest->raw.sequence, after_sequence + 1u)) {
+    if ((after_sequence == 0u && s_measurement_history_overwrites != 0u) ||
+        (after_sequence != 0u &&
+         sequence_after(oldest->raw.sequence, after_sequence + 1u))) {
         *gap_detected_out = true;
     }
 
