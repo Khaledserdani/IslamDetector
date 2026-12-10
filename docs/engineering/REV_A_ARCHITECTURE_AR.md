@@ -548,3 +548,13 @@ CI #2108 / run ID 45636028184 نجح على HEAD d00d0039c5838251f59806297907c62
 - ADS7054 يظل بديلاً معمارياً منفصلاً: واجهته CS/SCLK/SDO وتوقيتاته لا تتوافق مباشرة مع PIO ADS8861 الحالي الذي يستخدم CONVST/SCLK/DOUT؛ لا تبديل بينهما دون driver وpin map مستقلين. راجع قسم ADS7054 في `REV_A_ANALOG_FRONT_END_AR.md`.
 
 [CI #2123](https://github.com/Khaledserdani/IslamDetector/actions/runs/46150043671)
+
+## 37. ربط دفعات القياس الخام — تحديث 2026-12-10
+
+أضيف إلى الجسر مسار نقل bounded-history: مستهلك FreeRTOS يستقبل MEASUREMENT queue ويتحقق من جيل DEVICE_INFO، ثم يضيف العينة المقبولة إلى حلقة من 256 Sweep. واجهة `GET /measurements?after_sequence=N&limit=16` تنقل دفعات متتابعة chunked وتكشف `gap_detected` عند تجاوز/استبدال بيانات. /status يبقى endpoint للصحة وآخر sweep وليس واجهة جمع جميع العينات.
+
+Android ينفذ صفحات متتابعة حتى 16×16=256 Sweep في دورة واحدة، ويفصل حفظ RAW16 في جدول SQLite v3 عن القياسات المفسرة. ينتظر اكتمال إدخالات كل صفحة قبل تحريك المؤشر؛ عند فشل التخزين يعود إلى آخر مؤشر persisted. توجد حماية من رجوع snapshot /status إلى sequence أقدم، ومقارنة wrap-aware لعداد 32-bit.
+
+**حدود السعة:** 256 سجل عند 100Hz تعادل نحو 2.56s اسميّاً فقط. polling 2s يترك هامش 0.56s، لذا فقد البيانات ممكن عند بطء Wi-Fi/إعادة الاتصال أو معدل أعلى. كشف الفجوة يعلن الفقد ولا يخفيه. هذا ليس ضماناً streaming خالياً من الفقد.
+
+**ما لم يُختبر:** لم ينجح CI على HEAD الذي أضاف هذه الوظائف بعد؛ لا UART loopback ولا اتصال Wi-Fi/Android فعلي ولا قياس ADC. يبقى capture disabled وDEVICE_INFO=ADC_NONE. لا تُفسر RAW16 إلى عمق/معدن ولا تفتح بوابات TX.
