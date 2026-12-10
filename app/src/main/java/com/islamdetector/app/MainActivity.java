@@ -470,6 +470,11 @@ public class MainActivity extends Activity {
                 });
             } catch (RuntimeException e) {
                 runOnUiThread(() -> {
+                    if (lastQueuedRawSequence == sequence &&
+                            lastQueuedRawTimestamp == deviceTimestampUs) {
+                        lastQueuedRawSequence = Long.MIN_VALUE;
+                        lastQueuedRawTimestamp = Long.MIN_VALUE;
+                    }
                     if (!destroyed) toast("تعذر حفظ عينات ADC الخام");
                 });
             }
