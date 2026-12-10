@@ -24,6 +24,7 @@ typedef struct {
     uint8_t adc_resolution_bits;
     uint8_t adc_input_mode_id;
     uint32_t adc_vref_uv;
+    uint32_t device_info_generation;
     bool raw_sweep_available;
     uint32_t raw_sequence;
     uint32_t raw_timestamp_us;
