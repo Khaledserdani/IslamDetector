@@ -286,7 +286,8 @@ static void release_resources(bool installed) {
     if (installed) (void)uart_driver_delete(s_uart_port);
     if (s_measurement_queue != NULL) { vQueueDelete(s_measurement_queue); s_measurement_queue = NULL; }
     if (s_tx_mutex != NULL) { vSemaphoreDelete(s_tx_mutex); s_tx_mutex = NULL; }
-    if (s_history_mutex != NULL) { vSemaphoreDelete(s_history_mutex); s_history_mutex = NULL; }
+    /* Keep the history mutex for the process lifetime: an HTTP handler may
+     * still hold it while the UART bridge is stopped. Reuse it on restart. */
     s_event_queue = NULL; s_initialized = false; s_running = false; status_set_running(false);
 }
 esp_err_t rev_a_uart_bridge_start(const rev_a_uart_bridge_config_t *cfg) {
@@ -310,20 +311,27 @@ esp_err_t rev_a_uart_bridge_start(const rev_a_uart_bridge_config_t *cfg) {
     s_info_retry_ms = cfg->device_info_retry_ms == 0u ? DEFAULT_INFO_RETRY_MS : cfg->device_info_retry_ms;
     s_last_info_request_tick = 0; s_info_request_sent = false;
     rev_a_parser_init(&s_parser); rev_a_session_reset(&s_session);
+    s_measurement_queue = xQueueCreate((UBaseType_t)measurements, sizeof(rev_a_session_measurement_t));
+    s_tx_mutex = xSemaphoreCreateMutex();
+    if (s_history_mutex == NULL) {
+        s_history_mutex = xSemaphoreCreateMutex();
+    }
+    if (s_measurement_queue == NULL || s_tx_mutex == NULL || s_history_mutex == NULL) {
+        release_resources(false);
+        return ESP_ERR_NO_MEM;
+    }
+    if (xSemaphoreTake(s_history_mutex, portMAX_DELAY) != pdTRUE) {
+        release_resources(false);
+        return ESP_FAIL;
+    }
     portENTER_CRITICAL(&s_status_mux);
     memset(&s_status, 0, sizeof(s_status));
     s_status.measurement_session_id =
         ((uint64_t)esp_random() << 32) | (uint64_t)esp_random();
     if (s_status.measurement_session_id == 0u) s_status.measurement_session_id = 1u;
-    rev_a_measurement_history_reset(&s_measurement_history);
     portEXIT_CRITICAL(&s_status_mux);
-    s_measurement_queue = xQueueCreate((UBaseType_t)measurements, sizeof(rev_a_session_measurement_t));
-    s_tx_mutex = xSemaphoreCreateMutex();
-    s_history_mutex = xSemaphoreCreateMutex();
-    if (s_measurement_queue == NULL || s_tx_mutex == NULL || s_history_mutex == NULL) {
-        release_resources(false);
-        return ESP_ERR_NO_MEM;
-    }
+    rev_a_measurement_history_reset(&s_measurement_history);
+    xSemaphoreGive(s_history_mutex);
     const uart_config_t uart_cfg = {
         .baud_rate = baud, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE,
         .stop_bits = UART_STOP_BITS_1, .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
@@ -365,7 +373,7 @@ esp_err_t rev_a_uart_bridge_stop(void) {
     s_event_queue = NULL;
     if (s_measurement_queue != NULL) { vQueueDelete(s_measurement_queue); s_measurement_queue = NULL; }
     if (s_tx_mutex != NULL) { vSemaphoreDelete(s_tx_mutex); s_tx_mutex = NULL; }
-    if (s_history_mutex != NULL) { vSemaphoreDelete(s_history_mutex); s_history_mutex = NULL; }
+    /* s_history_mutex remains valid for in-flight HTTP history readers. */
     s_initialized = false;
     return err;
 }
