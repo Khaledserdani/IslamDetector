@@ -345,3 +345,18 @@ Artifacts المنشورة وغير منتهية الصلاحية وقت الت�
 - **قيد throughput:** history محدودة بـ256 Sweep؛ عند تجاوزها يعلن gap_detected. لا يضمن هذا استرجاع البيانات التي تجاوزت السعة. يجب اختبار المعدل والـpoll interval/timeout على العتاد قبل تفعيل acquisition.
 - **التصنيع:** لا ملفات KiCad/PCB/Gerber/Drill/BOM نهائي/PCBA/assembly. المخزون المؤكد صفر. لا TX عالي الطاقة.
 - **الخطوة التالية:** الحصول على تشغيل CI لنفس SHA وإصلاحه؛ ثم تنفيذ اختبار end-to-end صناعي عبر UART/HTTP وقياس throughput/drop rate. بعدها تثبيت موديلات اللوحات وGPIO، قياس DD32، اعتماد AFE/TX protection، ثم KiCad وBOM وحزمة التصنيع.
+
+
+## 29. متابعة 2026-12-10 — قيود ESP32-S3 N16R8 وتحسين قفل تاريخ القياسات
+
+- **HEAD بعد هذه الجولة:** 96247e6e7a9cc3139600d6e9dcf9881d190df42d على hardware/rev-a-measurement-design.
+- **GitHub:** PR #6 مغلق وغير مدمج، وPR #7 مفتوح Draft. الفرع 801 commits ahead و34 behind main. لا merge/rebase ولا تعديل main.
+- **CI:** لم يظهر تشغيل جديد على HEAD 96247e6. آخر نجاح قابل للتحقق #2151 / run 47343800978 على SHA 782731a بتاريخ 2026-12-04. لا ننسب نتيجته أو Artifacts إلى HEAD الجديد. التعديلات الجديدة لا تزال بحاجة إلى CI.
+- **مرجع وحدة ESP32:** راجعت ورقة Espressif الرسمية ESP32-S3-WROOM-1/WROOM-1U Datasheet v1.8 (2026-03-02). إذا كانت الوحدة الفعلية هي WROOM-1-N16R8/WROOM-1U-N16R8، فالمواصفة 16MB QSPI Flash و8MB Octal-PSRAM، ومدى الحرارة المحيطة المعلن -40..+65°C. لا يثبت ذلك أن لوحة التطوير الفعلية تستخدم هذه الوحدة أو أن schematic اللوحة مطابق.
+- **قيود GPIO المضافة:** GPIO33–GPIO37 تُعامل كغير متاحة في R8 Octal-PSRAM؛ GPIO0/3/45/46 strap/boot؛ GPIO19/20 USB D-/D+؛ GPIO43/44 UART0 console. لم يُختَر زوج UART. TX/RX GPIO تبقيان -1 وUART disabled حتى تعريف لوحة التطوير ورقم مراجعتها وschematic الرسمي.
+- **تحسين history lock:** أضيفت Semaphore mutex مخصصة لـmeasurement history. أُخرج reset/push/copy لسجل 256 Sweep من interrupt-masking critical section، مع lock order موحد (history mutex ثم status critical) وحفظ info_generation guard. أضيفت source regression tests تثبت أن history push/copy خارج status critical section.
+- **اختبارات الانحدار الجديدة:** N16R8 GPIO exclusions ودرجة الحرارة، UART unassigned defaults، measurement history mutex/order، HTTP query overflow، validation قبل chunking، Android batch-only ordered persistence.
+- **ما لم يثبت:** لا CI على HEAD الحالي، ولا UART loopback أو SoftAP/HTTP/Android end-to-end، ولا قياس lock latency الفعلي. لا ADC capture أو قياسات DD32 أو RX transient/clip-release.
+- **العتاد:** المخزون صفر؛ ESP32 board variant/revision لا تزال غير معروفة، وRP2040-Zero/ADC غير مركبة. بوابات ADC/TX مغلقة.
+- **التصنيع:** لا KiCad/PCB/ERC/DRC/Gerbers/Drill/BOM/PCBA/assembly pack. الحالة NOT READY FOR FABRICATION.
+- **الخطوة التالية:** الحصول على CI على هذا HEAD والتحقق من all jobs؛ ثم قياس UART/batch throughput/sequence gaps وcritical timing على boards محددة، وتثبيت pinout، ثم DD32 measurements وAFE/TX protection، ثم KiCad وباقي حزمة التصنيع.
