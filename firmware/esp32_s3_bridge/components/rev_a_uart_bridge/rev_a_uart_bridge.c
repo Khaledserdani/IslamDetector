@@ -387,7 +387,7 @@ size_t rev_a_uart_bridge_copy_measurements_after(
     }
     *info_generation_out = 0u;
     if (s_history_mutex == NULL ||
-        xSemaphoreTake(s_history_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        xSemaphoreTake(s_history_mutex, portMAX_DELAY) != pdTRUE) {
         *gap_detected_out = true;
         *more_available_out = false;
         *latest_sequence_out = 0u;
