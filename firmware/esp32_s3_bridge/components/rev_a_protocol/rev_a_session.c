@@ -14,8 +14,15 @@ void rev_a_session_invalidate_device_info(rev_a_session_t *session) {
     }
 
     session->device_info_valid = false;
+    session->measurement_sequence_valid = false;
+    session->last_measurement_sequence = 0u;
     memset(&session->device_info, 0, sizeof(session->device_info));
     ++session->info_generation;
+}
+
+static bool sequence_is_after(uint32_t candidate, uint32_t reference) {
+    const uint32_t delta = candidate - reference;
+    return delta != 0u && delta < 0x80000000u;
 }
 
 static bool measurement_shape_valid(const rev_a_measurement_t *measurement) {
@@ -54,6 +61,9 @@ rev_a_session_result_t rev_a_session_accept_frame(
 
         session->device_info = frame->value.device_info;
         session->device_info_valid = true;
+        /* A new metadata identity opens a fresh producer sequence epoch. */
+        session->measurement_sequence_valid = false;
+        session->last_measurement_sequence = 0u;
         ++session->info_generation;
         return REV_A_SESSION_DEVICE_INFO_ACCEPTED;
     }
@@ -77,6 +87,16 @@ rev_a_session_result_t rev_a_session_accept_frame(
     const rev_a_measurement_t *raw = &frame->value.measurement;
     if (!measurement_shape_valid(raw)) {
         return REV_A_SESSION_INVALID_MEASUREMENT;
+    }
+    if (session->measurement_sequence_valid) {
+        const uint32_t delta = raw->sequence - session->last_measurement_sequence;
+        if (delta == 0u) {
+            return REV_A_SESSION_DUPLICATE_MEASUREMENT;
+        }
+        if (!sequence_is_after(raw->sequence, session->last_measurement_sequence)) {
+            rev_a_session_invalidate_device_info(session);
+            return REV_A_SESSION_SEQUENCE_RESET;
+        }
     }
     if (raw->profile_id != session->device_info.active_profile_id) {
         ++session->rejected_measurements_profile_mismatch;
@@ -109,6 +129,8 @@ rev_a_session_result_t rev_a_session_accept_frame(
     }
 
     *measurement_out = decoded;
+    session->last_measurement_sequence = raw->sequence;
+    session->measurement_sequence_valid = true;
     ++session->accepted_measurements;
     return REV_A_SESSION_MEASUREMENT_ACCEPTED;
 }
