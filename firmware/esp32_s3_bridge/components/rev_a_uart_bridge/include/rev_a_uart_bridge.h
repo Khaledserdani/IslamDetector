@@ -61,6 +61,7 @@ esp_err_t rev_a_uart_bridge_send_command(
 QueueHandle_t rev_a_uart_bridge_measurement_queue(void);
 void rev_a_uart_bridge_get_status(rev_a_uart_bridge_status_t *status_out);
 size_t rev_a_uart_bridge_copy_measurements_after(
+    bool has_cursor,
     uint32_t after_sequence,
     rev_a_session_measurement_t *measurements_out,
     size_t capacity,
