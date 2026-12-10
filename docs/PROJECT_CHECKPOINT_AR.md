@@ -1,9 +1,9 @@
 # نقطة حفظ المشروع — Islam Detector
 
-> **تصحيح حاكم لنقطة الاستكمال — 2026-12-02:** مسار الملف النشط هو Mono Spiral PI 35×35 سم / 13 لفة / 0.60 مم / T/R زمني بملف مشترك. DD32 مرجع تاريخي مستقل فقط؛ أي وصف لاحق في هذه النقطة يقول DD32 baseline هو سجل قديم منسوخ ويُعد superseded. المخزون الفعلي صفر قطع. لا توجد قياسات ملف فعلية أو توصيل/اختبار مادي. نجاح CI لا يثبت تشغيل العتاد.
+> **تصحيح حاكم لنقطة الاستكمال — 2026-12-10:** baseline Rev A النشط هو DD32 ببنية TX/RX منفصلين وRX تفاضلي مرشح للدراسة. Mono Spiral 35×35cm/13 لفة/0.60mm/ملف مشترك T/R بديل مستقل للمقارنة فقط؛ أي وصف أدناه يقول إن Mono Spiral هو المسار النشط يعد ملاحظة تاريخية متجاوزة. المخزون الفعلي صفر قطع. لا توجد قياسات ملف فعلية أو توصيل/اختبار مادي. نجاح CI لا يثبت تشغيل العتاد.
 
 
-آخر تحديث: 2026-11-22  
+آخر تحديث: 2026-12-10  
 المستودع: `Khaledserdani/IslamDetector`  
 الفرع الأساسي: `main`  
 فرع التطوير الهندسي: `hardware/rev-a-measurement-design`  
@@ -312,3 +312,19 @@ Artifacts المنشورة وغير منتهية الصلاحية وقت الت�
 ### تصحيح المخزون الفعلي — 2026-12-02
 - المستخدم أكد في 2026-12-01 أن المخزون الفعلي للمشروع صفر قطع إلكترونية؛ لا ESP32-S3-N16R8 ولا RP2040-Zero ولا Power Bank أو USB-C مثبتة الملكية حالياً.
 - أسماء القطع في التصميم هي مرشحات مطلوبة وليست قطعاً مشتراة. يجب أن يعكس BOM الكمية المطلوبة كاملة ولا يخصم قطعاً غير موجودة.
+
+
+## 27. متابعة 2026-12-10 — توحيد DD32 وسد فجوة نقل القياسات الخام
+
+- **HEAD الحالي بعد التحديثات:** 4f6f4478b0e7e0597d0a924b79c8a7809f901cde على hardware/rev-a-measurement-design.
+- **طلبات الدمج:** PR #6 مغلق وغير مدمج (Draft flag قد يبقى ظاهراً)؛ PR #7 مفتوح Draft. لا دمج ولا تعديل لـmain ولا rebase.
+- **CI السابق المثبت على HEAD السابق:** [Run ID 47343800978 / CI #2151](https://github.com/Khaledserdani/IslamDetector/actions/runs/47343800978) نجح في Android وProtocol وRP2040 وESP32-S3. UF2 artifact 15844793511 هو Timing-Test فقط؛ Android APK 15846093682؛ ESP32 artifact 15846647477 build-only. هذه النتائج لا تخص التغييرات الحالية بعد.
+- **تصحيح الوثائق:** أزيل تعارض Mono Spiral في REV_A_PURCHASE_PLAN_AR.md وCOIL_TOPOLOGY_STUDY_AR.md؛ DD32 الآن baseline موحد، وMono Spiral بديل. صُححت حدود AFE وRX recovery وTX draft.
+- **ربط القياسات الخام برمجياً:** أضيف مستهلك FreeRTOS لطابور MEASUREMENT في ESP32، مع إبطال آخر Sweep عند تغير/فقد DEVICE_INFO والتحقق من info_generation. أضيفت حقول HTTP لآخر Sweep خام فقط، مع إبقاء measurement_available=false وsignal/confidence/depth null.
+- **Android:** تمت إضافة SQLite raw_sweeps منفصلة عن readings التحليلية، مع حفظ ADC identity/format/resolution/input/VREF/profile/flags/valid_mask/sample_count/RAW16، وتصديرها في CSV. لا يتم تحويل raw words إلى عمق أو نوع معدن.
+- **اختبارات الانحدار:** أضيفت اختبارات source-contract لقرار DD32 ولمستهلك الطابور ومسار raw-only.
+- **ما لم يثبت:** لا CI على HEAD الحالي بعد؛ لا compile فعلي لهذا التعديل حتى اكتمال Actions. لا يوجد اختبار UART loopback أو SoftAP أو اتصال هاتف فعلي. لا توجد قياسات ADC/coil أو قياسات DCR/L/Q أو clip-release.
+- **قيد مهم:** واجهة /status تعرض أحدث Sweep فقط؛ مع معدل PI عالٍ قد لا تكون polling كل ثانيتين كافية لحفظ كل sweeps. يجب قبل اعتماد acquisition stream إضافة endpoint batch/cursor أو قناة streaming مع اختبار عدم فقد الإطارات.
+- **العتاد:** ENABLE_ADS8861_CAPTURE=0, ADS8861_HARDWARE_VALIDATED=0, REV_A_PHYSICAL_TX_VALIDATED=0؛ UART/SoftAP غير مفعّلين افتراضياً وESP32 GPIO غير معينة. المخزون صفر.
+- **التصنيع:** لم يظهر أي ملف KiCad أو Gerber/Drill أو BOM أو PCBA/assembly في شجرة المستودع عند HEAD قبل هذه التغييرات. لا توجد حزمة تصنيع.
+- **الخطوة التالية:** إكمال CI وإصلاح ما يكشفه؛ ثم إضافة نقل batch لا يفقد الإطارات وتوسيعه باختبارات؛ بعدها تعيين لوحة ESP32 الدقيقة وGPIO، اختبار UART/PIO منخفض الجهد، قياس DD32، اعتماد AFE/حماية/قدرة، ثم KiCad وBOM والتصنيع.
