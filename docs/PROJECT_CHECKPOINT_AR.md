@@ -328,3 +328,20 @@ Artifacts المنشورة وغير منتهية الصلاحية وقت الت�
 - **العتاد:** ENABLE_ADS8861_CAPTURE=0, ADS8861_HARDWARE_VALIDATED=0, REV_A_PHYSICAL_TX_VALIDATED=0؛ UART/SoftAP غير مفعّلين افتراضياً وESP32 GPIO غير معينة. المخزون صفر.
 - **التصنيع:** لم يظهر أي ملف KiCad أو Gerber/Drill أو BOM أو PCBA/assembly في شجرة المستودع عند HEAD قبل هذه التغييرات. لا توجد حزمة تصنيع.
 - **الخطوة التالية:** إكمال CI وإصلاح ما يكشفه؛ ثم إضافة نقل batch لا يفقد الإطارات وتوسيعه باختبارات؛ بعدها تعيين لوحة ESP32 الدقيقة وGPIO، اختبار UART/PIO منخفض الجهد، قياس DD32، اعتماد AFE/حماية/قدرة، ثم KiCad وBOM والتصنيع.
+
+
+## 28. متابعة 2026-12-10 — Batch RAW16 وSQLite v5 والتحقق من فجوات البيانات
+
+- **HEAD الحالي:** c6a30386b2c19207750ad7a4d1f4268c57287453 على hardware/rev-a-measurement-design.
+- **الفرع مقارنة بـmain:** 795 commits ahead و34 behind حسب GitHub. لا merge/rebase ولا تعديل main؛ يلزم تحليل فرق منفصل قبل أي مزامنة.
+- **PR #6:** مغلق وغير مدمج؛ Draft flag ما زال ظاهراً في metadata. **PR #7:** مفتوح Draft وغير مدمج. لم يُعد فتح #6 ولم يُدمج أي PR.
+- **CI:** أحدث تشغيل ناجح يمكن ربطه هو CI #2151 / run ID 47343800978 على SHA 782731a بتاريخ 2026-12-04، وليس على HEAD الحالي. لا يظهر تشغيل GitHub Actions أحدث على SHA الحالي c6a303. لذلك تعديلات البرمجيات الحديثة غير مبنية/غير مختبرة بواسطة CI بعد. لا ننسب Artifacts #2151 إلى الرأس الحالي.
+- **ESP32:** أضيف Measurement Consumer مستقل لطابور FreeRTOS، مع مقارنة info_generation وإبطال history عند تغيير/فقد DEVICE_INFO. أضيف history ring بحد أقصى 256 Sweep وكشف sequence gaps/overwrites، وAPI copy-after-cursor.
+- **HTTP:** /measurements endpoint يستخدم has_cursor/after_sequence/limit بحد أقصى 16 Sweep في الصفحة، ويرجع bridge session ID وinfo_generation وgap_detected وmore_available وRAW16 metadata. تم إصلاح ترتيب التحقق من sample_count ليحدث قبل بدء chunked response، وإضافة errno/ERANGE للتحقق من overflow في query parsing.
+- **Android:** fetchRawMeasurementBatches يجلب الصفحات على الترتيب، مع session/generation guard وsequence-gap warning. SQLite raw_sweeps schema v5 يحفظ session ID وinfo generation وADC metadata وRAW16، مع migration tests للإصدارات 1–5، وتصدير CSV.
+- **تصحيح عدم القفز على العينات:** أزيل حفظ آخر Sweep من /status داخل applyStatus؛ الحفظ يتم من batch cursor فقط حتى لا يقفز المؤشر فوق عينات بينية عند وجود صفحات أخرى. توجد regression guard لهذا السلوك.
+- **الاختبارات المضافة:** bounded measurement history/sequence wrap/gaps، HTTP batch schema/limits/session, Android cursor/migrations، وsource contracts لقرار DD32 وسلامة العرض.
+- **غير مثبت:** لا CI على SHA الحالي؛ لا build Android/ESP-IDF/RP2040 بعد التغييرات الحالية. لا UART loopback/SoftAP/HTTP end-to-end على لوحات فعلية. لا ADC capture أو DD32 DCR/L/Q/قطبية/اقتران أو RX transient/clip-release.
+- **قيد throughput:** history محدودة بـ256 Sweep؛ عند تجاوزها يعلن gap_detected. لا يضمن هذا استرجاع البيانات التي تجاوزت السعة. يجب اختبار المعدل والـpoll interval/timeout على العتاد قبل تفعيل acquisition.
+- **التصنيع:** لا ملفات KiCad/PCB/Gerber/Drill/BOM نهائي/PCBA/assembly. المخزون المؤكد صفر. لا TX عالي الطاقة.
+- **الخطوة التالية:** الحصول على تشغيل CI لنفس SHA وإصلاحه؛ ثم تنفيذ اختبار end-to-end صناعي عبر UART/HTTP وقياس throughput/drop rate. بعدها تثبيت موديلات اللوحات وGPIO، قياس DD32، اعتماد AFE/TX protection، ثم KiCad وBOM وحزمة التصنيع.
