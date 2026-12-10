@@ -74,6 +74,17 @@ int main(void) {
     assert(count == 4u && !gap && more);
     assert(page[0].raw.sequence == 2u && page[3].raw.sequence == 5u);
 
+    // A dropped queue frame must be reported even when the ring itself did not overwrite.
+    rev_a_measurement_history_reset(&history);
+    rev_a_session_measurement_t missing = make_item(10u);
+    rev_a_measurement_history_push(&history, &missing);
+    missing = make_item(12u);
+    rev_a_measurement_history_push(&history, &missing);
+    count = rev_a_measurement_history_copy_after(
+        &history, false, 0u, page, 4u, &gap, &more, &latest);
+    assert(count == 2u && gap && !more);
+
+
     rev_a_measurement_history_reset(&history);
     assert(history.count == 0u && history.overwrites == 0u);
     puts("Rev A measurement history tests passed");
