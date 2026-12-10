@@ -115,13 +115,15 @@ static esp_err_t measurements_get_handler(httpd_req_t *request) {
     bool more_available = false;
     uint32_t latest_sequence = 0u;
     uint32_t info_generation = 0u;
+    uint64_t history_session_id = 0u;
     const size_t count = rev_a_uart_bridge_copy_measurements_after(
         has_cursor_value != 0u, after_sequence, items, (size_t)limit, &gap_detected,
-        &more_available, &latest_sequence, &info_generation);
+        &more_available, &latest_sequence, &info_generation, &history_session_id);
     rev_a_uart_bridge_status_t bridge_status;
     rev_a_uart_bridge_get_status(&bridge_status);
     if (!bridge_status.running || !bridge_status.device_info_valid ||
-        bridge_status.device_info_generation != info_generation) {
+        bridge_status.device_info_generation != info_generation ||
+        bridge_status.measurement_session_id != history_session_id) {
         return send_json(request, "409 Conflict",
             "{\"accepted\":false,\"reason\":\"DEVICE_INFO_SESSION_CHANGED\"}");
     }
@@ -144,8 +146,8 @@ static esp_err_t measurements_get_handler(httpd_req_t *request) {
         "\"gap_detected\":%s,\"more_available\":%s,"
         "\"info_generation\":%lu,\"count\":%u,\"measurements\":[",
         has_cursor_value != 0u ? "true" : "false",
-        (unsigned long)(uint32_t)(bridge_status.measurement_session_id >> 32),
-        (unsigned long)(uint32_t)bridge_status.measurement_session_id,
+        (unsigned long)(uint32_t)(history_session_id >> 32),
+        (unsigned long)(uint32_t)history_session_id,
         (unsigned long)after_sequence,
         (unsigned long)latest_sequence,
         gap_detected ? "true" : "false",
