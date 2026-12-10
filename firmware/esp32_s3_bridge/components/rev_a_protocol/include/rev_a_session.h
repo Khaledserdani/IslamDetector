@@ -16,13 +16,17 @@ typedef enum {
     REV_A_SESSION_INVALID_MEASUREMENT,
     REV_A_SESSION_ADC_NOT_READY,
     REV_A_SESSION_UNSUPPORTED_FRAME,
-    REV_A_SESSION_PROFILE_MISMATCH
+    REV_A_SESSION_PROFILE_MISMATCH,
+    REV_A_SESSION_DUPLICATE_MEASUREMENT,
+    REV_A_SESSION_SEQUENCE_RESET
 } rev_a_session_result_t;
 
 typedef struct {
     bool device_info_valid;
     rev_a_device_info_t device_info;
     uint32_t info_generation;
+    bool measurement_sequence_valid;
+    uint32_t last_measurement_sequence;
     uint32_t accepted_measurements;
     uint32_t rejected_measurements_without_info;
     uint32_t rejected_measurements_without_adc;
