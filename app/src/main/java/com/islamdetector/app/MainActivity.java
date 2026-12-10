@@ -563,6 +563,10 @@ public class MainActivity extends Activity {
         if (sequence < 0L || deviceTimestampUs < 0L) {
             return "\nبيانات ADC الخام مرفوضة: sequence/timestamp غير صالح";
         }
+        final String bridgeSessionId = data.optString("measurement_session_id", "");
+        if (!bridgeSessionId.matches("[0-9a-fA-F]{16}")) {
+            return "\nبيانات ADC الخام مرفوضة: معرّف جلسة غير صالح";
+        }
         if (rawCursorValid && sequence == lastQueuedRawSequence &&
                 deviceTimestampUs == lastQueuedRawTimestamp) {
             return "\nآخر Sweep خام: " + sampleCount + " عينات (غير محللة)";
@@ -584,10 +588,6 @@ public class MainActivity extends Activity {
         final long profileCrc32 = data.optLong("raw_profile_crc32", 0L);
         final int flags = data.optInt("raw_flags", 0);
         final long deviceInfoGeneration = data.optLong("device_info_generation", 0L);
-        final String bridgeSessionId = data.optString("measurement_session_id", "");
-        if (!bridgeSessionId.matches("[0-9a-fA-F]{16}")) {
-            return "\nبيانات ADC الخام مرفوضة: معرّف جلسة غير صالح";
-        }
         final int supplyMv = data.optInt("raw_supply_mv", 0xFFFF);
         final int txCurrentMa = data.optInt("raw_tx_current_ma", 0xFFFF);
         final int temperatureCentiC = data.optInt("raw_temp_centi_c", 0x7FFF);
