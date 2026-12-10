@@ -47,8 +47,9 @@ void rev_a_http_command_decide(
     const char *command,
     rev_a_http_command_result_t *result_out);
 
-/* Build a truthful /status snapshot. Measurements and TX remain unavailable
- * until a real ADC producer and independently verified TX interlock exist. */
+/* Build a truthful /status snapshot. A DEVICE_INFO-validated raw sweep may be
+ * reported, but interpreted measurements and TX remain unavailable until their
+ * respective processing path and independent hardware interlock are validated. */
 bool rev_a_http_build_status_json(
     const rev_a_http_device_status_t *device_status,
     char *buffer,
