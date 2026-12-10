@@ -49,8 +49,9 @@ public class MainActivity extends Activity {
     private volatile boolean destroyed = false;
     private volatile String activeHost = DEFAULT_HOST;
     private long lastSavedAt = 0;
-    private long lastQueuedRawSequence = Long.MIN_VALUE;
-    private long lastQueuedRawTimestamp = Long.MIN_VALUE;
+    private volatile long lastQueuedRawSequence = 0L;
+    private volatile long lastQueuedRawTimestamp = -1L;
+    private volatile boolean rawSequenceGapDetected = false;
     private DetectorDb db;
 
     private final Runnable pollTask = new Runnable() {
@@ -262,6 +263,7 @@ public class MainActivity extends Activity {
         network.execute(() -> {
             try {
                 JSONObject data = requestJson(host + "/status", "GET", null);
+                fetchRawMeasurementBatches(host, data);
                 runOnUiThread(() -> {
                     if (destroyed) return;
                     connected = true; connectButton.setEnabled(true); connectButton.setText("تحديث");
@@ -292,6 +294,7 @@ public class MainActivity extends Activity {
         network.execute(() -> {
             try {
                 JSONObject data = requestJson(host + "/status", "GET", null);
+                fetchRawMeasurementBatches(host, data);
                 runOnUiThread(() -> {
                     if (destroyed) return;
                     connected = true; connectionText.setText("● متصل بالجهاز");
@@ -308,6 +311,55 @@ public class MainActivity extends Activity {
                 });
             } finally { requestRunning.set(false); }
         });
+    }
+
+    private void fetchRawMeasurementBatches(String host, JSONObject status) {
+        final boolean infoValid = status.optBoolean("device_info_valid", false);
+        final boolean adcPresent = status.optBoolean("adc_present", false);
+        if (!infoValid || !adcPresent) return;
+
+        final int adcModelId = status.optInt("adc_model_id", 0);
+        final int sampleFormatId = status.optInt("sample_format_id", 0);
+        final int resolutionBits = status.optInt("adc_resolution_bits", 0);
+        final int inputModeId = status.optInt("adc_input_mode_id", 0);
+        final long vrefUv = status.optLong("adc_vref_uv", 0L);
+        final long deviceInfoGeneration = status.optLong("device_info_generation", 0L);
+        final long newestSequence = status.optLong("raw_sequence", 0L);
+
+        long cursor = lastQueuedRawSequence;
+        if (newestSequence < cursor && cursor - newestSequence < 0x80000000L) {
+            cursor = 0L;
+            lastQueuedRawSequence = 0L;
+            lastQueuedRawTimestamp = -1L;
+        }
+
+        for (int page = 0; page < 16; page++) {
+            try {
+                String url = host + "/measurements?after_sequence=" + cursor + "&limit=32";
+                JSONObject batch = requestJson(url, "GET", null);
+                if (batch.optLong("info_generation", -1L) != deviceInfoGeneration) break;
+                JSONArray measurements = batch.optJSONArray("measurements");
+                if (measurements == null || measurements.length() == 0) break;
+
+                if (batch.optBoolean("gap_detected", false)) rawSequenceGapDetected = true;
+                for (int i = 0; i < measurements.length(); i++) {
+                    JSONObject item = measurements.getJSONObject(i);
+                    if (item.optLong("raw_info_generation", -1L) != deviceInfoGeneration) continue;
+                    item.put("adc_model_id", adcModelId);
+                    item.put("sample_format_id", sampleFormatId);
+                    item.put("adc_resolution_bits", resolutionBits);
+                    item.put("adc_input_mode_id", inputModeId);
+                    item.put("adc_vref_uv", vrefUv);
+                    item.put("device_info_generation", deviceInfoGeneration);
+                    persistRawSweepIfAvailable(item, true, true);
+                    cursor = item.optLong("raw_sequence", cursor);
+                }
+                if (!batch.optBoolean("more_available", false)) break;
+                if (cursor == batch.optLong("after_sequence", cursor)) break;
+            } catch (Exception ignored) {
+                break;
+            }
+        }
     }
 
     private JSONObject requestJson(String address, String method, JSONObject body) throws Exception {
@@ -386,9 +438,11 @@ public class MainActivity extends Activity {
             rp2040State = "UART غير مفعّل";
         }
         String rawSweepState = persistRawSweepIfAvailable(data, deviceInfoValid, adcPresent);
+        String gapState = rawSequenceGapDetected
+                ? "\nتحذير: اكتُشفت فجوة في تسلسل البيانات الخام" : "";
         lastUpdateText.setText("آخر تحديث: " + timeFormat.format(new Date()) +
                 (data.has("device") ? " • " + data.optString("device") : "") +
-                "\n" + rp2040State + rawSweepState);
+                "\n" + rp2040State + rawSweepState + gapState);
         if (measurementAvailable && !Double.isNaN(signal)
                 && System.currentTimeMillis() - lastSavedAt > 5000) {
             lastSavedAt = System.currentTimeMillis();
@@ -455,16 +509,21 @@ public class MainActivity extends Activity {
         final int profileId = data.optInt("raw_profile_id", 0);
         final long profileCrc32 = data.optLong("raw_profile_crc32", 0L);
         final int flags = data.optInt("raw_flags", 0);
+        final long deviceInfoGeneration = data.optLong("device_info_generation", 0L);
+        final int supplyMv = data.optInt("raw_supply_mv", 0xFFFF);
+        final int txCurrentMa = data.optInt("raw_tx_current_ma", 0xFFFF);
+        final int temperatureCentiC = data.optInt("raw_temp_centi_c", 0x7FFF);
         final long pulseWidthNs = data.optLong("raw_pulse_width_ns", 0L);
         final int pulseRateHz = data.optInt("raw_pulse_rate_hz", 0);
         final String rawSamplesJson = normalized.toString();
 
         storage.execute(() -> {
             try {
-                db.addRawSweep(sequence, deviceTimestampUs, adcModelId, sampleFormatId,
-                        resolutionBits, inputModeId, vrefUv, profileId, profileCrc32,
-                        flags, pulseWidthNs, pulseRateHz, validMask, sampleCount,
-                        rawSamplesJson);
+                db.addRawSweep(sequence, deviceTimestampUs, deviceInfoGeneration,
+                        adcModelId, sampleFormatId, resolutionBits, inputModeId, vrefUv,
+                        profileId, profileCrc32, flags, pulseWidthNs, pulseRateHz,
+                        supplyMv, txCurrentMa, temperatureCentiC,
+                        validMask, sampleCount, rawSamplesJson);
                 runOnUiThread(() -> {
                     if (!destroyed) refreshHistory();
                 });
@@ -631,7 +690,7 @@ public class MainActivity extends Activity {
     }
 
     private static class DetectorDb extends SQLiteOpenHelper {
-        DetectorDb(Context c) { super(c, "islam_detector.db", null, 2); }
+        DetectorDb(Context c) { super(c, "islam_detector.db", null, 3); }
 
         private void createRawSweepTable(SQLiteDatabase db) {
             db.execSQL("CREATE TABLE IF NOT EXISTS raw_sweeps (" +
@@ -639,6 +698,7 @@ public class MainActivity extends Activity {
                     "received_timestamp INTEGER NOT NULL," +
                     "sequence INTEGER NOT NULL," +
                     "device_timestamp_us INTEGER NOT NULL," +
+                    "device_info_generation INTEGER NOT NULL DEFAULT 0," +
                     "adc_model_id INTEGER NOT NULL," +
                     "sample_format_id INTEGER NOT NULL," +
                     "resolution_bits INTEGER NOT NULL," +
@@ -649,6 +709,9 @@ public class MainActivity extends Activity {
                     "flags INTEGER NOT NULL," +
                     "pulse_width_ns INTEGER NOT NULL," +
                     "pulse_rate_hz INTEGER NOT NULL," +
+                    "supply_mv INTEGER NOT NULL DEFAULT 65535," +
+                    "tx_current_ma INTEGER NOT NULL DEFAULT 65535," +
+                    "temperature_centi_c INTEGER NOT NULL DEFAULT 32767," +
                     "valid_mask INTEGER NOT NULL," +
                     "sample_count INTEGER NOT NULL," +
                     "raw_samples TEXT NOT NULL," +
@@ -663,7 +726,16 @@ public class MainActivity extends Activity {
         }
 
         @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-            if (oldVersion < 2) createRawSweepTable(db);
+            if (oldVersion < 2) {
+                createRawSweepTable(db);
+                oldVersion = 2;
+            }
+            if (oldVersion < 3) {
+                db.execSQL("ALTER TABLE raw_sweeps ADD COLUMN device_info_generation INTEGER NOT NULL DEFAULT 0");
+                db.execSQL("ALTER TABLE raw_sweeps ADD COLUMN supply_mv INTEGER NOT NULL DEFAULT 65535");
+                db.execSQL("ALTER TABLE raw_sweeps ADD COLUMN tx_current_ma INTEGER NOT NULL DEFAULT 65535");
+                db.execSQL("ALTER TABLE raw_sweeps ADD COLUMN temperature_centi_c INTEGER NOT NULL DEFAULT 32767");
+            }
         }
 
         void add(double signal, double confidence, double depth, int calibrated) {
@@ -674,14 +746,16 @@ public class MainActivity extends Activity {
             v.put("calibrated", calibrated); getWritableDatabase().insert("readings", null, v);
         }
 
-        void addRawSweep(long sequence, long deviceTimestampUs, int adcModelId,
-                int sampleFormatId, int resolutionBits, int inputModeId, long vrefUv,
+        void addRawSweep(long sequence, long deviceTimestampUs, long deviceInfoGeneration,
+                int adcModelId, int sampleFormatId, int resolutionBits, int inputModeId, long vrefUv,
                 int profileId, long profileCrc32, int flags, long pulseWidthNs,
-                int pulseRateHz, int validMask, int sampleCount, String rawSamplesJson) {
+                int pulseRateHz, int supplyMv, int txCurrentMa, int temperatureCentiC,
+                int validMask, int sampleCount, String rawSamplesJson) {
             android.content.ContentValues v = new android.content.ContentValues();
             v.put("received_timestamp", System.currentTimeMillis());
             v.put("sequence", sequence);
             v.put("device_timestamp_us", deviceTimestampUs);
+            v.put("device_info_generation", deviceInfoGeneration);
             v.put("adc_model_id", adcModelId);
             v.put("sample_format_id", sampleFormatId);
             v.put("resolution_bits", resolutionBits);
@@ -692,6 +766,9 @@ public class MainActivity extends Activity {
             v.put("flags", flags);
             v.put("pulse_width_ns", pulseWidthNs);
             v.put("pulse_rate_hz", pulseRateHz);
+            v.put("supply_mv", supplyMv);
+            v.put("tx_current_ma", txCurrentMa);
+            v.put("temperature_centi_c", temperatureCentiC);
             v.put("valid_mask", validMask);
             v.put("sample_count", sampleCount);
             v.put("raw_samples", rawSamplesJson);
