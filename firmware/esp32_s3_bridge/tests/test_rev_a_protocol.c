@@ -511,6 +511,42 @@ int main(void) {
           == REV_A_SESSION_ADC_NOT_READY);
     CHECK(session.rejected_measurements_without_adc == 1u);
 
-    puts("PASS: Rev A command/ACK stream, CRC, DEVICE_INFO, ADC metadata gates, raw preservation, signed formats and SYNC recovery");
+    /* Producer sequence wrap is valid; an exact duplicate is dropped;
+       a backward jump means the RP2040 producer restarted and needs fresh
+       DEVICE_INFO before any further RAW16 records are accepted. */
+    rev_a_session_reset(&session);
+    session_frame.type = REV_A_TYPE_DEVICE_INFO;
+    session_frame.value.device_info = info;
+    CHECK(rev_a_session_accept_frame(&session, &session_frame, NULL)
+          == REV_A_SESSION_DEVICE_INFO_ACCEPTED);
+    session_frame.type = REV_A_TYPE_MEASUREMENT;
+    session_frame.value.measurement = measurement;
+    session_frame.value.measurement.profile_id = info.active_profile_id;
+    session_frame.value.measurement.sequence = UINT32_MAX - 1u;
+    CHECK(rev_a_session_accept_frame(&session, &session_frame, &session_measurement)
+          == REV_A_SESSION_MEASUREMENT_ACCEPTED);
+    session_frame.value.measurement.sequence = UINT32_MAX;
+    CHECK(rev_a_session_accept_frame(&session, &session_frame, &session_measurement)
+          == REV_A_SESSION_MEASUREMENT_ACCEPTED);
+    session_frame.value.measurement.sequence = 0u;
+    CHECK(rev_a_session_accept_frame(&session, &session_frame, &session_measurement)
+          == REV_A_SESSION_MEASUREMENT_ACCEPTED);
+    CHECK(session_measurement.raw.sequence == 0u);
+    CHECK(session.last_measurement_sequence == 0u);
+    session_frame.value.measurement.sequence = 0u;
+    CHECK(rev_a_session_accept_frame(&session, &session_frame, &session_measurement)
+          == REV_A_SESSION_DUPLICATE_MEASUREMENT);
+    session_frame.value.measurement.sequence = 10u;
+    CHECK(rev_a_session_accept_frame(&session, &session_frame, &session_measurement)
+          == REV_A_SESSION_MEASUREMENT_ACCEPTED);
+    session_frame.value.measurement.sequence = 5u;
+    CHECK(rev_a_session_accept_frame(&session, &session_frame, &session_measurement)
+          == REV_A_SESSION_SEQUENCE_RESET);
+    CHECK(!session.device_info_valid);
+    CHECK(!session.measurement_sequence_valid);
+    CHECK(rev_a_session_accept_frame(&session, &session_frame, &session_measurement)
+          == REV_A_SESSION_WAITING_FOR_DEVICE_INFO);
+
+    puts("PASS: Rev A command/ACK stream, CRC, DEVICE_INFO, ADC metadata gates, raw preservation, signed formats, sequence rollover/reset and SYNC recovery");
     return 0;
 }
