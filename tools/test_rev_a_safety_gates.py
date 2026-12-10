@@ -22,6 +22,9 @@ COIL_STUDY = ROOT / "docs/engineering/COIL_TOPOLOGY_STUDY_AR.md"
 HTTP_POLICY = ROOT / "firmware/esp32_s3_bridge/main/rev_a_http_api_policy.c"
 HTTP_API = ROOT / "firmware/esp32_s3_bridge/main/rev_a_http_api.c"
 UART_BRIDGE_HEADER = ROOT / "firmware/esp32_s3_bridge/components/rev_a_uart_bridge/include/rev_a_uart_bridge.h"
+HISTORY_HEADER = ROOT / "firmware/esp32_s3_bridge/components/rev_a_uart_bridge/include/rev_a_measurement_history.h"
+HISTORY_C = ROOT / "firmware/esp32_s3_bridge/components/rev_a_uart_bridge/rev_a_measurement_history.c"
+HISTORY_TEST = ROOT / "firmware/esp32_s3_bridge/tests/test_rev_a_measurement_history.c"
 UART_POLICY_HEADER = ROOT / "firmware/esp32_s3_bridge/main/rev_a_http_api_policy.h"
 
 
@@ -46,6 +49,9 @@ class RevASafetyGateTests(unittest.TestCase):
         cls.http_policy = HTTP_POLICY.read_text(encoding="utf-8")
         cls.http_api = HTTP_API.read_text(encoding="utf-8")
         cls.uart_bridge_header = UART_BRIDGE_HEADER.read_text(encoding="utf-8")
+        cls.history_header = HISTORY_HEADER.read_text(encoding="utf-8")
+        cls.history_c = HISTORY_C.read_text(encoding="utf-8")
+        cls.history_test = HISTORY_TEST.read_text(encoding="utf-8")
         cls.http_policy_header = UART_POLICY_HEADER.read_text(encoding="utf-8")
 
     def test_ads8861_capture_is_disabled_in_default_rp2040_firmware(self):
@@ -159,12 +165,16 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("&& deviceInfoValid && adcPresent;", self.android_main)
 
     def test_raw_measurement_history_is_bounded_and_reports_sequence_gaps(self):
-        self.assertIn("#define REV_A_MEASUREMENT_HISTORY_CAPACITY 256u", self.uart_bridge_header)
+        self.assertIn("#define REV_A_MEASUREMENT_HISTORY_CAPACITY 256u", self.history_header)
         self.assertIn("rev_a_uart_bridge_copy_measurements_after", self.uart_bridge_header)
-        self.assertIn("sequence_after(oldest->raw.sequence, after_sequence + 1u)", self.uart_driver)
-        self.assertIn("*gap_detected_out = true;", self.uart_driver)
-        self.assertIn("s_measurement_history_overwrites", self.uart_driver)
-        self.assertIn("*more_available_out = true;", self.uart_driver)
+        self.assertIn("rev_a_measurement_history_push", self.uart_driver)
+        self.assertIn("sequence_after(oldest->raw.sequence, after_sequence + 1u)", self.history_c)
+        self.assertIn("*gap_detected_out = true;", self.history_c)
+        self.assertIn("history->overwrites", self.history_c)
+        self.assertIn("*more_available_out = true;", self.history_c)
+        self.assertIn("UINT32_MAX", self.history_test)
+        self.assertIn("REV_A_MEASUREMENT_HISTORY_CAPACITY + 1u", self.history_test)
+        self.assertIn("Test bounded raw measurement history", self.esp32_workflow)
 
     def test_http_batch_endpoint_is_paginated_and_marks_loss(self):
         self.assertIn('.uri = "/measurements"', self.http_api)
