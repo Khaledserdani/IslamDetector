@@ -223,22 +223,26 @@
 مدى الدخل التفاضلي هو ±VREF، وقيمة LSB = 2 × VREF / 65536. عند VREF=4.096V يكون LSB النظري 125µV، بشرط أن يثبت المرجع فعلياً عند 4.096V وأن يكون مسار الدخل ضمن حدود common-mode وabsolute maximum في الداتا شيت. هذا حساب نظري وليس دقة فعلية مضمونة للنظام. المرجع الرسمي: https://www.ti.com/lit/ds/symlink/ads8861.pdf — قسم ADC TRANSFER FUNCTION، الشكل 49.
 
 
-## 13. حالة الربط الفعلية بين RP2040 وESP32 وAndroid — مانع تكامل
+## 13. حالة الربط الفعلية بين RP2040 وESP32 وAndroid — تنفيذ برمجي مع قيود معلنة
 
-مراجعة المصدر عند HEAD `782731a826037bb49548bdea2a7c77443704545c` تؤكد أن الحالة تقدمت عن الملاحظة الأقدم: RP2040 يحتوي الآن على `rev_a_measurement_producer` ويستطيع تكوين إطار MEASUREMENT، كما يحتوي `main.c` على مرسل UART ثنائي مشروط. لكن الإرسال غير فعال افتراضياً لأن `ENABLE_ADS8861_CAPTURE=0` و`ADS8861_HARDWARE_VALIDATED=0` و`REV_A_PHYSICAL_TX_VALIDATED=0`. كما أن DEVICE_INFO يعلن ADC_NONE وSTART مرفوض لأسباب السلامة.
+مراجعة المصدر عند HEAD الحديث توضح المسار الحالي:
 
-على ESP32-S3، يستقبل `rev_a_uart_bridge` الإطار ويقبل القياسات بعد تحقق DEVICE_INFO، ثم يضعها في طابور محدود. **فحص جميع ملفات C/H في مكوّن ESP32 لم يجد مستهلكاً يستدعي `xQueueReceive` لهذا الطابور**؛ الواجهة المتاحة حالياً تعيد مقبض الطابور فقط. عند تفعيل إرسال القياسات مستقبلاً، سيؤدي غياب المستهلك إلى امتلاء الطابور (حجمه الافتراضي 8) ثم إسقاط الإطارات الجديدة مع زيادة عداد dropped_measurements.
+1. RP2040 يملك Measurement Producer ومُرسل UART ثنائياً خلف بوابات معطلة؛ لا تُرسل عينات فعلية مع `ADC_NONE`.
+2. ESP32 UART bridge يستقبل الإطارات، يتحقق من DEVICE_INFO/CRC والجلسة، ثم يضع MEASUREMENT المقبولة في queue.
+3. مستهلك FreeRTOS منفصل يسحب الطابور، يتحقق من `info_generation`، ويضيف العينات إلى history حلقي محدود 256 Sweep.
+4. `GET /status` يعرض حالة الجهاز وأحدث Sweep فقط، ولا يعلن قياسات تفسيرية.
+5. `GET /measurements?has_cursor=0|1&after_sequence=N&limit=16` يرسل صفحات chunked بحد أقصى 16 Sweep، مع sequence wrap-aware و`gap_detected` و`more_available` و`info_generation` و`measurement_session_id`.
+6. Android يقرأ الصفحات تباعاً، ويتحقق من session ID وDEVICE_INFO generation، ويحفظ RAW16 وmetadata في SQLite v5 بجدول مستقل، ويصدرها في CSV. مؤشر القراءة لا يتقدم قبل إتمام الكتابة والتحقق من وجود السجل، وعند الفشل يعيد المحاولة من آخر صف محفوظ.
 
-واجهة HTTP الحالية تعرض `measurement_available=false` وsignal/confidence/depth بقيم null، ولا تستهلك صف القياسات. تطبيق Android يحرس العرض والحفظ ولا يقبل الأرقام إلا مع DEVICE_INFO صالح وADC حاضر، لذلك لا توجد حالياً قناة قياس مكتملة تصل إلى الهاتف.
+**حد الاحتفاظ:** 256 Sweep؛ عند 100Hz تعادل 2.56 ثانية حسابياً. Polling كل ثانيتين يترك 0.56 ثانية هامشاً اسمياً، لكن أي تأخر أطول أو انقطاع Wi-Fi أو معدل أعلى قد يسبب فجوة معلنة. لا يعتبر هذا streaming مضموناً دون فقد، ولا يعتمد بعد كقناة اقتناء ميدانية.
 
-قبل وصف النظام بأنه متكامل، يلزم:
-1. تنفيذ مستهلك FreeRTOS لطابور القياسات على ESP32 مع snapshot آمن لآخر Sweep وعدادات الاستلام/الإسقاط.
-2. إضافة عقد HTTP واضح للبيانات الخام (sequence، timestamp، profile، valid_mask، raw16، ADC metadata) دون اختراع signal أو confidence أو depth.
-3. تحديث Android لتخزين البيانات الخام والـmetadata وإتاحتها للتصدير/الفحص، مع إبقاء القيم التفسيرية فارغة حتى تُنفذ خوارزمية معايرة موثوقة.
-4. اختبارات C للطابور/المستهلك وHTTP schema، واختبار Python للتوافق مع parser الحالي.
-5. اختبار end-to-end ببيانات ADC اصطناعية معروفة على UART/HTTP، ثم ADC حقيقي على طاولة آمنة بعد التحقق الكهربائي، ثم اختبار ملف منخفض الطاقة بعد اعتماد الحماية.
+**ما يحتاج إثباتاً قبل رفع بوابات القياس:**
+- CI كامل على أحدث HEAD لكل وظائف protocol/Android/RP2040/ESP32.
+- اختبارات end-to-end بالـUART/HTTP/Android، وإعادة تشغيل اللوحتين، وتغيير DEVICE_INFO، وsequence wrap وSQLite failure.
+- تحديد لوحة ESP32 الفعلية وGPIO/UART، وإجراء loopback 3.3V.
+- تركيب ADC ومرجع معروف ثم قياس CONVST/SCLK/DOUT وبيانات RAW16.
+- لا تعلن `measurement_available`؛ يظل false، وsignal/confidence/depth null حتى توجد خوارزمية ومعايرة مختبرتان.
 
-**الحالة:** producer ومرسل RP2040 موجودان خلف بوابات معطلة؛ ESP32 parser/session موجود، لكن queue consumer وraw-measurement HTTP/Android path غير مكتملين. لا يوجد اختبار end-to-end ولا يجوز وصف القياسات بأنها تصل إلى الهاتف.
 ## 14. لقطة توريد دولية أولية — 2026-11-14
 
 هذه لقطة أسعار/مخزون منشورة وقت البحث وليست عرض سعر نهائياً ولا تأكيداً للشحن إلى الجزائر:
