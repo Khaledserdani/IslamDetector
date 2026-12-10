@@ -11,6 +11,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#define REV_A_MEASUREMENT_HISTORY_CAPACITY 256u
+
 typedef struct {
     uart_port_t uart_port;
     int tx_gpio_num; /* Must be taken from the exact ESP32-S3 board schematic. */
@@ -59,6 +61,14 @@ esp_err_t rev_a_uart_bridge_send_command(
     uint8_t command_type, const uint8_t *payload, uint8_t payload_length);
 QueueHandle_t rev_a_uart_bridge_measurement_queue(void);
 void rev_a_uart_bridge_get_status(rev_a_uart_bridge_status_t *status_out);
+size_t rev_a_uart_bridge_copy_measurements_after(
+    uint32_t after_sequence,
+    rev_a_session_measurement_t *measurements_out,
+    size_t capacity,
+    bool *gap_detected_out,
+    bool *more_available_out,
+    uint32_t *latest_sequence_out,
+    uint32_t *info_generation_out);
 #ifdef __cplusplus
 }
 #endif
