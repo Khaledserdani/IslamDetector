@@ -124,10 +124,15 @@ def create_legacy_database(version: int) -> sqlite3.Connection:
         if version >= 4
         else "UNIQUE(sequence, device_timestamp_us)"
     )
+    generation_column = (
+        "device_info_generation INTEGER NOT NULL DEFAULT 0,"
+        if version >= 3 else ""
+    )
     db.execute(
         "CREATE TABLE raw_sweeps ("
         "id INTEGER PRIMARY KEY AUTOINCREMENT, received_timestamp INTEGER NOT NULL,"
         "sequence INTEGER NOT NULL, device_timestamp_us INTEGER NOT NULL,"
+        + generation_column +
         "adc_model_id INTEGER NOT NULL, sample_format_id INTEGER NOT NULL,"
         "resolution_bits INTEGER NOT NULL, input_mode_id INTEGER NOT NULL,"
         "vref_uv INTEGER NOT NULL, profile_id INTEGER NOT NULL, profile_crc32 INTEGER NOT NULL,"
@@ -139,10 +144,6 @@ def create_legacy_database(version: int) -> sqlite3.Connection:
         "CREATE INDEX idx_raw_sweeps_time ON raw_sweeps(received_timestamp DESC)"
     )
     if version >= 3:
-        db.execute(
-            "ALTER TABLE raw_sweeps ADD COLUMN "
-            "device_info_generation INTEGER NOT NULL DEFAULT 0"
-        )
         db.execute(
             "ALTER TABLE raw_sweeps ADD COLUMN supply_mv INTEGER NOT NULL DEFAULT 65535"
         )
