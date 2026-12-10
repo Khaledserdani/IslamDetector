@@ -190,6 +190,9 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("REV_A_HTTP_BATCH_LIMIT 16u", self.http_api)
         self.assertIn("has_cursor", self.http_api)
         self.assertIn("has_cursor_value > 1u", self.http_api)
+        self.assertIn("#include <errno.h>", self.http_api)
+        self.assertIn("errno = 0;", self.http_api)
+        self.assertIn("errno == ERANGE", self.http_api)
         self.assertIn("info_generation", self.http_api)
         handler_start = self.http_api.index("static esp_err_t measurements_get_handler")
         sample_guard = self.http_api.index(
