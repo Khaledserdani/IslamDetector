@@ -375,3 +375,12 @@ Artifacts المنشورة وغير منتهية الصلاحية وقت الت�
 - **العتاد:** لم يُختبر RP2040 reset متصلاً بـESP32، ولا UART/SoftAP/HTTP على لوحات حقيقية، ولا ADS8861 أو DD32 coil. لا يوجد DCR/L/Q/قطبية/اقتران أو RX transient/clip-release.
 - **التصنيع:** لا KiCad/PCB/ERC/DRC/Gerber/Drill/BOM/PCBA/assembly. الحالة NOT READY FOR FABRICATION.
 - **الخطوة التالية:** الحصول على CI على HEAD الحالي؛ ثم اختبار producer reset/rollover وbatch cursor وHTTP session race وSQLite persistence؛ ثم hardware board identification/UART/PIO/ADC، وبعدها DD32 measurement وAFE/TX safety والحزمة التصنيعية.
+
+
+## 31. متابعة 2026-12-10 — سجل قياس DD32 قابل للتعبئة
+
+- أضيف `docs/engineering/REV_A_DD32_MEASUREMENT_RECORD_TEMPLATE_AR.md`: نموذج قياس فارغ منظم لهندسة اللفات، درجة الحرارة، DCR Kelvin، L/Q بالتردد، إعدادات الأداة، القطبية، mutual coupling، ثم RX transient/clip-release كمرحلة لاحقة محظورة قبل اعتماد الحماية.
+- أضيف رابط النموذج إلى `REV_A_BENCH_TEST_PLAN_AR.md` حتى تُحفظ النتائج الفعلية مع الأداة والظروف والـwaveform، ولا تختلط بالأهداف الحسابية.
+- لا توجد قراءات في النموذج؛ كل الخانات تبدأ NOT MEASURED. لم يُضف DCR أو L/Q افتراضي.
+- آخر CI المتاح لا يزال #2151 على SHA 782731a؛ ليس على الرؤوس الأحدث. لا build evidence جديد.
+- الخطوة التالية: استكمال مراجعة source/test، ثم الحصول على CI حديث، وبعد توفر الملف وأجهزة القياس ملء السجل فعلياً قبل اعتماد AFE/TX.
