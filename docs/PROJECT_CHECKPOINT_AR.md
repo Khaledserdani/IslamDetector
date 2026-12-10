@@ -360,3 +360,18 @@ Artifacts المنشورة وغير منتهية الصلاحية وقت الت�
 - **العتاد:** المخزون صفر؛ ESP32 board variant/revision لا تزال غير معروفة، وRP2040-Zero/ADC غير مركبة. بوابات ADC/TX مغلقة.
 - **التصنيع:** لا KiCad/PCB/ERC/DRC/Gerbers/Drill/BOM/PCBA/assembly pack. الحالة NOT READY FOR FABRICATION.
 - **الخطوة التالية:** الحصول على CI على هذا HEAD والتحقق من all jobs؛ ثم قياس UART/batch throughput/sequence gaps وcritical timing على boards محددة، وتثبيت pinout، ثم DD32 measurements وAFE/TX protection، ثم KiCad وباقي حزمة التصنيع.
+
+
+## 30. متابعة 2026-12-10 — Producer epoch / sequence reset recovery
+
+- **HEAD وقت التحديث:** 246561eda59b6d58ee73ae7b382b74fe6169e241 على فرع Rev A؛ الفرع 824 ahead و34 behind main. لا rebase/merge.
+- **PR #6:** مغلق غير مدمج، مع Draft flag في metadata. **PR #7:** مفتوح Draft؛ لا دمج.
+- **CI:** لا يوجد تشغيل حديث على SHA 246561e. آخر CI #2151 / run 47343800978 ناجح 4/4 على SHA 782731a بتاريخ 2026-12-04 فقط. التعديلات اللاحقة لم تُبنَ بعد.
+- **تصحيح race بين session وHTTP:** أضيف measurement_session_id_out إلى API نسخ history، وتُعاد هوية الجلسة والصفحة من نفس history mutex snapshot؛ يقارن HTTP هذه الهوية مع bridge status بعد النسخ ويرفض 409 إذا حدث restart بين النسخ والإرسال. هذا يمنع نسب صفحة قديمة إلى bridge session جديدة.
+- **RP2040 producer reset:** session decoder يتتبع last_measurement_sequence؛ يقبل rollover modulo 2^32، ويرفض duplicate، ويعامل backwards jump كـsequence reset: يبطل DEVICE_INFO، يمسح history، ويرسل طلب GET_INFO جديداً. أضيفت counters لـduplicate_measurements وmeasurement_sequence_resets واختبارات C للـrollover/duplicate/reset.
+- **توثيق البروتوكول:** أضيفت قواعد producer epoch في REV_A_DATA_PROTOCOL_AR.md ودليل تكامل UART، مع توضيح أن reset لا يُكتشف قبل وصول قياس لاحق؛ يلزم boot nonce/heartbeat ببروتوكول تالٍ لتغطية حالة توقف الإرسال بالكامل.
+- **Concurrency:** history mutex تبقى صالحة طوال عمر التطبيق حتى لا يحصل HTTP reader على mutex محذوفة أثناء stop/restart. reset/push/copy للسجل خارج status critical، مع ترتيب قفل ثابت.
+- **التحقق:** اختبارات C/Python/source guards أضيفت، لكن لم تُنفذ محلياً لأن البيئة الحالية لا تستطيع الوصول إلى github.com عبر git clone، ولم يظهر CI على SHA الحالي. هذا يعني لا compile/CI evidence جديد حتى الآن.
+- **العتاد:** لم يُختبر RP2040 reset متصلاً بـESP32، ولا UART/SoftAP/HTTP على لوحات حقيقية، ولا ADS8861 أو DD32 coil. لا يوجد DCR/L/Q/قطبية/اقتران أو RX transient/clip-release.
+- **التصنيع:** لا KiCad/PCB/ERC/DRC/Gerber/Drill/BOM/PCBA/assembly. الحالة NOT READY FOR FABRICATION.
+- **الخطوة التالية:** الحصول على CI على HEAD الحالي؛ ثم اختبار producer reset/rollover وbatch cursor وHTTP session race وSQLite persistence؛ ثم hardware board identification/UART/PIO/ADC، وبعدها DD32 measurement وAFE/TX safety والحزمة التصنيعية.
