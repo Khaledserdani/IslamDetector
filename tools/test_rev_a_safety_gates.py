@@ -163,10 +163,11 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("rev_a_uart_bridge_copy_measurements_after", self.uart_bridge_header)
         self.assertIn("sequence_after(oldest->raw.sequence, after_sequence + 1u)", self.uart_driver)
         self.assertIn("*gap_detected_out = true;", self.uart_driver)
+        self.assertIn("s_measurement_history_overwrites", self.uart_driver)
         self.assertIn("*more_available_out = true;", self.uart_driver)
 
     def test_http_batch_endpoint_is_paginated_and_marks_loss(self):
-        self.assertIn('".uri = \"/measurements\""', self.http_api)
+        self.assertIn('.uri = "/measurements"', self.http_api)
         self.assertIn('httpd_resp_send_chunk', self.http_api)
         self.assertIn('"gap_detected":%s', self.http_api)
         self.assertIn('"more_available":%s', self.http_api)
