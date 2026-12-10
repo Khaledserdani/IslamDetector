@@ -26,6 +26,7 @@ void rev_a_measurement_history_push(
     const rev_a_session_measurement_t *measurement);
 size_t rev_a_measurement_history_copy_after(
     const rev_a_measurement_history_t *history,
+    bool has_cursor,
     uint32_t after_sequence,
     rev_a_session_measurement_t *out,
     size_t capacity,
