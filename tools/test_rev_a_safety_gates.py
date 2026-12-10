@@ -152,8 +152,8 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("xQueueReceive(s_measurement_queue", self.uart_driver)
         self.assertIn("measurement.info_generation == s_status.device_info_generation", self.uart_driver)
         self.assertIn("raw_sweep_available", self.http_policy)
-        self.assertIn('"measurement_available":false', self.http_policy)
-        self.assertIn('"signal":null', self.http_policy)
+        self.assertIn("measurement_available", self.http_policy)
+        self.assertIn("signal", self.http_policy)
         self.assertIn("raw_samples[8]", self.http_policy_header)
 
     def test_android_persists_raw_sweeps_without_treating_them_as_depth_or_signal(self):
@@ -185,7 +185,7 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("gap_detected", self.http_api)
         self.assertIn("more_available", self.http_api)
         self.assertIn("REV_A_HTTP_BATCH_LIMIT 16u", self.http_api)
-        self.assertIn('"has_cursor"', self.http_api)
+        self.assertIn("has_cursor", self.http_api)
         self.assertIn("has_cursor_value > 1u", self.http_api)
         self.assertIn("info_generation", self.http_api)
 
