@@ -3,7 +3,8 @@
 #include <string.h>
 
 static bool sequence_after(uint32_t a, uint32_t b) {
-    return (int32_t)(a - b) > 0;
+    const uint32_t delta = a - b;
+    return delta != 0u && delta < 0x80000000u;
 }
 
 void rev_a_measurement_history_reset(rev_a_measurement_history_t *history) {
@@ -60,9 +61,16 @@ size_t rev_a_measurement_history_copy_after(
     }
 
     size_t copied = 0u;
+    bool previous_valid = false;
+    uint32_t previous_sequence = 0u;
     for (size_t i = 0u; i < history->count; ++i) {
         const size_t index = (history->start + i) % REV_A_MEASUREMENT_HISTORY_CAPACITY;
         const rev_a_session_measurement_t *item = &history->records[index];
+        if (previous_valid && item->raw.sequence != previous_sequence + 1u) {
+            *gap_detected_out = true;
+        }
+        previous_sequence = item->raw.sequence;
+        previous_valid = true;
         if (has_cursor && !sequence_after(item->raw.sequence, after_sequence)) {
             continue;
         }
