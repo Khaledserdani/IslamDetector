@@ -13,7 +13,7 @@ DD32 ببنية TX/RX منفصلين هو baseline Rev A الحالي. Mono Spir
 
 ## 2. حالة GitHub
 
-- HEAD الحالي بعد تحديثات هذه الجولة: c6a30386b2c19207750ad7a4d1f4268c57287453. CI لم يُشغّل/يُسجل على هذا SHA بعد؛ آخر نجاح كامل هو #2151 على SHA 782731a.
+- HEAD الحالي بعد تحديثات هذه الجولة: 96247e6e7a9cc3139600d6e9dcf9881d190df42d. CI لم يظهر على هذا SHA بعد؛ آخر نجاح كامل هو #2151 على SHA 782731a.
 - PR #6: مغلق وغير مدمج منذ 2026-11-11؛ لا يُعاد فتحه أو دمجه تلقائياً.
 - PR #7: مفتوح Draft؛ يظل Draft ولا يتم دمجه.
 - مقارنة الفرع مع main بعد التحديثات: 795 commit ahead و34 behind حسب GitHub. لا rebase/merge على main دون مراجعة منفصلة للفروقات.
@@ -128,3 +128,26 @@ Artifacts لهذا التشغيل:
 - لا ملفات KiCad/PCB/Gerber/Drill أو BOM نهائي أو PCBA/assembly instructions. لا توجد قطع مؤكدة بالمخزون.
 - جميع بوابات ADC/TX باقية مغلقة؛ لا تشغيل TX ولا شراء قطع.
 - **الحكم: NOT READY FOR FABRICATION.**
+
+
+## 10. ESP32-S3 N16R8 Pin Review وقيود GPIO — 2026-12-10
+
+راجعت ورقة Espressif الرسمية ESP32-S3-WROOM-1/WROOM-1U Datasheet v1.8 (2026-03-02). إذا ثبت أن الوحدة المركبة هي WROOM-1-N16R8 أو WROOM-1U-N16R8، فالvariant يستخدم 16MB QSPI Flash و8MB Octal-PSRAM، ودرجة الحرارة المحيطة المعلنة -40..+65°C. لا يزال موديل/revision لوحة التطوير غير معروف، لذا هذا تحقق مشروط على مستوى module وليس تثبيتاً للوحة.
+
+قيود GPIO المدرجة في مسودة Pin Map:
+- GPIO33–GPIO37 غير متاحة لأغراض Rev A على R8 بسبب Octal-PSRAM mapping.
+- GPIO0/3/45/46 لها وظائف strap/boot/VDD_SPI/JTAG ويجب تجنبها في UART.
+- GPIO19/20 هي USB D−/D+ ولا تستخدم إذا كان USB مطلوباً على اللوحة.
+- GPIO43/44 هي UART0 الافتراضية، وتبقيان محفوظتين للـconsole حتى مراجعة schematic.
+- GPIO ما زالت غير مختارة؛ Kconfig UART disabled وTX/RX=-1. لا يمكن اختيار زوج صالح قبل تحديد لوحة التطوير ومراجعة schematic وتعارضات USB-UART/boot/LED.
+
+المصادر الفنية مدرجة داخل REV_A_PINMAP_DRAFT_AR.md: وثيقة Espressif v1.8 وHardware Design Guidelines الرسمية.
+
+## 11. تقليل مدة interrupt critical section في history
+
+أضيفت s_history_mutex منفصلة عن s_status_mux. الوصول إلى measurement history الآن يستخدم lock order موحد: history mutex ثم status critical. عمليات reset/push/copy للـ256-entry ring أصبحت خارج status critical، بينما تظل تحديثات status snapshots قصيرة. تمت المحافظة على info_generation guard.
+أضيف source tests تتأكد من أن rev_a_measurement_history_push وcopy_after يقعان بعد portEXIT_CRITICAL.
+
+هذه مراجعة مصدر وتغيير تصميم concurrent؛ لم يُقَس lock latency على ESP32 ولم يُبنَ HEAD الجديد في CI بعد. يجب فحص CI وسجل وظائف ESP-IDF بعد أول تشغيل على الرأس الحالي، ثم اختبار UART/batch throughput وsequence gaps على العتاد قبل اعتماد معدل acquisition.
+
+**حالة CI:** لا يوجد تشغيل ظاهر على HEAD 96247e6 بعد تحديثات اليوم. لا تنسب CI #2151 أو artifacts التابعة له إلى الرأس الحالي.
