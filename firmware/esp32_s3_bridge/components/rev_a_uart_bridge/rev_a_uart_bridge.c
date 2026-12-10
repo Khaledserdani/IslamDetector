@@ -281,9 +281,7 @@ esp_err_t rev_a_uart_bridge_start(const rev_a_uart_bridge_config_t *cfg) {
     rev_a_parser_init(&s_parser); rev_a_session_reset(&s_session);
     portENTER_CRITICAL(&s_status_mux);
     memset(&s_status, 0, sizeof(s_status));
-    s_measurement_history_start = 0u;
-    s_measurement_history_count = 0u;
-    s_measurement_history_overwrites = 0u;
+    rev_a_measurement_history_reset(&s_measurement_history);
     portEXIT_CRITICAL(&s_status_mux);
     s_measurement_queue = xQueueCreate((UBaseType_t)measurements, sizeof(rev_a_session_measurement_t));
     s_tx_mutex = xSemaphoreCreateMutex();
