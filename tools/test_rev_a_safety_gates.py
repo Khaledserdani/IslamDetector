@@ -208,6 +208,8 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("bridge_session_id", self.android_main)
         self.assertIn("rawSweepExists", self.android_main)
         self.assertIn("raw_info_generation", self.android_main)
+        self.assertIn("raw->sample_count > 8u", self.http_api)
+        self.assertIn("measurement_session_id", self.http_api)
         self.assertIn("lastPersistedRawSequence", self.android_main)
         self.assertIn("rawPersistenceBlocked", self.android_main)
         self.assertIn("flushStorageWrites", self.android_main)
