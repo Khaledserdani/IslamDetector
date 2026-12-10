@@ -151,3 +151,14 @@ Artifacts لهذا التشغيل:
 هذه مراجعة مصدر وتغيير تصميم concurrent؛ لم يُقَس lock latency على ESP32 ولم يُبنَ HEAD الجديد في CI بعد. يجب فحص CI وسجل وظائف ESP-IDF بعد أول تشغيل على الرأس الحالي، ثم اختبار UART/batch throughput وsequence gaps على العتاد قبل اعتماد معدل acquisition.
 
 **حالة CI:** لا يوجد تشغيل ظاهر على HEAD 96247e6 بعد تحديثات اليوم. لا تنسب CI #2151 أو artifacts التابعة له إلى الرأس الحالي.
+
+
+## 12. Producer sequence reset وatomic HTTP batch session — HEAD 246561e وما بعده
+
+- أضيفت atomic `measurement_session_id_out` مع history copy snapshot؛ HTTP يقارنها بهوية bridge الحالية ويرفض 409 إذا اختلفت، ما يمنع سباق restart أثناء إعداد الصفحة.
+- أضيف producer sequence tracking في protocol session: modular forward sequence يقبل rollover الطبيعي؛ duplicate يرفض؛ backwards reset يبطل DEVICE_INFO، يمسح history ويطلب GET_INFO جديداً.
+- أضيفت counters لـduplicate_measurements وmeasurement_sequence_resets، مع اختبارات C لـUINT32 rollover/duplicate/backward reset واختبارات source contract.
+- هناك حد بروتوكولي باقي: إذا أعيد تشغيل RP2040 ولم تصل أي MEASUREMENT لاحقة، لا يكتشف ESP32 reset فوراً. الحل المستقبلي boot nonce ضمن DEVICE_INFO أو heartbeat متفق عليه في إصدار protocol جديد.
+- **لا CI على HEAD الحالي**، ولا build/test نتيجة بعد هذه التغييرات. محاولة git clone في بيئة التنفيذ فشلت لعدم حل github.com، وواجهة GitHub المتاحة هنا للقراءة/تحديث الملفات لا تعرض workflow_dispatch. Workflow في المستودع active ويحتوي workflow_dispatch، لكن لم أشغّله من هذه الجلسة.
+- لا اختبار عتادي: لا UART loopback، لا RP2040 reset فعلي، لا قياس PIO/ADC، لا DCR/L/Q/اقتران أو RX transient/clip-release.
+- لا KiCad/PCB/BOM/Gerber/PCBA/assembly؛ الحالة لا تزال NOT READY FOR FABRICATION.
