@@ -17,6 +17,10 @@ TX_INTERLOCK_SPEC = ROOT / "docs/engineering/REV_A_TX_INTERLOCK_SPEC_AR.md"
 TX_CURRENT_LIMIT_CANDIDATES = ROOT / "docs/engineering/REV_A_TX_CURRENT_LIMIT_CANDIDATES_AR.md"
 TX_CLAMP_SCHEMATIC = ROOT / "docs/engineering/REV_A_TX_POWER_STAGE_BLOCK_SCHEMATIC_AR.md"
 TX_CLAMP_COMPARISON = ROOT / "docs/engineering/REV_A_TX_CLAMP_COMPARISON_AR.md"
+PURCHASE_PLAN = ROOT / "docs/engineering/REV_A_PURCHASE_PLAN_AR.md"
+COIL_STUDY = ROOT / "docs/engineering/COIL_TOPOLOGY_STUDY_AR.md"
+HTTP_POLICY = ROOT / "firmware/esp32_s3_bridge/main/rev_a_http_api_policy.c"
+UART_POLICY_HEADER = ROOT / "firmware/esp32_s3_bridge/main/rev_a_http_api_policy.h"
 
 
 class RevASafetyGateTests(unittest.TestCase):
@@ -35,6 +39,10 @@ class RevASafetyGateTests(unittest.TestCase):
         cls.tx_current_limit_candidates = TX_CURRENT_LIMIT_CANDIDATES.read_text(encoding="utf-8")
         cls.tx_clamp_schematic = TX_CLAMP_SCHEMATIC.read_text(encoding="utf-8")
         cls.tx_clamp_comparison = TX_CLAMP_COMPARISON.read_text(encoding="utf-8")
+        cls.purchase_plan = PURCHASE_PLAN.read_text(encoding="utf-8")
+        cls.coil_study = COIL_STUDY.read_text(encoding="utf-8")
+        cls.http_policy = HTTP_POLICY.read_text(encoding="utf-8")
+        cls.http_policy_header = UART_POLICY_HEADER.read_text(encoding="utf-8")
 
     def test_ads8861_capture_is_disabled_in_default_rp2040_firmware(self):
         self.assertIn("#define ENABLE_ADS8861_CAPTURE 0", self.rp_main)
@@ -120,6 +128,31 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("4mV", self.tx_current_limit_candidates)
         self.assertIn("لا يعتمد comparator أو الشنت بعد", self.tx_current_limit_candidates)
 
+
+    def test_docs_keep_dd32_as_rev_a_baseline_and_mono_spiral_as_alternative(self):
+        self.assertIn("baseline Rev A النشط هو **DD32 ببنية TX/RX منفصلين**", self.purchase_plan)
+        self.assertIn("Mono Spiral PI المشترك T/R", self.purchase_plan)
+        self.assertNotIn("خطة الشراء تخص المسار النشط **Mono Spiral", self.purchase_plan)
+        self.assertIn("DD32 ببنية TX/RX منفصلين هو baseline Rev A الحالي", self.coil_study)
+        self.assertNotIn("الملف Mono Spiral المشترك هو المسار المعتمد", self.coil_study)
+        self.assertIn("Mono Spiral PI 35×35cm/13 لفة/0.60mm بملف T/R مشترك بديل محفوظ للمقارنة", self.coil_study)
+
+    def test_esp32_measurement_queue_has_a_consumer_and_http_exposes_raw_only(self):
+        self.assertIn("measurement_consumer_task", self.uart_driver)
+        self.assertIn("xQueueReceive(s_measurement_queue", self.uart_driver)
+        self.assertIn("measurement.info_generation == s_status.device_info_generation", self.uart_driver)
+        self.assertIn("raw_sweep_available", self.http_policy)
+        self.assertIn("\\"measurement_available\\":false", self.http_policy)
+        self.assertIn("\\"signal\\":null", self.http_policy)
+        self.assertIn("raw_samples[8]", self.http_policy_header)
+
+    def test_android_persists_raw_sweeps_without_treating_them_as_depth_or_signal(self):
+        self.assertIn("persistRawSweepIfAvailable", self.android_main)
+        self.assertIn("db.addRawSweep", self.android_main)
+        self.assertIn("CREATE TABLE IF NOT EXISTS raw_sweeps", self.android_main)
+        self.assertIn("SQLiteDatabase.CONFLICT_IGNORE", self.android_main)
+        self.assertIn("measurementAvailable = data.optBoolean(\\"measurement_available\\", false)", self.android_main)
+        self.assertIn("&& deviceInfoValid && adcPresent;", self.android_main)
 
     def test_esp32_build_artifact_packaging_uses_single_shell_continuations(self):
         lines = self.esp32_workflow.splitlines()
