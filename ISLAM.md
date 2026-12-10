@@ -2321,3 +2321,16 @@ APK واحد يشمل الكشف والمختبر والأرشيف والمحا�
 - DD32 TX/RX المنفصل هو baseline. Mono Spiral بديل مقارنة فقط. لا توجد قياسات DCR/L/Q/القطبية/الاقتران أو RX transient/clip-release؛ المخزون المؤكد صفر.
 - لا يوجد KiCad schematic/PCB أو BOM نهائي أو Gerber/Drill أو PCBA أو دليل تجميع. حالة المشروع NOT READY FOR FABRICATION.
 - نقطة الاستئناف التفصيلية: docs/PROJECT_CHECKPOINT_AR.md، وتقرير الجاهزية: docs/engineering/REV_A_MANUFACTURING_READINESS_2026-12-10_AR.md.
+
+
+## متابعة Rev A — 2026-12-10 (N16R8 Pin Review + History Lock)
+
+- HEAD الحالي على الفرع: 96247e6e7a9cc3139600d6e9dcf9881d190df42d.
+- قرار الملف: DD32 TX/RX منفصلان baseline Rev A؛ Mono Spiral بديل مستقل فقط.
+- مصدر وحدة ESP32: Espressif WROOM-1/WROOM-1U datasheet v1.8 يذكر variants N16R8 (16MB QSPI Flash + 8MB Octal PSRAM، درجة الحرارة المحيطة -40..+65°C). انطباقه مشروط بتأكيد موديل الوحدة الفعلي؛ لا يوجد رقم/مراجعة لوحة تطوير مؤكدة.
+- قيود GPIO الموثقة لهذا الاحتمال: GPIO33-37 محجوزة/غير متاحة بسبب Octal PSRAM، GPIO0/3/45/46 strap/boot، GPIO19/20 USB D-/D+، GPIO43/44 UART0 console. لا يوجد اختيار GPIO نهائي. Kconfig يظل UART disabled وTX/RX GPIO=-1.
+- تحسين concurrency في ESP32 measurement history: mutex مستقلة عن status portMUX، lock order history mutex -> status critical، reset/push/copy خارج المقاطع الحرجة، مع info_generation guard. اختبارات source contract أضيفت.
+- الملفات المعدلة: REV_A_PINMAP_DRAFT_AR.md، REV_A_ESP32_UART_INTEGRATION_AR.md، rev_a_uart_bridge.c، test_rev_a_safety_gates.py، إضافة إلى checkpoint/report.
+- CI #2151 ناجح على SHA 782731a فقط؛ لا CI حديث على HEAD 96247e6. لا نعتبر التعديلات الحالية compiled/tested حتى run جديد.
+- لا UART/SoftAP loopback أو قياس توقيت فعلي/lock latency. ولا ADC أو قياسات DD32/AFE/TX. لا KiCad/BOM/Gerber/PCBA. المخزون صفر.
+- الجاهزية: NOT READY FOR FABRICATION. المرجع التفصيلي: docs/PROJECT_CHECKPOINT_AR.md وdocs/engineering/REV_A_MANUFACTURING_READINESS_2026-12-10_AR.md.
