@@ -23,6 +23,7 @@ static uart_port_t s_uart_port = UART_NUM_1;
 static QueueHandle_t s_event_queue;
 static QueueHandle_t s_measurement_queue;
 static SemaphoreHandle_t s_tx_mutex;
+static SemaphoreHandle_t s_history_mutex;
 static TaskHandle_t s_task;
 static TaskHandle_t s_measurement_task;
 static rev_a_parser_t s_parser;
@@ -50,6 +51,12 @@ static void status_set_parser_counters(void) {
     portEXIT_CRITICAL(&s_status_mux);
 }
 static void status_set_device_info(const rev_a_device_info_t *info, uint32_t generation) {
+    /* Lock order for history access is history mutex -> status critical section.
+     * This keeps the 256-entry ring reset out of the interrupt-masking critical
+     * section while preventing a copy/push from crossing DEVICE_INFO generations. */
+    if (s_history_mutex != NULL) {
+        (void)xSemaphoreTake(s_history_mutex, portMAX_DELAY);
+    }
     portENTER_CRITICAL(&s_status_mux);
     if (info != NULL) {
         s_status.device_info = *info;
@@ -60,11 +67,16 @@ static void status_set_device_info(const rev_a_device_info_t *info, uint32_t gen
         s_status.device_info_valid = false;
         s_status.device_info_generation = 0u;
     }
-    /* A new or invalidated ADC identity must never expose a previous sweep. */
     s_status.latest_measurement_valid = false;
     memset(&s_status.latest_measurement, 0, sizeof(s_status.latest_measurement));
-    rev_a_measurement_history_reset(&s_measurement_history);
     portEXIT_CRITICAL(&s_status_mux);
+    if (s_history_mutex != NULL) {
+        rev_a_measurement_history_reset(&s_measurement_history);
+        xSemaphoreGive(s_history_mutex);
+    } else {
+        /* Before the bridge tasks start, no concurrent history access exists. */
+        rev_a_measurement_history_reset(&s_measurement_history);
+    }
 }
 static void status_set_ack(const rev_a_ack_t *ack) {
     if (ack == NULL) return;
@@ -163,17 +175,22 @@ static void measurement_consumer_task(void *arg) {
             continue;
         }
         if (!s_running) break;
-        portENTER_CRITICAL(&s_status_mux);
-        if (s_status.device_info_valid &&
-            measurement.info_generation == s_status.device_info_generation) {
-            s_status.latest_measurement = measurement;
-            s_status.latest_measurement_valid = true;
-            rev_a_measurement_history_push(&s_measurement_history, &measurement);
-            ++s_status.consumed_measurements;
+        if (xSemaphoreTake(s_history_mutex, portMAX_DELAY) == pdTRUE) {
+            portENTER_CRITICAL(&s_status_mux);
+            if (s_status.device_info_valid &&
+                measurement.info_generation == s_status.device_info_generation) {
+                s_status.latest_measurement = measurement;
+                s_status.latest_measurement_valid = true;
+                ++s_status.consumed_measurements;
+                rev_a_measurement_history_push(&s_measurement_history, &measurement);
+            } else {
+                ++s_status.stale_queued_measurements;
+            }
+            portEXIT_CRITICAL(&s_status_mux);
+            xSemaphoreGive(s_history_mutex);
         } else {
-            ++s_status.stale_queued_measurements;
+            status_add(&s_status.dropped_measurements, 1u);
         }
-        portEXIT_CRITICAL(&s_status_mux);
     }
     s_measurement_task = NULL;
     vTaskDelete(NULL);
@@ -265,6 +282,7 @@ static void release_resources(bool installed) {
     if (installed) (void)uart_driver_delete(s_uart_port);
     if (s_measurement_queue != NULL) { vQueueDelete(s_measurement_queue); s_measurement_queue = NULL; }
     if (s_tx_mutex != NULL) { vSemaphoreDelete(s_tx_mutex); s_tx_mutex = NULL; }
+    if (s_history_mutex != NULL) { vSemaphoreDelete(s_history_mutex); s_history_mutex = NULL; }
     s_event_queue = NULL; s_initialized = false; s_running = false; status_set_running(false);
 }
 esp_err_t rev_a_uart_bridge_start(const rev_a_uart_bridge_config_t *cfg) {
@@ -297,7 +315,11 @@ esp_err_t rev_a_uart_bridge_start(const rev_a_uart_bridge_config_t *cfg) {
     portEXIT_CRITICAL(&s_status_mux);
     s_measurement_queue = xQueueCreate((UBaseType_t)measurements, sizeof(rev_a_session_measurement_t));
     s_tx_mutex = xSemaphoreCreateMutex();
-    if (s_measurement_queue == NULL || s_tx_mutex == NULL) { release_resources(false); return ESP_ERR_NO_MEM; }
+    s_history_mutex = xSemaphoreCreateMutex();
+    if (s_measurement_queue == NULL || s_tx_mutex == NULL || s_history_mutex == NULL) {
+        release_resources(false);
+        return ESP_ERR_NO_MEM;
+    }
     const uart_config_t uart_cfg = {
         .baud_rate = baud, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE,
         .stop_bits = UART_STOP_BITS_1, .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
@@ -339,6 +361,7 @@ esp_err_t rev_a_uart_bridge_stop(void) {
     s_event_queue = NULL;
     if (s_measurement_queue != NULL) { vQueueDelete(s_measurement_queue); s_measurement_queue = NULL; }
     if (s_tx_mutex != NULL) { vSemaphoreDelete(s_tx_mutex); s_tx_mutex = NULL; }
+    if (s_history_mutex != NULL) { vSemaphoreDelete(s_history_mutex); s_history_mutex = NULL; }
     s_initialized = false;
     return err;
 }
@@ -363,11 +386,19 @@ size_t rev_a_uart_bridge_copy_measurements_after(
         return 0u;
     }
     *info_generation_out = 0u;
+    if (s_history_mutex == NULL ||
+        xSemaphoreTake(s_history_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        *gap_detected_out = true;
+        *more_available_out = false;
+        *latest_sequence_out = 0u;
+        return 0u;
+    }
     portENTER_CRITICAL(&s_status_mux);
     *info_generation_out = s_status.device_info_generation;
+    portEXIT_CRITICAL(&s_status_mux);
     const size_t copied = rev_a_measurement_history_copy_after(
         &s_measurement_history, has_cursor, after_sequence, out, capacity,
         gap_detected_out, more_available_out, latest_sequence_out);
-    portEXIT_CRITICAL(&s_status_mux);
+    xSemaphoreGive(s_history_mutex);
     return copied;
 }
