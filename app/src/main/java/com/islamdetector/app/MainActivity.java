@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.WindowInsetsController;
 import android.widget.*;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -48,6 +49,8 @@ public class MainActivity extends Activity {
     private volatile boolean destroyed = false;
     private volatile String activeHost = DEFAULT_HOST;
     private long lastSavedAt = 0;
+    private long lastQueuedRawSequence = Long.MIN_VALUE;
+    private long lastQueuedRawTimestamp = Long.MIN_VALUE;
     private DetectorDb db;
 
     private final Runnable pollTask = new Runnable() {
@@ -382,9 +385,10 @@ public class MainActivity extends Activity {
         } else {
             rp2040State = "UART غير مفعّل";
         }
+        String rawSweepState = persistRawSweepIfAvailable(data, deviceInfoValid, adcPresent);
         lastUpdateText.setText("آخر تحديث: " + timeFormat.format(new Date()) +
                 (data.has("device") ? " • " + data.optString("device") : "") +
-                "\n" + rp2040State);
+                "\n" + rp2040State + rawSweepState);
         if (measurementAvailable && !Double.isNaN(signal)
                 && System.currentTimeMillis() - lastSavedAt > 5000) {
             lastSavedAt = System.currentTimeMillis();
@@ -406,6 +410,73 @@ public class MainActivity extends Activity {
             });
         }
     }
+    private String persistRawSweepIfAvailable(
+            JSONObject data, boolean deviceInfoValid, boolean adcPresent) {
+        if (!deviceInfoValid || !adcPresent ||
+                !data.optBoolean("raw_sweep_available", false)) {
+            return "";
+        }
+        JSONArray received = data.optJSONArray("raw_samples");
+        int sampleCount = data.optInt("raw_sample_count", 0);
+        int validMask = data.optInt("raw_valid_mask", 0);
+        if (received == null || sampleCount < 1 || sampleCount > 8 ||
+                received.length() != sampleCount ||
+                validMask == 0 || (validMask & ~((1 << sampleCount) - 1)) != 0) {
+            return "\nبيانات ADC الخام مرفوضة: تنسيق Sweep غير صالح";
+        }
+
+        JSONArray normalized = new JSONArray();
+        try {
+            for (int i = 0; i < sampleCount; i++) {
+                int raw = received.getInt(i);
+                if (raw < 0 || raw > 0xFFFF) {
+                    return "\nبيانات ADC الخام مرفوضة: قيمة خارج RAW16";
+                }
+                normalized.put(raw);
+            }
+        } catch (Exception e) {
+            return "\nبيانات ADC الخام مرفوضة: تعذر قراءة العينات";
+        }
+
+        final long sequence = data.optLong("raw_sequence", -1L);
+        final long deviceTimestampUs = data.optLong("raw_timestamp_us", -1L);
+        if (sequence < 0L || deviceTimestampUs < 0L ||
+                (sequence == lastQueuedRawSequence && deviceTimestampUs == lastQueuedRawTimestamp)) {
+            return "\nآخر Sweep خام: " + sampleCount + " عينات (غير محللة)";
+        }
+
+        lastQueuedRawSequence = sequence;
+        lastQueuedRawTimestamp = deviceTimestampUs;
+        final int adcModelId = data.optInt("adc_model_id", 0);
+        final int sampleFormatId = data.optInt("sample_format_id", 0);
+        final int resolutionBits = data.optInt("adc_resolution_bits", 0);
+        final int inputModeId = data.optInt("adc_input_mode_id", 0);
+        final long vrefUv = data.optLong("adc_vref_uv", 0L);
+        final int profileId = data.optInt("raw_profile_id", 0);
+        final long profileCrc32 = data.optLong("raw_profile_crc32", 0L);
+        final int flags = data.optInt("raw_flags", 0);
+        final long pulseWidthNs = data.optLong("raw_pulse_width_ns", 0L);
+        final int pulseRateHz = data.optInt("raw_pulse_rate_hz", 0);
+        final String rawSamplesJson = normalized.toString();
+
+        storage.execute(() -> {
+            try {
+                db.addRawSweep(sequence, deviceTimestampUs, adcModelId, sampleFormatId,
+                        resolutionBits, inputModeId, vrefUv, profileId, profileCrc32,
+                        flags, pulseWidthNs, pulseRateHz, validMask, sampleCount,
+                        rawSamplesJson);
+                runOnUiThread(() -> {
+                    if (!destroyed) refreshHistory();
+                });
+            } catch (RuntimeException e) {
+                runOnUiThread(() -> {
+                    if (!destroyed) toast("تعذر حفظ عينات ADC الخام");
+                });
+            }
+        });
+        return "\nآخر Sweep خام: " + sampleCount + " عينات (غير محللة)";
+    }
+
     private void updateControlAvailability() {
         if (detectButton != null) {
             detectButton.setText(detecting ? "إيقاف الكشف" : (txArmed ? "بدء الكشف" : "الكشف غير متاح"));
@@ -477,8 +548,25 @@ public class MainActivity extends Activity {
             } catch (RuntimeException e) {
                 b.setLength(0);
             }
+
+            int rawCount = 0;
+            try {
+                rawCount = db.rawSweepCount();
+                if (rawCount > 0) {
+                    b.append("بيانات ADC الخام المحفوظة: ").append(rawCount)
+                            .append(" Sweep (أكواد خام غير مصنفة ولا تمثل عمقاً أو نوع معدن).\n");
+                    try (Cursor raw = db.latestRaw(3)) {
+                        while (raw.moveToNext()) {
+                            b.append("RAW16 #").append(raw.getLong(0))
+                                    .append(" • ").append(raw.getInt(1)).append(" عينات")
+                                    .append(" • ADC ").append(raw.getInt(2)).append("\n");
+                        }
+                    }
+                }
+            } catch (RuntimeException ignored) { }
+
             final String rendered = b.length() == 0
-                    ? "لا توجد قياسات محفوظة بعد" : b.toString().trim();
+                    ? "لا توجد قياسات أو عينات محفوظة بعد" : b.toString().trim();
             runOnUiThread(() -> {
                 if (!destroyed && historyText != null) historyText.setText(rendered);
             });
@@ -538,12 +626,41 @@ public class MainActivity extends Activity {
     }
 
     private static class DetectorDb extends SQLiteOpenHelper {
-        DetectorDb(Context c) { super(c, "islam_detector.db", null, 1); }
+        DetectorDb(Context c) { super(c, "islam_detector.db", null, 2); }
+
+        private void createRawSweepTable(SQLiteDatabase db) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS raw_sweeps (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    "received_timestamp INTEGER NOT NULL," +
+                    "sequence INTEGER NOT NULL," +
+                    "device_timestamp_us INTEGER NOT NULL," +
+                    "adc_model_id INTEGER NOT NULL," +
+                    "sample_format_id INTEGER NOT NULL," +
+                    "resolution_bits INTEGER NOT NULL," +
+                    "input_mode_id INTEGER NOT NULL," +
+                    "vref_uv INTEGER NOT NULL," +
+                    "profile_id INTEGER NOT NULL," +
+                    "profile_crc32 INTEGER NOT NULL," +
+                    "flags INTEGER NOT NULL," +
+                    "pulse_width_ns INTEGER NOT NULL," +
+                    "pulse_rate_hz INTEGER NOT NULL," +
+                    "valid_mask INTEGER NOT NULL," +
+                    "sample_count INTEGER NOT NULL," +
+                    "raw_samples TEXT NOT NULL," +
+                    "UNIQUE(sequence, device_timestamp_us))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_raw_sweeps_time ON raw_sweeps(received_timestamp DESC)");
+        }
+
         @Override public void onCreate(SQLiteDatabase db) {
             db.execSQL("CREATE TABLE readings (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp INTEGER NOT NULL, signal REAL NOT NULL, confidence REAL, depth REAL, calibrated INTEGER NOT NULL)");
             db.execSQL("CREATE INDEX idx_readings_time ON readings(timestamp DESC)");
+            createRawSweepTable(db);
         }
-        @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) { }
+
+        @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+            if (oldVersion < 2) createRawSweepTable(db);
+        }
+
         void add(double signal, double confidence, double depth, int calibrated) {
             android.content.ContentValues v = new android.content.ContentValues();
             v.put("timestamp", System.currentTimeMillis()); v.put("signal", signal);
@@ -551,21 +668,87 @@ public class MainActivity extends Activity {
             if (!Double.isNaN(depth)) v.put("depth", depth);
             v.put("calibrated", calibrated); getWritableDatabase().insert("readings", null, v);
         }
-        Cursor latest(int limit) {
-            return getReadableDatabase().rawQuery("SELECT id,timestamp,signal,confidence,depth,calibrated FROM readings ORDER BY timestamp DESC LIMIT " + limit, null);
+
+        void addRawSweep(long sequence, long deviceTimestampUs, int adcModelId,
+                int sampleFormatId, int resolutionBits, int inputModeId, long vrefUv,
+                int profileId, long profileCrc32, int flags, long pulseWidthNs,
+                int pulseRateHz, int validMask, int sampleCount, String rawSamplesJson) {
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put("received_timestamp", System.currentTimeMillis());
+            v.put("sequence", sequence);
+            v.put("device_timestamp_us", deviceTimestampUs);
+            v.put("adc_model_id", adcModelId);
+            v.put("sample_format_id", sampleFormatId);
+            v.put("resolution_bits", resolutionBits);
+            v.put("input_mode_id", inputModeId);
+            v.put("vref_uv", vrefUv);
+            v.put("profile_id", profileId);
+            v.put("profile_crc32", profileCrc32);
+            v.put("flags", flags);
+            v.put("pulse_width_ns", pulseWidthNs);
+            v.put("pulse_rate_hz", pulseRateHz);
+            v.put("valid_mask", validMask);
+            v.put("sample_count", sampleCount);
+            v.put("raw_samples", rawSamplesJson);
+            getWritableDatabase().insertWithOnConflict(
+                    "raw_sweeps", null, v, SQLiteDatabase.CONFLICT_IGNORE);
         }
+
+        int rawSweepCount() {
+            try (Cursor c = getReadableDatabase().rawQuery(
+                    "SELECT COUNT(*) FROM raw_sweeps", null)) {
+                return c.moveToFirst() ? c.getInt(0) : 0;
+            }
+        }
+
+        Cursor latestRaw(int limit) {
+            return getReadableDatabase().rawQuery(
+                    "SELECT sequence,sample_count,adc_model_id FROM raw_sweeps " +
+                    "ORDER BY received_timestamp DESC LIMIT " + limit, null);
+        }
+
+        Cursor latest(int limit) {
+            return getReadableDatabase().rawQuery(
+                    "SELECT id,timestamp,signal,confidence,depth,calibrated " +
+                    "FROM readings ORDER BY timestamp DESC LIMIT " + limit, null);
+        }
+
         String exportCsv() {
             StringBuilder b = new StringBuilder();
-            try (Cursor c = getReadableDatabase().rawQuery("SELECT timestamp,signal,confidence,depth,calibrated FROM readings ORDER BY timestamp ASC", null)) {
-                if (!c.moveToFirst()) return "";
-                b.append("timestamp,signal,confidence_percent,depth_cm,calibrated\n");
-                do {
-                    b.append(c.getLong(0)).append(',').append(c.getDouble(1)).append(',');
-                    b.append(c.isNull(2) ? "" : c.getDouble(2)).append(',');
-                    b.append(c.isNull(3) ? "" : c.getDouble(3)).append(',').append(c.getInt(4)).append('\n');
-                } while (c.moveToNext());
+            SQLiteDatabase database = getReadableDatabase();
+            try (Cursor c = database.rawQuery(
+                    "SELECT timestamp,signal,confidence,depth,calibrated " +
+                    "FROM readings ORDER BY timestamp ASC", null)) {
+                if (c.moveToFirst()) {
+                    b.append("timestamp,signal,confidence_percent,depth_cm,calibrated\n");
+                    do {
+                        b.append(c.getLong(0)).append(',').append(c.getDouble(1)).append(',');
+                        b.append(c.isNull(2) ? "" : c.getDouble(2)).append(',');
+                        b.append(c.isNull(3) ? "" : c.getDouble(3)).append(',')
+                                .append(c.getInt(4)).append('\n');
+                    } while (c.moveToNext());
+                }
+            }
+            try (Cursor c = database.rawQuery(
+                    "SELECT received_timestamp,sequence,device_timestamp_us,adc_model_id," +
+                    "sample_format_id,resolution_bits,input_mode_id,vref_uv,profile_id," +
+                    "profile_crc32,flags,pulse_width_ns,pulse_rate_hz,valid_mask,sample_count,raw_samples " +
+                    "FROM raw_sweeps ORDER BY received_timestamp ASC", null)) {
+                if (c.moveToFirst()) {
+                    if (b.length() > 0) b.append('\n');
+                    b.append("raw_received_timestamp,sequence,device_timestamp_us,adc_model_id," +
+                            "sample_format_id,resolution_bits,input_mode_id,vref_uv,profile_id," +
+                            "profile_crc32,flags,pulse_width_ns,pulse_rate_hz,valid_mask,sample_count,raw_samples_json\n");
+                    do {
+                        for (int i = 0; i < 15; i++) {
+                            if (i > 0) b.append(',');
+                            b.append(c.getLong(i));
+                        }
+                        String raw = c.getString(15).replace("\"", "\"\"");
+                        b.append(",\"").append(raw).append("\"\n");
+                    } while (c.moveToNext());
+                }
             }
             return b.toString();
         }
     }
-}
