@@ -71,7 +71,7 @@ static esp_err_t status_get_handler(httpd_req_t *request) {
 
 
 
-#define REV_A_HTTP_BATCH_LIMIT 32u
+#define REV_A_HTTP_BATCH_LIMIT 16u
 
 static bool parse_query_u32(httpd_req_t *request, const char *name,
                             uint32_t default_value, uint32_t *value_out) {
