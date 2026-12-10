@@ -90,6 +90,7 @@ bool rev_a_http_build_status_json(
         "\"adc_resolution_bits\":%u,"
         "\"adc_input_mode_id\":%u,"
         "\"adc_vref_uv\":%lu,"
+        "\"device_info_generation\":%lu,"
         "\"device_info_valid\":%s,"
         "\"uart_running\":%s,"
         "\"measurement_source\":\"%s\","
@@ -111,6 +112,7 @@ bool rev_a_http_build_status_json(
         (unsigned)adc_resolution_bits,
         (unsigned)adc_input_mode_id,
         (unsigned long)adc_vref_uv,
+        (unsigned long)(device_info_valid ? device_status->device_info_generation : 0u),
         device_info_valid ? "true" : "false",
         uart_running ? "true" : "false",
         raw_sweep_available ? "raw_adc_sweep" : "none",
