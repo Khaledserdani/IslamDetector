@@ -1,0 +1,76 @@
+#include "rev_a_measurement_history.h"
+
+#include <string.h>
+
+static bool sequence_after(uint32_t a, uint32_t b) {
+    return (int32_t)(a - b) > 0;
+}
+
+void rev_a_measurement_history_reset(rev_a_measurement_history_t *history) {
+    if (history == NULL) return;
+    memset(history, 0, sizeof(*history));
+}
+
+void rev_a_measurement_history_push(
+    rev_a_measurement_history_t *history,
+    const rev_a_session_measurement_t *measurement) {
+    if (history == NULL || measurement == NULL) return;
+
+    size_t index;
+    if (history->count < REV_A_MEASUREMENT_HISTORY_CAPACITY) {
+        index = (history->start + history->count) % REV_A_MEASUREMENT_HISTORY_CAPACITY;
+        ++history->count;
+    } else {
+        index = history->start;
+        history->start = (history->start + 1u) % REV_A_MEASUREMENT_HISTORY_CAPACITY;
+        ++history->overwrites;
+    }
+    history->records[index] = *measurement;
+}
+
+size_t rev_a_measurement_history_copy_after(
+    const rev_a_measurement_history_t *history,
+    uint32_t after_sequence,
+    rev_a_session_measurement_t *out,
+    size_t capacity,
+    bool *gap_detected_out,
+    bool *more_available_out,
+    uint32_t *latest_sequence_out) {
+    if (history == NULL || (capacity > 0u && out == NULL) ||
+        gap_detected_out == NULL || more_available_out == NULL ||
+        latest_sequence_out == NULL) {
+        return 0u;
+    }
+
+    *gap_detected_out = false;
+    *more_available_out = false;
+    *latest_sequence_out = 0u;
+    if (history->count == 0u) return 0u;
+
+    const rev_a_session_measurement_t *oldest = &history->records[history->start];
+    const size_t newest_index =
+        (history->start + history->count - 1u) % REV_A_MEASUREMENT_HISTORY_CAPACITY;
+    const rev_a_session_measurement_t *newest = &history->records[newest_index];
+    *latest_sequence_out = newest->raw.sequence;
+
+    if ((after_sequence == 0u && history->overwrites != 0u) ||
+        (after_sequence != 0u &&
+         sequence_after(oldest->raw.sequence, after_sequence + 1u))) {
+        *gap_detected_out = true;
+    }
+
+    size_t copied = 0u;
+    for (size_t i = 0u; i < history->count; ++i) {
+        const size_t index = (history->start + i) % REV_A_MEASUREMENT_HISTORY_CAPACITY;
+        const rev_a_session_measurement_t *item = &history->records[index];
+        if (after_sequence != 0u && !sequence_after(item->raw.sequence, after_sequence)) {
+            continue;
+        }
+        if (copied >= capacity) {
+            *more_available_out = true;
+            break;
+        }
+        out[copied++] = *item;
+    }
+    return copied;
+}
