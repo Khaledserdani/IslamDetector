@@ -23,6 +23,7 @@ static QueueHandle_t s_event_queue;
 static QueueHandle_t s_measurement_queue;
 static SemaphoreHandle_t s_tx_mutex;
 static TaskHandle_t s_task;
+static TaskHandle_t s_measurement_task;
 static rev_a_parser_t s_parser;
 static rev_a_session_t s_session;
 static uint32_t s_info_retry_ms = DEFAULT_INFO_RETRY_MS;
@@ -46,10 +47,20 @@ static void status_set_parser_counters(void) {
     s_status.rejected_measurements_profile_mismatch = s_session.rejected_measurements_profile_mismatch;
     portEXIT_CRITICAL(&s_status_mux);
 }
-static void status_set_device_info(const rev_a_device_info_t *info) {
+static void status_set_device_info(const rev_a_device_info_t *info, uint32_t generation) {
     portENTER_CRITICAL(&s_status_mux);
-    if (info != NULL) { s_status.device_info = *info; s_status.device_info_valid = true; }
-    else { memset(&s_status.device_info, 0, sizeof(s_status.device_info)); s_status.device_info_valid = false; }
+    if (info != NULL) {
+        s_status.device_info = *info;
+        s_status.device_info_valid = true;
+        s_status.device_info_generation = generation;
+    } else {
+        memset(&s_status.device_info, 0, sizeof(s_status.device_info));
+        s_status.device_info_valid = false;
+        s_status.device_info_generation = 0u;
+    }
+    /* A new or invalidated ADC identity must never expose a previous sweep. */
+    s_status.latest_measurement_valid = false;
+    memset(&s_status.latest_measurement, 0, sizeof(s_status.latest_measurement));
     portEXIT_CRITICAL(&s_status_mux);
 }
 static void status_set_ack(const rev_a_ack_t *ack) {
@@ -105,7 +116,7 @@ static void parser_frame_callback(void *ctx, const rev_a_frame_t *frame) {
         const rev_a_session_result_t result = rev_a_session_accept_frame(&s_session, frame, NULL);
         if (result == REV_A_SESSION_DEVICE_INFO_ACCEPTED) {
             s_info_request_sent = true;
-            status_set_device_info(&s_session.device_info);
+            status_set_device_info(&s_session.device_info, s_session.info_generation);
             status_add(&s_status.accepted_device_info, 1u);
             if (s_session.device_info.adc_model_id == REV_A_ADC_NONE) {
                 ESP_LOGW(TAG, "DEVICE_INFO accepted: link alive, but no ADC is installed; measurements remain gated");
@@ -121,7 +132,7 @@ static void parser_frame_callback(void *ctx, const rev_a_frame_t *frame) {
             // The session layer invalidates its metadata on this path. Mirror
             // that state in the public status snapshot and retry immediately;
             // otherwise callers could observe stale ADC identity after a bad frame.
-            status_set_device_info(NULL);
+            status_set_device_info(NULL, 0u);
             status_set_parser_counters();
             s_info_request_sent = false;
             s_last_info_request_tick = 0;
@@ -140,6 +151,29 @@ static void parser_frame_callback(void *ctx, const rev_a_frame_t *frame) {
         status_set_parser_counters();
     }
 }
+static void measurement_consumer_task(void *arg) {
+    (void)arg;
+    for (;;) {
+        rev_a_session_measurement_t measurement;
+        if (xQueueReceive(s_measurement_queue, &measurement, pdMS_TO_TICKS(100)) != pdTRUE) {
+            if (!s_running) break;
+            continue;
+        }
+        portENTER_CRITICAL(&s_status_mux);
+        if (s_status.device_info_valid &&
+            measurement.info_generation == s_status.device_info_generation) {
+            s_status.latest_measurement = measurement;
+            s_status.latest_measurement_valid = true;
+            ++s_status.consumed_measurements;
+        } else {
+            ++s_status.stale_queued_measurements;
+        }
+        portEXIT_CRITICAL(&s_status_mux);
+    }
+    s_measurement_task = NULL;
+    vTaskDelete(NULL);
+}
+
 static void process_uart_bytes(const uint8_t *bytes, size_t length) {
     for (size_t i = 0u; i < length; ++i) {
         const uint32_t before = s_parser.rejected_frames;
@@ -214,6 +248,7 @@ static void rev_a_uart_task(void *arg) {
     }
 }
 static void release_resources(bool installed) {
+    if (s_measurement_task != NULL) { vTaskDelete(s_measurement_task); s_measurement_task = NULL; }
     if (s_task != NULL) { vTaskDelete(s_task); s_task = NULL; }
     if (installed) (void)uart_driver_delete(s_uart_port);
     if (s_measurement_queue != NULL) { vQueueDelete(s_measurement_queue); s_measurement_queue = NULL; }
@@ -262,6 +297,12 @@ esp_err_t rev_a_uart_bridge_start(const rev_a_uart_bridge_config_t *cfg) {
     if (xTaskCreate(rev_a_uart_task, "rev_a_uart", stack, NULL, priority, &s_task) != pdPASS) {
         release_resources(true); return ESP_ERR_NO_MEM;
     }
+    if (xTaskCreate(measurement_consumer_task, "rev_a_measurement", stack, NULL,
+                    priority, &s_measurement_task) != pdPASS) {
+        s_measurement_task = NULL;
+        release_resources(true);
+        return ESP_ERR_NO_MEM;
+    }
     ESP_LOGI(TAG, "UART bridge started: UART%d TX GPIO%d RX GPIO%d baud=%d; no GPIO defaults assumed",
              (int)s_uart_port, cfg->tx_gpio_num, cfg->rx_gpio_num, baud);
     const esp_err_t hello = rev_a_uart_bridge_send_command(REV_A_TYPE_HELLO, NULL, 0u);
@@ -275,6 +316,7 @@ esp_err_t rev_a_uart_bridge_stop(void) {
         s_running = false; xSemaphoreGive(s_tx_mutex);
     } else s_running = false;
     status_set_running(false);
+    if (s_measurement_task != NULL) { vTaskDelete(s_measurement_task); s_measurement_task = NULL; }
     if (s_task != NULL) { vTaskDelete(s_task); s_task = NULL; }
     const esp_err_t err = uart_driver_delete(s_uart_port);
     s_event_queue = NULL;
