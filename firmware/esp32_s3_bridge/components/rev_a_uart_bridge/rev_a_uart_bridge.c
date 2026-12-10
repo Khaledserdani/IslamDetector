@@ -182,7 +182,7 @@ static void process_uart_bytes(const uint8_t *bytes, size_t length) {
             status_set_parser_counters();
             if (s_session.device_info_valid) {
                 rev_a_session_invalidate_device_info(&s_session);
-                status_set_device_info(NULL);
+                status_set_device_info(NULL, 0u);
                 s_info_request_sent = false;
             }
         }
@@ -214,7 +214,7 @@ static void recover_uart_stream(uart_event_type_t reason) {
     if (s_event_queue != NULL) (void)xQueueReset(s_event_queue);
     rev_a_parser_init(&s_parser);
     rev_a_session_invalidate_device_info(&s_session);
-    status_set_device_info(NULL); status_set_parser_counters();
+    status_set_device_info(NULL, 0u); status_set_parser_counters();
     s_info_request_sent = false; s_last_info_request_tick = 0;
     ESP_LOGW(TAG, "UART stream reset after event %d; DEVICE_INFO required again", (int)reason);
 }
