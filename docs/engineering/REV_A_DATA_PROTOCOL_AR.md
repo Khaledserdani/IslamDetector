@@ -427,7 +427,7 @@ CRC يحسب من VERSION حتى آخر عينة، ولا يشمل SYNC أو ب�
 
 أضيف مسار HTTP منفصل للعينات الخام لأن `GET /status` يعرض أحدث Sweep فقط ولا يصلح وحده لجمع كل Sweeps عند معدل أعلى من معدل polling:
 
-- `GET /measurements?after_sequence=N&limit=16` يعيد صفحة مرتبة من الإطارات المقبولة بعد N.
+- `GET /measurements?has_cursor=0|1&after_sequence=N&limit=16` يعيد صفحة مرتبة من الإطارات المقبولة بعد N.
 - `limit` المسموح من 1 إلى 16؛ الافتراضي 16. كل صفحة تستخدم HTTP chunked response لتجنب تجميع JSON كبير داخل ذاكرة/مكدس الخادم.
 - ESP32 يحتفظ بحلقة تاريخية من 256 `rev_a_session_measurement_t`؛ عند امتلائها يستبدل الأقدم ويزيد عداد overwrite.
 - الرد يحتوي `after_sequence` و`latest_sequence` و`count` و`more_available` و`gap_detected` و`info_generation` ومصفوفة `measurements`.
@@ -445,3 +445,12 @@ CRC يحسب من VERSION حتى آخر عينة، ولا يشمل SYNC أو ب�
 - لا ADC أو TX حقيقي في الوضع الافتراضي: DEVICE_INFO يظل ADC_NONE وبوابات capture/physical TX تظل مغلقة.
 - هذا وصف لتنفيذ المصدر؛ لا يوجد CI ناجح على HEAD الذي أضافه حتى الآن، ولا اختبار UART/HTTP أو Android على لوحات فعلية.
 
+### 9.16.1 صلاحية cursor مستقلة عن sequence — تصحيح 2026-12-10
+
+قيمة sequence هي uint32 كاملة؛ لذلك الصفر قيمة صالحة (أول Sweep بعد التشغيل) ويظهر مجدداً بعد الالتفاف من UINT32_MAX إلى صفر. لا يجوز اعتبار after_sequence=0 وحده دليلاً على عدم وجود cursor.
+
+- `has_cursor=0`: عميل جديد/لا سجل محفوظ؛ أرسل كل السجلات المحتفظ بها بما فيها sequence=0، وأعلن gap إذا سبق أن استبدلت الحلقة سجلات.
+- `has_cursor=1&after_sequence=0`: الصفر مؤشر صالح بالفعل؛ أرسل فقط السجلات التي تأتي بعده وفق مقارنة modulo-uint32.
+- HTTP يرفض has_cursor خارج {0,1}. Android يستعيد الصلاحية والقيمة وجيل DEVICE_INFO من SQLite.
+- مفتاح عدم التكرار في SQLite هو (sequence, device_timestamp_us, device_info_generation) حتى لا تتصادم جلسات RP2040 بعد إعادة التشغيل.
+- كشف الفجوة يشمل تجاوز أقدم سجل بعد المؤشر، overwrite قبل بدء العميل، وكذلك فجوات داخل الحلقة نفسها نتيجة إسقاط UART queue frame. المقارنة تستخدم نصف مدى uint32 لتكون wrap-aware.
