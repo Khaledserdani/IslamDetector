@@ -58,7 +58,9 @@ int main(void) {
     device_status.adc_resolution_bits = 16u;
     device_status.adc_input_mode_id = 1u;
     device_status.adc_vref_uv = 4096000u;
+    device_status.measurement_session_id = UINT64_C(0x0123456789ABCDEF);
     assert(rev_a_http_build_status_json(&device_status, status_json, sizeof(status_json)));
+    assert(strstr(status_json, "\"measurement_session_id\":\"0123456789abcdef\"") != NULL);
     assert(strstr(status_json, "\"adc_present\":true") != NULL);
     assert(strstr(status_json, "\"adc_model_id\":1") != NULL);
     assert(strstr(status_json, "\"adc_vref_uv\":4096000") != NULL);
