@@ -12,6 +12,9 @@ ESP32_SDKCONFIG_DEFAULTS = ROOT / "firmware/esp32_s3_bridge/sdkconfig.defaults"
 ESP32_WORKFLOW = ROOT / ".github/workflows/main.yml"
 UART_APP_MAIN = ROOT / "firmware/esp32_s3_bridge/main/app_main.c"
 UART_DRIVER = ROOT / "firmware/esp32_s3_bridge/components/rev_a_uart_bridge/rev_a_uart_bridge.c"
+SESSION_C = ROOT / "firmware/esp32_s3_bridge/components/rev_a_protocol/rev_a_session.c"
+SESSION_HEADER = ROOT / "firmware/esp32_s3_bridge/components/rev_a_protocol/include/rev_a_session.h"
+PROTOCOL_C_TEST = ROOT / "firmware/esp32_s3_bridge/tests/test_rev_a_protocol.c"
 ANDROID_MAIN = ROOT / "app/src/main/java/com/islamdetector/app/MainActivity.java"
 TX_INTERLOCK_SPEC = ROOT / "docs/engineering/REV_A_TX_INTERLOCK_SPEC_AR.md"
 TX_CURRENT_LIMIT_CANDIDATES = ROOT / "docs/engineering/REV_A_TX_CURRENT_LIMIT_CANDIDATES_AR.md"
@@ -41,6 +44,9 @@ class RevASafetyGateTests(unittest.TestCase):
         cls.esp32_workflow = ESP32_WORKFLOW.read_text(encoding="utf-8")
         cls.app_main = UART_APP_MAIN.read_text(encoding="utf-8")
         cls.uart_driver = UART_DRIVER.read_text(encoding="utf-8")
+        cls.session_c = SESSION_C.read_text(encoding="utf-8")
+        cls.session_header = SESSION_HEADER.read_text(encoding="utf-8")
+        cls.protocol_c_test = PROTOCOL_C_TEST.read_text(encoding="utf-8")
         cls.android_main = ANDROID_MAIN.read_text(encoding="utf-8")
         cls.tx_interlock_spec = TX_INTERLOCK_SPEC.read_text(encoding="utf-8")
         cls.tx_current_limit_candidates = TX_CURRENT_LIMIT_CANDIDATES.read_text(encoding="utf-8")
@@ -195,6 +201,21 @@ class RevASafetyGateTests(unittest.TestCase):
         self.assertIn("measurement_available", self.http_policy)
         self.assertIn("signal", self.http_policy)
         self.assertIn("raw_samples[8]", self.http_policy_header)
+
+    def test_session_detects_rp2040_sequence_restart_and_allows_uint32_wrap(self):
+        self.assertIn("measurement_sequence_valid", self.session_header)
+        self.assertIn("last_measurement_sequence", self.session_header)
+        self.assertIn("sequence_is_after", self.session_c)
+        self.assertIn("REV_A_SESSION_DUPLICATE_MEASUREMENT", self.session_c)
+        self.assertIn("REV_A_SESSION_SEQUENCE_RESET", self.session_c)
+        self.assertIn("rev_a_session_invalidate_device_info(session)", self.session_c)
+        self.assertIn("UINT32_MAX - 1u", self.protocol_c_test)
+        self.assertIn("== REV_A_SESSION_DUPLICATE_MEASUREMENT", self.protocol_c_test)
+        self.assertIn("== REV_A_SESSION_SEQUENCE_RESET", self.protocol_c_test)
+        self.assertIn("== REV_A_SESSION_MEASUREMENT_ACCEPTED", self.protocol_c_test)
+        self.assertIn("measurement_sequence_resets", self.uart_bridge_header)
+        self.assertIn("s_info_request_sent = false;", self.uart_driver)
+        self.assertIn("Measurement sequence rolled backwards", self.uart_driver)
 
     def test_android_persists_raw_sweeps_without_treating_them_as_depth_or_signal(self):
         self.assertIn("persistRawSweepIfAvailable", self.android_main)
