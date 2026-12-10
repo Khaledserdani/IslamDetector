@@ -669,6 +669,9 @@ public class MainActivity extends Activity {
                 lastQueuedRawTimestamp = cursor.getLong(1);
                 lastPersistedRawSequence = lastQueuedRawSequence;
                 lastPersistedRawTimestamp = lastQueuedRawTimestamp;
+                lastPersistedRawInfoGeneration = cursor.getLong(2);
+                lastPersistedRawCursorValid = true;
+                rawCursorValid = true;
             }
         } catch (RuntimeException ignored) {
             // Keep the zero cursor on a new/older database; SQLiteOpenHelper
@@ -772,7 +775,7 @@ public class MainActivity extends Activity {
     }
 
     private static class DetectorDb extends SQLiteOpenHelper {
-        DetectorDb(Context c) { super(c, "islam_detector.db", null, 3); }
+        DetectorDb(Context c) { super(c, "islam_detector.db", null, 4); }
 
         private void createRawSweepTable(SQLiteDatabase db) {
             db.execSQL("CREATE TABLE IF NOT EXISTS raw_sweeps (" +
@@ -797,7 +800,7 @@ public class MainActivity extends Activity {
                     "valid_mask INTEGER NOT NULL," +
                     "sample_count INTEGER NOT NULL," +
                     "raw_samples TEXT NOT NULL," +
-                    "UNIQUE(sequence, device_timestamp_us))");
+                    "UNIQUE(sequence, device_timestamp_us, device_info_generation))");
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_raw_sweeps_time ON raw_sweeps(received_timestamp DESC)");
         }
 
@@ -809,8 +812,7 @@ public class MainActivity extends Activity {
 
         @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
             if (oldVersion < 2) {
-                // Create the current raw schema for databases upgrading directly
-                // from v1; avoid ALTERing columns that were just created.
+                // Create the current schema for databases upgrading directly from v1.
                 createRawSweepTable(db);
                 return;
             }
@@ -819,6 +821,23 @@ public class MainActivity extends Activity {
                 db.execSQL("ALTER TABLE raw_sweeps ADD COLUMN supply_mv INTEGER NOT NULL DEFAULT 65535");
                 db.execSQL("ALTER TABLE raw_sweeps ADD COLUMN tx_current_ma INTEGER NOT NULL DEFAULT 65535");
                 db.execSQL("ALTER TABLE raw_sweeps ADD COLUMN temperature_centi_c INTEGER NOT NULL DEFAULT 32767");
+                oldVersion = 3;
+            }
+            if (oldVersion < 4) {
+                // Include metadata generation in the unique key so a producer
+                // restart/sequence reset cannot collide with a prior session.
+                db.execSQL("DROP INDEX IF EXISTS idx_raw_sweeps_time");
+                db.execSQL("ALTER TABLE raw_sweeps RENAME TO raw_sweeps_v3");
+                createRawSweepTable(db);
+                db.execSQL("INSERT INTO raw_sweeps (received_timestamp,sequence,device_timestamp_us," +
+                        "device_info_generation,adc_model_id,sample_format_id,resolution_bits,input_mode_id," +
+                        "vref_uv,profile_id,profile_crc32,flags,pulse_width_ns,pulse_rate_hz,supply_mv," +
+                        "tx_current_ma,temperature_centi_c,valid_mask,sample_count,raw_samples) " +
+                        "SELECT received_timestamp,sequence,device_timestamp_us,device_info_generation," +
+                        "adc_model_id,sample_format_id,resolution_bits,input_mode_id,vref_uv,profile_id," +
+                        "profile_crc32,flags,pulse_width_ns,pulse_rate_hz,supply_mv,tx_current_ma," +
+                        "temperature_centi_c,valid_mask,sample_count,raw_samples FROM raw_sweeps_v3");
+                db.execSQL("DROP TABLE raw_sweeps_v3");
             }
         }
 
@@ -869,7 +888,7 @@ public class MainActivity extends Activity {
 
         Cursor latestRawCursor() {
             return getReadableDatabase().rawQuery(
-                    "SELECT sequence,device_timestamp_us FROM raw_sweeps " +
+                    "SELECT sequence,device_timestamp_us,device_info_generation FROM raw_sweeps " +
                     "ORDER BY received_timestamp DESC,id DESC LIMIT 1", null);
         }
 
