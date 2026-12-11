@@ -71,7 +71,7 @@ public class DetectorStatusParserTest {
 
     @Test public void numericStringAliasesAreAccepted() throws Exception {
         JSONObject root = new JSONObject(
-                "{\"valid\":true,\"data\":{\"signal\":\"7.25\",\"confidence\":\"65\",\"depth_cm\":\"11.5\"}}");
+                "{\"ok\":true,\"valid\":true,\"hardware_ready\":true,\"data\":{\"signal\":\"7.25\",\"confidence\":\"65\",\"depth_cm\":\"11.5\"}}");
         DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
         assertTrue(status.valid);
         assertEquals(7.25, status.surfaceSignal, 0.0);
@@ -94,7 +94,7 @@ public class DetectorStatusParserTest {
 
     @Test public void negativeFiniteSignalIsRetainedButRangesAreCheckedIndividually() throws Exception {
         JSONObject root = new JSONObject(
-                "{\"ok\":true,\"hardware_ready\":true,\"data\":{\"signal\":-3.5," +
+                "{\"ok\":true,\"valid\":true,\"hardware_ready\":true,\"data\":{\"signal\":-3.5," +
                 "\"confidence\":75,\"depth\":\"NaN\",\"calibration\":100}}");
         DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
         assertTrue(status.valid);
@@ -112,11 +112,25 @@ public class DetectorStatusParserTest {
         assertTrue(Double.isNaN(status.predictedDepthCm));
     }
 
-    @Test public void missingOptionalReadingsRemainUnavailable() throws Exception {
-        DetectorStatusParser.Status status = DetectorStatusParser.parse(new JSONObject("{\"ok\":true}"));
-        assertTrue(status.valid);
+    @Test public void missingHardwareReadinessAndValidityFlagsAreRejected() throws Exception {
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(
+                new JSONObject("{\"ok\":true,\"data\":{\"surface_signal\":4}}"));
+        assertFalse(status.valid);
         assertTrue(Double.isNaN(status.surfaceSignal));
-        assertTrue(Double.isNaN(status.confidencePercent));
-        assertTrue(Double.isNaN(status.predictedDepthCm));
+    }
+
+    @Test public void stringTrueFlagsAreNotAcceptedAsSafetyEvidence() throws Exception {
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(
+                new JSONObject("{\"ok\":\"true\",\"valid\":\"true\",\"hardware_ready\":\"true\"," +
+                        "\"data\":{\"surface_signal\":4}}"));
+        assertFalse(status.valid);
+        assertTrue(Double.isNaN(status.surfaceSignal));
+    }
+
+    @Test public void nestedValidFlagCanProvideMeasurementValidityWhenRootFlagIsAbsent() throws Exception {
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(
+                new JSONObject("{\"ok\":true,\"hardware_ready\":true,\"data\":{\"valid\":true,\"surface_signal\":4}}"));
+        assertTrue(status.valid);
+        assertEquals(4.0, status.surfaceSignal, 0.0);
     }
 }
