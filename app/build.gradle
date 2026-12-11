@@ -17,7 +17,7 @@ android {
             // Robolectric fetches android-all at test runtime outside Gradle's repository resolver.
             // Use Maven Central's canonical host to avoid the repo1 redirect path on CI.
             systemProperty 'robolectric.dependency.repo.id', 'mavenCentral'
-            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+            systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2/'
         }
     }
 
