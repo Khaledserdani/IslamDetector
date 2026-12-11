@@ -108,7 +108,7 @@ jobs:
           test -n "$aapt_tool"
           badging="$("$aapt_tool" dump badging "$apk")"
           printf '%s\n' "$badging" | grep -F "package: name='com.islamfreeagent.app'"
-          manifest_tree="$("$aapt_tool" dump xmltree "$apk" AndroidManifest.xml)"
+          manifest_tree="$("$aapt_tool" dump xmltree --file AndroidManifest.xml "$apk")"
           printf '%s\n' "$manifest_tree" | grep -F "android.intent.action.MAIN"
           printf '%s\n' "$manifest_tree" | grep -F "android.intent.category.LAUNCHER"
 
