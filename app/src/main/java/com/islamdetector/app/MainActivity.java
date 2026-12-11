@@ -342,6 +342,19 @@ public class MainActivity extends Activity {
 
     private void applyStatus(JSONObject root) {
         DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
+        if (!status.apiOk) {
+            connectionText.setText("● رد واجهة الجهاز غير سليم");
+            connectionText.setTextColor(Color.rgb(255, 170, 110));
+        } else if (!status.hardwareReady) {
+            connectionText.setText("● متصل بالواجهة — عتاد الكشف غير جاهز");
+            connectionText.setTextColor(Color.rgb(255, 170, 110));
+        } else if (!status.valid) {
+            connectionText.setText("● الواجهة متصلة — لا توجد قراءة صالحة");
+            connectionText.setTextColor(Color.rgb(255, 170, 110));
+        } else {
+            connectionText.setText("● جهاز الكشف جاهز");
+            connectionText.setTextColor(Color.rgb(91, 220, 167));
+        }
         signalText.setText(format(status.surfaceSignal));
         confidenceText.setText(Double.isNaN(status.confidencePercent)
                 ? "--" : format(status.confidencePercent) + "%");
