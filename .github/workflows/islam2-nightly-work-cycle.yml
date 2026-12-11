@@ -31,9 +31,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.source_ref || github.sha }}
+      - name: Fetch requested source with the built-in token
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ inputs.source_ref || github.sha }}
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth_header="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --no-tags --depth=1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
       - name: Check Python syntax and run lab tests
         working-directory: tools/islam_agent
         run: |
@@ -47,16 +55,40 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.source_ref || github.sha }}
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+      - name: Fetch requested source with the built-in token
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ inputs.source_ref || github.sha }}
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth_header="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --no-tags --depth=1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+      - name: Install Java 17 and Gradle 8.9 without external actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${JAVA_HOME_17_X64:-}" ]]; then
+            export JAVA_HOME="$JAVA_HOME_17_X64"
+          else
+            java17="$(find /usr/lib/jvm -maxdepth 1 -type d -name '*17*' | sort | head -n1)"
+            test -n "$java17"
+            export JAVA_HOME="$java17"
+          fi
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          java -version
+          gradle_version="8.9"
+          cd "$RUNNER_TEMP"
+          curl -fsSLo "gradle-${gradle_version}-bin.zip" "https://services.gradle.org/distributions/gradle-${gradle_version}-bin.zip"
+          curl -fsSLo "gradle-${gradle_version}-bin.zip.sha256" "https://services.gradle.org/distributions/gradle-${gradle_version}-bin.zip.sha256"
+          expected_sha="$(tr -d '[:space:]' < "gradle-${gradle_version}-bin.zip.sha256")"
+          echo "$expected_sha  gradle-${gradle_version}-bin.zip" | sha256sum -c -
+          unzip -q "gradle-${gradle_version}-bin.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-${gradle_version}/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/gradle-${gradle_version}/bin/gradle" --version
       - name: Build and test all Android modules
         run: >
           gradle --no-daemon --stacktrace clean
