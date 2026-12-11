@@ -1,16 +1,6 @@
 name: ISLAM 2 — Publish verified Android APK
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - 'lab/**'
-      - 'agent/**'
-      - 'build.gradle'
-      - 'settings.gradle'
-      - 'gradle/**'
-      - '.github/workflows/islam2-verified-apk-release.yml'
   workflow_dispatch:
 
 permissions:
