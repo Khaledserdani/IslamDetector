@@ -113,7 +113,9 @@ jobs:
           badging="$("$aapt" dump badging "$apk")"
           printf '%s\n' "$badging" | grep -F "package: name='com.islamfreeagent.app'"
           printf '%s\n' "$badging" | grep -F "versionName='0.5.0'"
-          printf '%s\n' "$badging" | grep -F "launchable-activity: name="
+          manifest_tree="$("$aapt" dump xmltree "$apk" AndroidManifest.xml)"
+          printf '%s\n' "$manifest_tree" | grep -F "android.intent.action.MAIN"
+          printf '%s\n' "$manifest_tree" | grep -F "android.intent.category.LAUNCHER"
           mapfile -t dex_entries < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?\.dex$')
           test "${#dex_entries[@]}" -gt 0
           for descriptor in 'Lcom/islamdetector/app/MainActivity;' 'Lcom/islamlab/app/MainActivity;' 'Lcom/islamlab/app/ScientificCaptureStore;' 'Lcom/islamfreeagent/app/OnDeviceAiEngine;' 'Lcom/islamfreeagent/app/OnDeviceModelSpec;'; do
