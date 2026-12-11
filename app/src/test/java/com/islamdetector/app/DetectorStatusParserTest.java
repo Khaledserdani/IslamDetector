@@ -119,6 +119,28 @@ public class DetectorStatusParserTest {
         assertTrue(Double.isNaN(status.surfaceSignal));
     }
 
+    @Test public void missingOkFlagIsRejected() throws Exception {
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(
+                new JSONObject("{\"valid\":true,\"hardware_ready\":true,\"data\":{\"surface_signal\":4}}"));
+        assertFalse(status.valid);
+        assertTrue(Double.isNaN(status.surfaceSignal));
+    }
+
+    @Test public void missingHardwareReadyFlagIsRejected() throws Exception {
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(
+                new JSONObject("{\"ok\":true,\"valid\":true,\"data\":{\"surface_signal\":4}}"));
+        assertFalse(status.valid);
+        assertTrue(Double.isNaN(status.surfaceSignal));
+    }
+
+    @Test public void explicitRootInvalidFlagOverridesNestedValidFlag() throws Exception {
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(
+                new JSONObject("{\"ok\":true,\"valid\":false,\"hardware_ready\":true," +
+                        "\"data\":{\"valid\":true,\"surface_signal\":4}}"));
+        assertFalse(status.valid);
+        assertTrue(Double.isNaN(status.surfaceSignal));
+    }
+
     @Test public void stringTrueFlagsAreNotAcceptedAsSafetyEvidence() throws Exception {
         DetectorStatusParser.Status status = DetectorStatusParser.parse(
                 new JSONObject("{\"ok\":\"true\",\"valid\":\"true\",\"hardware_ready\":\"true\"," +
