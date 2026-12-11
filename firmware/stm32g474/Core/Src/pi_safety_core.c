@@ -1,6 +1,15 @@
 #include "pi_safety_core.h"
 #define PI_MAX_DESIGN_CURRENT_MA 5000u
 #define PI_MAX_SAMPLE_WINDOWS 4u
+
+/*
+ * Production builds remain fail-closed. Only the host state-machine test
+ * explicitly opts in so it can exercise transitions without physical hardware.
+ * This macro is not a hardware enable and must never be set in release firmware.
+ */
+#ifndef PI_SAFETY_TEST_ALLOW_TX_PROFILE
+#define PI_SAFETY_TEST_ALLOW_TX_PROFILE 0
+#endif
 static uint32_t input_faults(const pi_safety_inputs_t *in) {
     uint32_t f=0u;
     if (!in || !in->head_identified || !in->coil_rl_valid) f|=PI_FAULT_HEAD;
@@ -11,9 +20,14 @@ static uint32_t input_faults(const pi_safety_inputs_t *in) {
     return f;
 }
 static bool profile_safe(const pi_tx_profile_t *p) {
+#if PI_SAFETY_TEST_ALLOW_TX_PROFILE
     return p && p->approved && p->max_tx_on_us>0u && p->current_trip_ma>0u &&
         p->current_trip_ma<=PI_MAX_DESIGN_CURRENT_MA && p->sample_window_count>0u &&
         p->sample_window_count<=PI_MAX_SAMPLE_WINDOWS;
+#else
+    (void)p;
+    return false;
+#endif
 }
 void pi_core_init(pi_core_t *c) {
     if (!c) return;
