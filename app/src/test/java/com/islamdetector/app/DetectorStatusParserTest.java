@@ -34,6 +34,15 @@ public class DetectorStatusParserTest {
         assertTrue(Double.isNaN(status.predictedDepthCm));
     }
 
+    @Test public void failedApiResponseCannotBeTreatedAsValidMeasurement() throws Exception {
+        JSONObject root = new JSONObject(
+                "{\"ok\":false,\"data\":{\"surface_signal\":12.5,\"confidence_percent\":90}}");
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
+        assertFalse(status.valid);
+        assertTrue(Double.isNaN(status.surfaceSignal));
+        assertTrue(Double.isNaN(status.confidencePercent));
+    }
+
     @Test public void validResponseParsesReadingsAndCalibration() throws Exception {
         JSONObject root = new JSONObject(
                 "{\"ok\":true,\"valid\":true,\"hardware_ready\":true," +
@@ -58,6 +67,39 @@ public class DetectorStatusParserTest {
         assertEquals(7.25, status.surfaceSignal, 0.0);
         assertEquals(65.0, status.confidencePercent, 0.0);
         assertEquals(11.5, status.predictedDepthCm, 0.0);
+    }
+
+    @Test public void nonFiniteAndOutOfRangeValuesAreUnavailable() throws Exception {
+        JSONObject root = new JSONObject(
+                "{\"ok\":true,\"valid\":true,\"hardware_ready\":true," +
+                "\"data\":{\"surface_signal\":\"Infinity\",\"confidence_percent\":140," +
+                "\"predicted_depth_cm\":-2,\"calibration_percent\":-1}}");
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
+        assertTrue(status.valid);
+        assertTrue(Double.isNaN(status.surfaceSignal));
+        assertTrue(Double.isNaN(status.confidencePercent));
+        assertTrue(Double.isNaN(status.predictedDepthCm));
+        assertTrue(Double.isNaN(status.calibrationPercent));
+    }
+
+    @Test public void negativeFiniteSignalIsRetainedButRangesAreCheckedIndividually() throws Exception {
+        JSONObject root = new JSONObject(
+                "{\"ok\":true,\"hardware_ready\":true,\"data\":{\"signal\":-3.5," +
+                "\"confidence\":75,\"depth\":\"NaN\",\"calibration\":100}}");
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
+        assertTrue(status.valid);
+        assertEquals(-3.5, status.surfaceSignal, 0.0);
+        assertEquals(75.0, status.confidencePercent, 0.0);
+        assertTrue(Double.isNaN(status.predictedDepthCm));
+        assertEquals(100.0, status.calibrationPercent, 0.0);
+    }
+
+    @Test public void nullResponseIsInvalid() {
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(null);
+        assertFalse(status.valid);
+        assertTrue(Double.isNaN(status.surfaceSignal));
+        assertTrue(Double.isNaN(status.confidencePercent));
+        assertTrue(Double.isNaN(status.predictedDepthCm));
     }
 
     @Test public void missingOptionalReadingsRemainUnavailable() throws Exception {
