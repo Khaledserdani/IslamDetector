@@ -74,7 +74,7 @@ jobs:
             test -n "$java17"
             export JAVA_HOME="$java17"
           fi
-          echo "$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
           java -version
 
