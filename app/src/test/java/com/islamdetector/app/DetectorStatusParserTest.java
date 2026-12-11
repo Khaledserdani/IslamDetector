@@ -89,7 +89,7 @@ public class DetectorStatusParserTest {
                 "\"data\":{\"surface_signal\":\"Infinity\",\"confidence_percent\":140," +
                 "\"predicted_depth_cm\":-2,\"calibration_percent\":-1}}");
         DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
-        assertTrue(status.valid);
+        assertFalse(status.valid);
         assertTrue(Double.isNaN(status.surfaceSignal));
         assertTrue(Double.isNaN(status.confidencePercent));
         assertTrue(Double.isNaN(status.predictedDepthCm));
@@ -153,6 +153,17 @@ public class DetectorStatusParserTest {
                         "\"data\":{\"surface_signal\":4}}"));
         assertFalse(status.valid);
         assertTrue(Double.isNaN(status.surfaceSignal));
+    }
+
+    @Test public void explicitValidFlagsWithoutARealSignalAreRejected() throws Exception {
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(
+                new JSONObject("{\"ok\":true,\"valid\":true,\"hardware_ready\":true," +
+                        "\"data\":{\"surface_signal\":null,\"confidence_percent\":90}}"));
+        assertFalse(status.valid);
+        assertTrue(status.apiOk);
+        assertTrue(status.hardwareReady);
+        assertTrue(Double.isNaN(status.surfaceSignal));
+        assertTrue(Double.isNaN(status.confidencePercent));
     }
 
     @Test public void nestedValidFlagCanProvideMeasurementValidityWhenRootFlagIsAbsent() throws Exception {
