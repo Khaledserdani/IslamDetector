@@ -7,17 +7,21 @@ final class DetectorStatusParser {
     static final class Status {
         final boolean valid;
         final boolean calibrated;
+        final boolean apiOk;
+        final boolean hardwareReady;
         final double surfaceSignal;
         final double confidencePercent;
         final double predictedDepthCm;
         final double calibrationPercent;
         final String device;
 
-        Status(boolean valid, boolean calibrated, double surfaceSignal,
-               double confidencePercent, double predictedDepthCm,
+        Status(boolean valid, boolean calibrated, boolean apiOk, boolean hardwareReady,
+               double surfaceSignal, double confidencePercent, double predictedDepthCm,
                double calibrationPercent, String device) {
             this.valid = valid;
             this.calibrated = calibrated;
+            this.apiOk = apiOk;
+            this.hardwareReady = hardwareReady;
             this.surfaceSignal = surfaceSignal;
             this.confidencePercent = confidencePercent;
             this.predictedDepthCm = predictedDepthCm;
@@ -65,7 +69,8 @@ final class DetectorStatusParser {
             calibration = Double.NaN;
             calibrated = false;
         }
-        return new Status(valid, calibrated, signal, confidence, depth, calibration, device);
+        return new Status(valid, calibrated, ok, hardwareReady,
+                signal, confidence, depth, calibration, device);
     }
 
     private static boolean isExplicitTrue(JSONObject object, String key) {
