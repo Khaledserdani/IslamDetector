@@ -49,8 +49,6 @@ final class DetectorStatusParser {
         boolean hasValidMeasurementFlag =
                 (rootValidityPresent && isExplicitTrue(root, "valid"))
                 || (dataValidityPresent && isExplicitTrue(data, "valid"));
-        boolean valid = responsePresent && ok && hardwareReady
-                && rootValidity && dataValidity && hasValidMeasurementFlag;
 
         double signal = number(data, "surface_signal", "signal", "surface", "raw", "amplitude");
         double confidence = boundedNumber(data, 0.0, 100.0,
@@ -59,6 +57,11 @@ final class DetectorStatusParser {
                 "predicted_depth_cm", "depth_cm", "depth");
         double calibration = boundedNumber(data, 0.0, 100.0,
                 "calibration_percent", "calibration");
+
+        // A valid measurement must contain an actual finite surface-signal sample.
+        boolean valid = responsePresent && ok && hardwareReady
+                && rootValidity && dataValidity && hasValidMeasurementFlag
+                && !Double.isNaN(signal);
         boolean calibrated = valid && data.optBoolean("calibrated", false);
         String device = root.optString("device", data.optString("device", ""));
 
