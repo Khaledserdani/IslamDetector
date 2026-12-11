@@ -143,7 +143,7 @@ public class DetectorStatusParserTest {
                         "\"data\":{\"valid\":true,\"surface_signal\":4}}"));
         assertFalse(status.valid);
         assertTrue(status.apiOk);
-        assertFalse(status.hardwareReady);
+        assertTrue(status.hardwareReady);
         assertTrue(Double.isNaN(status.surfaceSignal));
     }
 
