@@ -34,13 +34,19 @@ final class DetectorStatusParser {
         JSONObject data = root.optJSONObject("data");
         if (data == null) data = root;
 
-        // A reachable HTTP endpoint is not enough: the device must also report success
-        // and readiness before any measurement can be treated as a field observation.
-        boolean valid = responsePresent
-                && root.optBoolean("ok", true)
-                && root.optBoolean("valid", true)
-                && root.optBoolean("hardware_ready", true)
-                && data.optBoolean("valid", true);
+        // Fail closed: readiness and success must be explicit JSON booleans.
+        // A missing flag is not evidence that the hardware or measurement is valid.
+        boolean ok = isExplicitTrue(root, "ok");
+        boolean hardwareReady = isExplicitTrue(root, "hardware_ready");
+        boolean rootValidityPresent = root.has("valid");
+        boolean dataValidityPresent = data.has("valid");
+        boolean rootValidity = !rootValidityPresent || isExplicitTrue(root, "valid");
+        boolean dataValidity = !dataValidityPresent || isExplicitTrue(data, "valid");
+        boolean hasValidMeasurementFlag =
+                (rootValidityPresent && isExplicitTrue(root, "valid"))
+                || (dataValidityPresent && isExplicitTrue(data, "valid"));
+        boolean valid = responsePresent && ok && hardwareReady
+                && rootValidity && dataValidity && hasValidMeasurementFlag;
 
         double signal = number(data, "surface_signal", "signal", "surface", "raw", "amplitude");
         double confidence = boundedNumber(data, 0.0, 100.0,
@@ -60,6 +66,11 @@ final class DetectorStatusParser {
             calibrated = false;
         }
         return new Status(valid, calibrated, signal, confidence, depth, calibration, device);
+    }
+
+    private static boolean isExplicitTrue(JSONObject object, String key) {
+        if (object == null || !object.has(key) || object.isNull(key)) return false;
+        return object.opt(key) instanceof Boolean && object.optBoolean(key, false);
     }
 
     private static double boundedNumber(JSONObject object, double min, double max, String... keys) {
