@@ -29,8 +29,9 @@ jobs:
         run: |
           set -euo pipefail
           git init .
-          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth_header="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           git checkout --detach FETCH_HEAD
 
       - name: Compile portable C safety core with strict warnings
@@ -38,8 +39,16 @@ jobs:
           set -euo pipefail
           gcc --version
           gcc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -DPI_SAFETY_TEST_ALLOW_TX_PROFILE=1 \
             firmware/stm32g474/Core/Src/pi_safety_core.c \
             firmware/stm32g474/tests/host/test_pi_safety_core.c \
             -Ifirmware/stm32g474/Core/Inc \
             -o /tmp/pi_safety_core_test
           /tmp/pi_safety_core_test
+
+          gcc -std=c99 -Wall -Wextra -Werror -pedantic \
+            firmware/stm32g474/Core/Src/pi_safety_core.c \
+            firmware/stm32g474/tests/host/test_tx_locked_by_default.c \
+            -Ifirmware/stm32g474/Core/Inc \
+            -o /tmp/tx_locked_by_default_test
+          /tmp/tx_locked_by_default_test
