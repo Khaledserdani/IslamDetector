@@ -90,6 +90,8 @@ jobs:
           test -n "$aapt"
           badging="$("$aapt" dump badging "$apk")"
           printf '%s\n' "$badging" | grep -F "package: name='com.islamfreeagent.app'"
+          printf '%s\n' "$badging" | grep -F "versionCode='8'"
+          printf '%s\n' "$badging" | grep -F "versionName='0.5.0'"
           manifest_tree="$("$aapt" dump xmltree --file AndroidManifest.xml "$apk")"
           printf '%s\n' "$manifest_tree" | grep -F "android.intent.action.MAIN"
           printf '%s\n' "$manifest_tree" | grep -F "android.intent.category.LAUNCHER"
@@ -128,8 +130,19 @@ jobs:
         run: |
           set -euo pipefail
           tag="islam2-android-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          title="ISLAM 2 Android — verified build ${GITHUB_RUN_NUMBER}"
-          body="Verified integrated Android APK.\n\nSource commit: ${GITHUB_SHA}\nAPK size: ${APK_SIZE} bytes\nAPK SHA-256: ${APK_SHA256}\n\nCI tests and archive/manifest/module checks passed on the GitHub runner. This does not imply that a physical ESP32/STM32 detector or the user's phone was tested. The Qwen runtime is included; the model data file is imported/downloaded separately by the app. Hardware TX remains fail-closed."
+          title="ISLAM 2 Android — debug prerelease ${GITHUB_RUN_NUMBER}"
+          body="$(cat <<EOF
+          Debug-signed prerelease APK for installation and integration testing only. This is not a production-signed final release and does not certify the detector hardware.
+
+          Application ID: com.islamfreeagent.app
+          Version: 0.5.0 (versionCode 8)
+          Source commit: ${GITHUB_SHA}
+          APK size: ${APK_SIZE} bytes
+          APK SHA-256: ${APK_SHA256}
+
+          CI tests and archive/manifest/module checks passed on the GitHub runner. This does not imply that the user's physical phone or any ESP32/STM32 detector hardware was tested. The LiteRT-LM/Qwen runtime is packaged; the 613,722,264-byte model data file must be imported or downloaded separately by the app. Hardware TX remains fail-closed.
+          EOF
+          )"
           payload="$(jq -n --arg tag "$tag" --arg title "$title" --arg body "$body" --arg target "$GITHUB_SHA" '{tag_name:$tag,name:$title,body:$body,target_commitish:$target,draft:false,prerelease:true}')"
           response="$(curl --retry 3 --retry-all-errors -fsS \
             -X POST "https://api.github.com/repos/$GITHUB_REPOSITORY/releases" \
