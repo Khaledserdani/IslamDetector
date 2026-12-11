@@ -115,7 +115,9 @@ jobs:
           for descriptor in \
             'Lcom/islamdetector/app/MainActivity;' \
             'Lcom/islamlab/app/MainActivity;' \
-            'Lcom/islamfreeagent/app/ScientificCaptureStore;'; do
+            'Lcom/islamlab/app/ScientificCaptureStore;' \
+            'Lcom/islamfreeagent/app/OnDeviceAiEngine;' \
+            'Lcom/islamfreeagent/app/OnDeviceModelSpec;'; do
             found=false
             for dex in "${dex_entries[@]}"; do
               if unzip -p "$apk" "$dex" | strings | grep -Fq "$descriptor"; then
