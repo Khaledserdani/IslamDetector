@@ -1,0 +1,163 @@
+name: ISLAM 2 — Publish verified Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'lab/**'
+      - 'agent/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle/**'
+      - '.github/workflows/islam2-verified-apk-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: islam2-verified-apk-release
+  cancel-in-progress: false
+
+jobs:
+  build-verify-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Fetch source with the built-in token
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth_header="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Install Java 17 and pinned Gradle 8.9
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${JAVA_HOME_17_X64:-}" ]]; then
+            export JAVA_HOME="$JAVA_HOME_17_X64"
+          else
+            java17="$(find /usr/lib/jvm -maxdepth 1 -type d -name '*17*' | sort | head -n1)"
+            test -n "$java17"
+            export JAVA_HOME="$java17"
+          fi
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          java -version
+          version="8.9"
+          cd "$RUNNER_TEMP"
+          curl -fsSLo "gradle-$version-bin.zip" "https://services.gradle.org/distributions/gradle-$version-bin.zip"
+          curl -fsSLo "gradle-$version-bin.zip.sha256" "https://services.gradle.org/distributions/gradle-$version-bin.zip.sha256"
+          expected="$(tr -d '[:space:]' < "gradle-$version-bin.zip.sha256")"
+          echo "$expected  gradle-$version-bin.zip" | sha256sum -c -
+          unzip -q "gradle-$version-bin.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-$version/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/gradle-$version/bin/gradle" --version
+
+      - name: Test and build all integrated Android modules
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --stacktrace clean \
+            :app:testDebugUnitTest :lab:testDebugUnitTest :agent:testDebugUnitTest \
+            :app:assembleDebug :lab:assembleDebug :agent:assembleDebug
+
+      - name: Verify AARs, installable APK, launcher and integrated modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          for aar in app/build/outputs/aar/app-debug.aar lab/build/outputs/aar/lab-debug.aar; do
+            test -s "$aar"
+            test "$(stat -c%s "$aar")" -gt 1000
+            unzip -t "$aar"
+            unzip -Z1 "$aar" | grep -Fx "AndroidManifest.xml"
+            unzip -Z1 "$aar" | grep -Fx "classes.jar"
+          done
+
+          apk="agent/build/outputs/apk/debug/agent-debug.apk"
+          test -s "$apk"
+          test "$(stat -c%s "$apk")" -gt 10000
+          unzip -t "$apk"
+
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          aapt="$(find "$sdk/build-tools" -type f \( -name aapt2 -o -name aapt \) -perm -u+x | sort -V | tail -n1)"
+          test -n "$aapt"
+          badging="$("$aapt" dump badging "$apk")"
+          printf '%s\n' "$badging" | grep -F "package: name='com.islamfreeagent.app'"
+          manifest_tree="$("$aapt" dump xmltree --file AndroidManifest.xml "$apk")"
+          printf '%s\n' "$manifest_tree" | grep -F "android.intent.action.MAIN"
+          printf '%s\n' "$manifest_tree" | grep -F "android.intent.category.LAUNCHER"
+
+          mapfile -t dex_entries < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?\.dex$')
+          test "${#dex_entries[@]}" -gt 0
+          for descriptor in \
+            'Lcom/islamdetector/app/MainActivity;' \
+            'Lcom/islamlab/app/MainActivity;' \
+            'Lcom/islamlab/app/ScientificCaptureStore;' \
+            'Lcom/islamfreeagent/app/OnDeviceAiEngine;' \
+            'Lcom/islamfreeagent/app/OnDeviceModelSpec;'; do
+            found=false
+            for dex in "${dex_entries[@]}"; do
+              if unzip -p "$apk" "$dex" | strings | grep -Fq "$descriptor"; then
+                found=true
+                break
+              fi
+            done
+            if [[ "$found" != true ]]; then
+              echo "Missing integrated module class: $descriptor"
+              exit 1
+            fi
+          done
+
+          mkdir -p release-output
+          cp "$apk" release-output/ISLAM2-ANDROID.apk
+          sha256sum release-output/ISLAM2-ANDROID.apk | tee release-output/SHA256SUMS.txt
+          echo "APK_SIZE=$(stat -c%s release-output/ISLAM2-ANDROID.apk)" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$(sha256sum release-output/ISLAM2-ANDROID.apk | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Publish prerelease asset after full verification
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="islam2-android-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          title="ISLAM 2 Android — verified build ${GITHUB_RUN_NUMBER}"
+          body="Verified integrated Android APK.\n\nSource commit: ${GITHUB_SHA}\nAPK size: ${APK_SIZE} bytes\nAPK SHA-256: ${APK_SHA256}\n\nCI tests and archive/manifest/module checks passed on the GitHub runner. This does not imply that a physical ESP32/STM32 detector or the user's phone was tested. The Qwen runtime is included; the model data file is imported/downloaded separately by the app. Hardware TX remains fail-closed."
+          payload="$(jq -n --arg tag "$tag" --arg title "$title" --arg body "$body" --arg target "$GITHUB_SHA" '{tag_name:$tag,name:$title,body:$body,target_commitish:$target,draft:false,prerelease:true}')"
+          response="$(curl --retry 3 --retry-all-errors -fsS \
+            -X POST "https://api.github.com/repos/$GITHUB_REPOSITORY/releases" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: application/json" \
+            --data "$payload")"
+          release_id="$(printf '%s' "$response" | jq -r '.id')"
+          release_url="$(printf '%s' "$response" | jq -r '.html_url')"
+          upload_url="$(printf '%s' "$response" | jq -r '.upload_url' | sed 's/{.*$//')"
+          test "$release_id" != "null"
+          curl --retry 3 --retry-all-errors -fsS \
+            -X POST "${upload_url}?name=ISLAM2-ANDROID.apk" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary @release-output/ISLAM2-ANDROID.apk > /tmp/release-asset.json
+          curl --retry 3 --retry-all-errors -fsS \
+            -X POST "${upload_url}?name=SHA256SUMS.txt" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: text/plain" \
+            --data-binary @release-output/SHA256SUMS.txt > /tmp/release-checksum.json
+          {
+            echo "## Verified ISLAM 2 Android release"
+            echo "- Release: $release_url"
+            echo "- APK bytes: $APK_SIZE"
+            echo "- SHA-256: $APK_SHA256"
+          } >> "$GITHUB_STEP_SUMMARY"
