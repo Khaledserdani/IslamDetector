@@ -115,7 +115,7 @@ jobs:
           printf '%s\n' "$badging" | grep -F "package: name='com.islamfreeagent.app'"
           mapfile -t dex_entries < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?\.dex$')
           test "${#dex_entries[@]}" -gt 0
-          for descriptor in 'Lcom/islamdetector/app/MainActivity;' 'Lcom/islamlab/app/MainActivity;' 'Lcom/islamfreeagent/app/ScientificCaptureStore;'; do
+          for descriptor in 'Lcom/islamdetector/app/MainActivity;' 'Lcom/islamlab/app/MainActivity;' 'Lcom/islamlab/app/ScientificCaptureStore;' 'Lcom/islamfreeagent/app/OnDeviceAiEngine;' 'Lcom/islamfreeagent/app/OnDeviceModelSpec;'; do
             found=false
             for dex in "${dex_entries[@]}"; do
               if unzip -p "$apk" "$dex" | strings | grep -Fq "$descriptor"; then found=true; break; fi
