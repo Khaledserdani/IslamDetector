@@ -43,6 +43,16 @@ public class DetectorStatusParserTest {
         assertTrue(Double.isNaN(status.confidencePercent));
     }
 
+    @Test public void nestedInvalidFlagAlsoInvalidatesTheMeasurement() throws Exception {
+        JSONObject root = new JSONObject(
+                "{\"ok\":true,\"hardware_ready\":true,\"data\":{\"valid\":false," +
+                "\"surface_signal\":8,\"confidence_percent\":70}}");
+        DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
+        assertFalse(status.valid);
+        assertTrue(Double.isNaN(status.surfaceSignal));
+        assertTrue(Double.isNaN(status.confidencePercent));
+    }
+
     @Test public void validResponseParsesReadingsAndCalibration() throws Exception {
         JSONObject root = new JSONObject(
                 "{\"ok\":true,\"valid\":true,\"hardware_ready\":true," +
