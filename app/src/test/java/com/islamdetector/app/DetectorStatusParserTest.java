@@ -16,6 +16,8 @@ public class DetectorStatusParserTest {
                 "\"predicted_depth_cm\":22,\"calibrated\":true}}");
         DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
         assertFalse(status.valid);
+        assertTrue(status.apiOk);
+        assertFalse(status.hardwareReady);
         assertFalse(status.calibrated);
         assertTrue(Double.isNaN(status.surfaceSignal));
         assertTrue(Double.isNaN(status.confidencePercent));
@@ -61,6 +63,8 @@ public class DetectorStatusParserTest {
                 "\"calibration_percent\":95,\"calibrated\":true}}");
         DetectorStatusParser.Status status = DetectorStatusParser.parse(root);
         assertTrue(status.valid);
+        assertTrue(status.apiOk);
+        assertTrue(status.hardwareReady);
         assertTrue(status.calibrated);
         assertEquals(12.5, status.surfaceSignal, 0.0);
         assertEquals(88.5, status.confidencePercent, 0.0);
@@ -138,6 +142,8 @@ public class DetectorStatusParserTest {
                 new JSONObject("{\"ok\":true,\"valid\":false,\"hardware_ready\":true," +
                         "\"data\":{\"valid\":true,\"surface_signal\":4}}"));
         assertFalse(status.valid);
+        assertTrue(status.apiOk);
+        assertFalse(status.hardwareReady);
         assertTrue(Double.isNaN(status.surfaceSignal));
     }
 
