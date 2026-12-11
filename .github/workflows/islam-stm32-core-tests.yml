@@ -1,4 +1,5 @@
 name: ISLAM STM32 portable safety core
+
 on:
   pull_request:
     branches: [main]
@@ -20,7 +21,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      # The repository currently allows only actions owned by this repository.
+      # Fetch through git so the workflow has no third-party action dependency.
+      - name: Fetch source with the built-in token
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --detach FETCH_HEAD
+
       - name: Compile portable C safety core with strict warnings
         run: |
           set -euo pipefail
