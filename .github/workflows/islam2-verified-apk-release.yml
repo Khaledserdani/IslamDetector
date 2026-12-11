@@ -132,7 +132,7 @@ jobs:
           tag="islam2-android-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           title="ISLAM 2 Android — debug prerelease ${GITHUB_RUN_NUMBER}"
           body="$(cat <<EOF
-          Debug-signed prerelease APK for installation and integration testing only. This is not a production-signed final release and does not certify the detector hardware.
+          Debug-signed prerelease APK for first-install and integration testing only. The runner-managed debug signing certificate may change between builds, so Android may refuse an in-place update; uninstalling the previous app can erase its private local data. This is not a production-signed final release and does not certify the detector hardware.
 
           Application ID: com.islamfreeagent.app
           Version: 0.5.0 (versionCode 8)
