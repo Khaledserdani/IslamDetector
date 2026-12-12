@@ -129,7 +129,7 @@ COMP1
 
 ### 10.2 ميزانية الخطأ الثابتة المرجعية
 
-في نموذج حساسية حسابي مشروط يفترض: INA293A1 offset150µV عند25°C + drift0.5µV/°C عبر100°C، gain error0.15% + drift10ppm/°C عبر100°C، COMP1 offset9mV، DAC3 TUE ±5LSB عند3.3V، شنت tolerance1% وTCR50ppm/°C عبر100°C. قيم INA293 offset في جدول TI مشروطة بـV_S=5V وV_CM=48V وV_SENSE=25mV، ولا تضمن وحدها offset عند common-mode الشنت المنخفض.
+في نموذج حساسية حسابي مشروط يفترض: INA293A1 offset ±150µV max وdrift ±0.5µV/°C max عند شروط جدول TI (V_S=5V، V_CM=48V، V_SENSE=25mV) + drift عبر100°C، gain error0.15% + drift10ppm/°C عبر100°C، COMP1 offset9mV، DAC3 TUE ±5LSB عند3.3V، شنت tolerance1% وTCR50ppm/°C عبر100°C. قيم INA293 offset في جدول TI مشروطة بـV_S=5V وV_CM=48V وV_SENSE=25mV، ولا تضمن وحدها offset عند common-mode الشنت المنخفض.
 
 | مصدر الخطأ | مكافئ التيار |
 |---|---:|
@@ -139,7 +139,7 @@ COMP1
 | DAC3 TUE ±5LSB | 10.07mA |
 | shunt tolerance المفترض1% | 50.00mA |
 | shunt TCR المفترض50ppm/°C ×100°C | 25.00mA |
-| **المجموع الثابت المحافظ** | **130.07mA** |
+| **المجموع الحسابي الشرطي** | **130.07mA** |
 
 هذا تحليل حساسية حسابي مشروط: قيم offset من جدول TI عند V_S=5V وV_CM=48V وV_SENSE=25mV، وهي ليست شروط low-side المقترحة (V_CM≈0.1V وV_SENSE≈100mV). لذلك لا يعد ضمان trip current عند نقطة التشغيل. يعطي سقفاً حسابياً تقريبياً لإعداد nominal trip يبلغ4.870A قبل إضافة dynamic overshoot؛ لا يبرمج هذا الرقم كقيمة تشغيل أو يضع في Firmware قبل اختبار زمن الإطفاء.
 
@@ -174,7 +174,7 @@ COMP1
 ## 12. حالة إصدار البرامج المساندة
 
 على فرع العتاد:
-- PI regression وصلت إلى **28 اختباراً ناجحاً** في CI، تشمل هندسة الملف وخلوص Grade2 وميزانية current-sense/INA293A1 وحساسية ramp overshoot.
+- PI regression وصلت إلى **29 اختباراً ناجحاً** في CI، تشمل هندسة الملف وخلوص Grade2 وميزانية current-sense/INA293A1 وحساسية ramp overshoot.
 - STM32 host safety tests نجحت مع اختبار مستقل يثبت أن production TX يبقى مقفلاً افتراضياً.
 - Android module build نجح في التشغيل السابق على الرأس a938c416؛ ويعاد CI مع تغير الفرع، لكن ذلك لا يعني اختبار APK على هاتف فعلي.
 - FREE AGENT GitHub integration checks نجحت على الرأس b2137d4؛ التشغيل الأحدث قيد التحقق.
@@ -201,3 +201,12 @@ COMP1
 حد offset ±150µV وdrift ±0.5µV/°C لنسخة INA293x1 منشور في جدول TI تحت شروط اختبار V_S=5V وV_CM=48V وV_SENSE=25mV. التصميم المقترح يستخدم V_CM≈0.1V وV_SENSE≈100mV عند5A. هذه القيم ضمن مجال التشغيل الموصى به، لكنها ليست نقطة الاختبار نفسها؛ لذا ميزانية130mA شرطية حتى القياس عند common-mode الفعلي.
 
 التجربة الأولى تقترح تغذية INA293A1 من5V لمطابقة جهد التغذية في جدول الخصائص. خرج gain20 عند5A و20mΩ≈2.00V؛ ومدخل COMP1 في STM32G474 محصور في0..VDDA. يصل خرج INA إلى3.3V عند نحو8.25A حسابياً؛ لذلك يجب تصميم input overrange interface (series current limiting + clamp/attenuator محسوب) قبل PB1، مع اختبار تأثيره في زمن القطع. لا توصل خرج 5V amplifier إلى PB1 مباشرة من دون حماية overrange موثقة.
+
+
+### 10.6 زمن الاستجابة المنشور ليس latency مضموناً عند نقطة عملنا
+
+داتا شيت INA293 SBOS470B Table6-5:
+- BW=1300kHz للنسخة x1 عند C_LOAD=5pF وV_SENSE=200mV؛ القيمة typical وليست حد min/max.
+- settling time لخطوة خرج4V±0.1V: 10µs إلى0.5%، و5µs إلى1%، و1µs إلى5%.
+- هذه شروط خطوة ومجال sense مختلفان عن ramp الملف الحالي؛ لا نستخدمها كزمن trip مباشر.
+- نقطة العمل المقترحة V_SENSE=100mV عند5A؛ يلزم قياس output ramp والـdelay من shunt crossing إلى VGS-OFF على المنضدة.
