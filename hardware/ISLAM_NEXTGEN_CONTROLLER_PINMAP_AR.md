@@ -247,13 +247,13 @@ TMUX6219 EN فعّال HIGH وفق داتا شيت TI: LOW = جميع المسا
 
 توزيع الإشارات المقترح للدراسة:
 - shunt Kelvin differential pair على طرفي مقاومة القياس منخفضة الجانب → IN+ وIN− في INA293A1 الخارجي.
-- INA293A1 OUT → **واجهة حماية overrange / تحديد تيار دخل** (القيم غير محسومة) → PB1 / COMP1_INP، رجل25، CN10 pin23. يمنع التوصيل المباشر قبل حسم واجهة الحماية.
+- INA293A1 OUT → **مقسّم أولي 10.0kΩ/12.1kΩ بدقة0.1% (مرشح تحليل DC فقط)** → PB1 / COMP1_INP، رجل25، CN10 pin23. قد تضاف مقاومة تحديد/clamp منخفض التسريب بعد تحليل transient؛ لا توصيل مباشر من خرج5V إلى COMP1.
 - PB1 يبقى أيضاً ADC3_IN1 للـtelemetry المنفصلة؛ لا يبدأ ADC conversion أثناء نافذة trip إلا بعد إثبات أن حمل العينة لا يؤثر على COMP1.
 - COMP1_INM = DAC3_CH1 الداخلي.
 - COMP1 output → HRTIM Fault4 الداخلي، مع output OFF وfault latch.
 - PA1 يبقى ADC2_IN2 لقناة RX المتزامنة؛ لا يوصل إلى shunt.
 
-حزمة INA293A1 SOT-23-5 (نسخة A) حسب داتا شيت TI: OUT=pin1، GND=pin2، IN+=pin3، IN−=pin4، VS=pin5. يجب اختيار A1 تحديداً، لا افتراض أن ترتيب A/B متطابق. توضع واجهة overrange بعد OUT وقبل PB1؛ لا توصل OUT ذي تغذية5V مباشرة إلى COMP1 ضمن مجال3.3V.
+حزمة INA293A1 SOT-23-5 (نسخة A) حسب داتا شيت TI: OUT=pin1، GND=pin2، IN+=pin3، IN−=pin4، VS=pin5. يجب اختيار A1 تحديداً، لا افتراض أن ترتيب A/B متطابق. المقسّم10kΩ/12.1kΩ يعطي k≈0.5475؛ هو مرشح DC فقط، ويجب إثبات تأثير مقاومة Thévenin≈5.48kΩ على settling/ضوضاء COMP. قد يلزم clamp/series limiter إضافي بعد اختبار الارتفاعات العابرة وفقد التغذية.
 
 لا يزال اختيار footprint، مسارات Kelvin، rail تغذية amplifier، وترتيب مقاومات/مرشحات الدخل غير نهائي حتى schematic وERC/DRC واختبار الاستجابة.
 
