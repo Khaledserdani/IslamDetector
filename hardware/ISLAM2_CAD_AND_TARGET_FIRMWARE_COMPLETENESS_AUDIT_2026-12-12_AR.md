@@ -89,3 +89,11 @@
 | قياسات كهربائية/اختبارات ميدانية | لا توجد |
 
 **القرار:** لا يصدر أمر شراء ولا يوصف المشروع بجهاز جاهز قبل إكمال مشروع CAD حقيقي وtarget firmware وERC/DRC وSPICE/SOA/thermal وقياسات limited-energy. لا نختلق ملفات CAD شكلية لرفع نسبة الاكتمال.
+
+
+## 6. تدقيق واجهة INA293 إلى PB1 — إضافة12 ديسمبر 2026
+
+- يجب تغذية INA293A1 مبدئياً من5V إذا أردنا مطابقة جهد التغذية في جدول خصائص offset/gain؛ common-mode والـsense voltage عند التطبيق مختلفان عن شروط الجدول ويحتاجان قياساً.
+- PB1/COMP1_INP في STM32G474 يعمل ضمن مجال VDDA؛ خرج amplifier gain20 على shunt20mΩ يصل 2V عند5A لكنه قد يتجاوز3.3V بعد نحو8.25A.
+- يلزم تصميم وحساب overrange protection قبل PB1؛ لا يوصل خرج5V push-pull amplifier مباشرة إلى COMP pin دون network input protection.
+- يجب أن تختبر الواجهة المقترحة delay, clamp recovery, injection current, false/missed trips. لا تعتمد diode clamp مباشرة إلى rail قبل حساب injection/rail rise.
