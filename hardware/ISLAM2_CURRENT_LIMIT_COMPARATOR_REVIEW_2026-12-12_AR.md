@@ -86,7 +86,7 @@
 
 ## 6. اختبارات الإغلاق المطلوبة قبل اعتماد 5A
 
-- إكمال ميزانية worst-case تشمل comparator offset عند common-mode الحقيقي، DAC/reference error، tolerance/TCR للشنت، Kelvin/ground shift، الضوضاء، وpropagation delay.
+- إكمال ميزانية worst-case تشمل إثبات INA293 offset عند common-mode الحقيقي، DAC/reference error، tolerance/TCR للشنت، Kelvin/ground shift، الضوضاء، وpropagation delay.
 - مقارنة COMP1 الداخلي وTLV3201 على لوحة اختبار محدودة الطاقة، عند التغذية والحرارة والـcommon-mode والـoverdrive الفعلية.
 - حقن ramp بطيء وسريع وقياس تيار العتبة الفعلي وovershoot.
 - قياس الزمن من عبور عتبة shunt إلى توقف VGS، ثم تحقق عدم إعادة فتح MOSFET حتى إزالة fault وإعادة التسليح.
