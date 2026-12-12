@@ -256,3 +256,11 @@ TMUX6219 EN فعّال HIGH وفق داتا شيت TI: LOW = جميع المسا
 حزمة INA293A1 SOT-23-5 (نسخة A) حسب داتا شيت TI: OUT=pin1، GND=pin2، IN+=pin3، IN−=pin4، VS=pin5. يجب اختيار A1 تحديداً، لا افتراض أن ترتيب A/B متطابق.
 
 لا يزال اختيار footprint، مسارات Kelvin، rail تغذية amplifier، وترتيب مقاومات/مرشحات الدخل غير نهائي حتى schematic وERC/DRC واختبار الاستجابة.
+
+
+## 18. تقييد واجهة INA293A1 مع PB1/COMP1 — 2026-12-12
+
+- مرشح تغذية INA293A1 الأول هو5V كي يطابق جهد التغذية في جدول TI electrical characteristics؛ لا تزال دقة offset عند common-mode≈0.1V بحاجة characterization.
+- عند5A وshunt20mΩ وgain20 يكون OUT≈2.00V.
+- PB1/COMP1_INP لا يقبل تجاوز VDDA؛ خرج INA293 يصل3.3V عند تيار≈8.25A في هذا المثال. يلزم input overrange protection مدروسة (series/current limit + clamp أو attenuator) تمنع injection إلى VDDA وتبقي fault سريعاً.
+- لا تعتمد قيم أو footprint أو clamp network حتى KiCad schematic وERC/DRC وmeasurement.
