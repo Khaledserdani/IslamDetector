@@ -153,7 +153,7 @@ COMP1
 
 1. مراجعة ورقة INA293A1 للـpinout والـcommon-mode والـVS/G وحدود V_SENSE والتغذية؛ offset table يختبر عند VCM=48V وVSENSE=25mV وVS=5V، فلا يعتبر ضماناً عند نقطة low-side VCM≈0.1V وVSENSE≈100mV. لا تستبدل نسخة A1 بغيرها دون إعادة تدقيق.
 2. اختيار شنت pulse-rated low-inductance مع Kelvin، tolerance وTCR وthermal impedance موثقة؛ 20mΩ مرشح تحليل فقط.
-3. تصميم واجهة overrange بين INA293 OUT وPB1/COMP1_INP، تحد تيار الدخل وتحمي VDDA من injection/rail rise ولا تفسد trip response. خرج5V amplifier لا يوصل مباشرة إلى COMP input 3.3V.
+3. فحص مقسّم DC المرشح10.0kΩ/12.1kΩ بدقة0.1% (k≈0.5475) من حيث settling/thermal/noise؛ ثم تصميم/حسم clamp أو series transient limiting بين INA293 OUT وPB1، وتحقيق عدم injection إلى VDDA أو رفع rail. خرج5V amplifier لا يوصل مباشرة إلى COMP input3.3V.
 4. إثبات settling/DAC threshold قبل arm وعدم تغيره أثناء TX.
 5. قياس response/overshoot للمسار الكامل عند أسوأ حالة L/R/VBAT والحرارة.
 6. fault injection لفقد تغذية INA293، open/short sense، reset/brownout، COMP1 trip، HRTIM latch، والـgate driver.
@@ -211,3 +211,17 @@ COMP1
 - settling time لخطوة خرج4V±0.1V: 10µs إلى0.5%، و5µs إلى1%، و1µs إلى5%.
 - هذه شروط خطوة ومجال sense مختلفان عن ramp الملف الحالي؛ لا نستخدمها كزمن trip مباشر.
 - نقطة العمل المقترحة V_SENSE=100mV عند5A؛ يلزم قياس output ramp والـdelay من shunt crossing إلى VGS-OFF على المنضدة.
+
+
+### 10.7 واجهة مقسّم PB1 — تحديث حسابي
+
+مرشح المقسّم الأولي Rtop=10.0kΩ وRbottom=12.1kΩ كلاهما0.1%:
+- k=0.547511.
+- PB1≈1.095V عند تيار5A.
+- PB1≈2.874V عند خرج INA مفترض5.25V DC؛ هامش إلى3.3V≈0.426V.
+- worst-case ratio tolerance≈0.0905% وفق فرضية resistors0.1%.
+- Thévenin≈5.48kΩ؛ تأثيره على COMP acquisition/settling لم يقس بعد.
+- بعد المقسّم تصبح أخطاء COMP offset≈41.10mA، DAC3 TUE≈18.39mA، divider ratio≈4.53mA؛ والمجموع الحسابي الشرطي≈161.51mA وفق فرضيات INA/shunt السابقة.
+- هذا يحد DC output فقط؛ لا يثبت الحماية من ringing أو transient أو فقد التغذية. تبقى clamp/series limiting وfault injection مفتوحة.
+
+المرجع البرمجي: `tools/current_trip_error_budget.py` واختباراته؛ CI وصل إلى31 test ناجحاً على الرأس السابق لهذا التحديث. لا تعد هذه النتيجة اعتماداً للواجهة.
