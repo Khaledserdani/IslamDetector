@@ -151,13 +151,14 @@ COMP1
 
 ### 10.4 شروط إغلاق الحماية
 
-1. مراجعة ورقة INA293A1 للـpinout والـcommon-mode والـVS/G وحدود V_SENSE والتغذية؛ لا تستبدل نسخة A1 بغيرها دون إعادة تدقيق.
+1. مراجعة ورقة INA293A1 للـpinout والـcommon-mode والـVS/G وحدود V_SENSE والتغذية؛ offset table يختبر عند VCM=48V وVSENSE=25mV وVS=5V، فلا يعتبر ضماناً عند نقطة low-side VCM≈0.1V وVSENSE≈100mV. لا تستبدل نسخة A1 بغيرها دون إعادة تدقيق.
 2. اختيار شنت pulse-rated low-inductance مع Kelvin، tolerance وTCR وthermal impedance موثقة؛ 20mΩ مرشح تحليل فقط.
-3. إثبات settling/DAC threshold قبل arm وعدم تغيره أثناء TX.
-4. قياس response/overshoot للمسار الكامل عند أسوأ حالة L/R/VBAT والحرارة.
-5. fault injection لفقد تغذية INA293، open/short sense، reset/brownout، COMP1 trip، HRTIM latch، والـgate driver.
-6. إثبات أن VGS يصل OFF قبل تجاوز حد التيار الآمن، وعدم إعادة فتحه حتى flyback completion وإعادة تسليح صريحة.
-7. قياس أثر ADC3 sample loading إن استخدم PB1 للـtelemetry؛ وإلا يفصل هذا القياس أو ينقل إلى مسار معزول.
+3. تصميم واجهة overrange بين INA293 OUT وPB1/COMP1_INP، تحد تيار الدخل وتحمي VDDA من injection/rail rise ولا تفسد trip response. خرج5V amplifier لا يوصل مباشرة إلى COMP input 3.3V.
+4. إثبات settling/DAC threshold قبل arm وعدم تغيره أثناء TX.
+5. قياس response/overshoot للمسار الكامل عند أسوأ حالة L/R/VBAT والحرارة.
+6. fault injection لفقد تغذية INA293، open/short sense، reset/brownout، COMP1 trip، HRTIM latch، والـgate driver.
+7. إثبات أن VGS يصل OFF قبل تجاوز حد التيار الآمن، وعدم إعادة فتحه حتى flyback completion وإعادة تسليح صريحة.
+8. قياس أثر ADC3 sample loading إن استخدم PB1 للـtelemetry؛ وإلا يفصل هذا القياس أو ينقل إلى مسار معزول.
 8. إبقاء production TX lock default-off؛ لا يُفتح إلا بعد اعتماد الملف الكهربائي كاملاً واختبار العتاد.
 
 **الحالة:** INA293A1→COMP1→HRTIM Fault4 هو مسار الدراسة الأول، وليس مخططاً أو حماية معتمدة. لم تُشترَ قطع، ولم تُجرَ قياسات عتادية، ولا توجد قيمة DAC/نبضة/تردد تشغيل نهائية.
