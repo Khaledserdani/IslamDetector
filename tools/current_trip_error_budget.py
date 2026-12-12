@@ -52,6 +52,38 @@ def shunt_pulse_energy_uj(
     return current_a * current_a * shunt_milliohm * pulse_us / 1000.0
 
 
+def resistor_divider_ratio(r_top_ohm: float, r_bottom_ohm: float) -> float:
+    """Return the unloaded divider ratio Vout/Vin."""
+    r_top_ohm = _positive_finite("r_top_ohm", r_top_ohm)
+    r_bottom_ohm = _positive_finite("r_bottom_ohm", r_bottom_ohm)
+    return r_bottom_ohm / (r_top_ohm + r_bottom_ohm)
+
+
+def divider_ratio_tolerance_pct(
+    r_top_ohm: float, r_bottom_ohm: float, resistor_tolerance_pct: float
+) -> float:
+    """Return the worst-case absolute divider-ratio error in percent."""
+    r_top_ohm = _positive_finite("r_top_ohm", r_top_ohm)
+    r_bottom_ohm = _positive_finite("r_bottom_ohm", r_bottom_ohm)
+    resistor_tolerance_pct = _nonnegative_finite(
+        "resistor_tolerance_pct", resistor_tolerance_pct
+    )
+    if resistor_tolerance_pct >= 100.0:
+        raise ValueError("resistor_tolerance_pct must be below 100")
+    nominal = resistor_divider_ratio(r_top_ohm, r_bottom_ohm)
+    tol = resistor_tolerance_pct / 100.0
+    ratio_min = (r_bottom_ohm * (1.0 - tol)) / (
+        r_top_ohm * (1.0 + tol) + r_bottom_ohm * (1.0 - tol)
+    )
+    ratio_max = (r_bottom_ohm * (1.0 + tol)) / (
+        r_top_ohm * (1.0 - tol) + r_bottom_ohm * (1.0 + tol)
+    )
+    return max(
+        abs(ratio_min / nominal - 1.0),
+        abs(ratio_max / nominal - 1.0),
+    ) * 100.0
+
+
 def amplifier_output_voltage_v(
     current_a: float, shunt_milliohm: float, gain_v_per_v: float
 ) -> float:
@@ -63,13 +95,21 @@ def amplifier_output_voltage_v(
 
 
 def comp_input_range_current_a(
-    comp_vdda_v: float, shunt_milliohm: float, gain_v_per_v: float
+    comp_vdda_v: float,
+    shunt_milliohm: float,
+    gain_v_per_v: float,
+    divider_ratio: float = 1.0,
 ) -> float:
-    """Return current at which the amplified shunt reaches COMP VDDA."""
+    """Return current at which the divider-scaled amplifier output reaches COMP VDDA."""
     comp_vdda_v = _positive_finite("comp_vdda_v", comp_vdda_v)
     shunt_milliohm = _positive_finite("shunt_milliohm", shunt_milliohm)
     gain_v_per_v = _positive_finite("gain_v_per_v", gain_v_per_v)
-    return comp_vdda_v * 1000.0 / (shunt_milliohm * gain_v_per_v)
+    divider_ratio = _positive_finite("divider_ratio", divider_ratio)
+    if divider_ratio > 1.0:
+        raise ValueError("divider_ratio must not exceed 1.0")
+    return comp_vdda_v * 1000.0 / (
+        shunt_milliohm * gain_v_per_v * divider_ratio
+    )
 
 
 def ramp_overshoot_ma(current_ramp_a_per_us: float, shutdown_latency_us: float) -> float:
@@ -99,6 +139,8 @@ def amplified_shunt_trip_budget_ma(
     shunt_tolerance_pct: float = 1.0,
     shunt_tcr_ppm_per_c: float = 50.0,
     shunt_temp_delta_c: float = 100.0,
+    comp_input_divider_ratio: float = 1.0,
+    divider_ratio_error_pct: float = 0.0,
 ) -> dict[str, float]:
     """Return a conditional additive sensitivity budget in equivalent mA.
 
@@ -145,6 +187,14 @@ def amplified_shunt_trip_budget_ma(
     shunt_temp_delta_c = _nonnegative_finite(
         "shunt_temp_delta_c", shunt_temp_delta_c
     )
+    comp_input_divider_ratio = _positive_finite(
+        "comp_input_divider_ratio", comp_input_divider_ratio
+    )
+    if comp_input_divider_ratio > 1.0:
+        raise ValueError("comp_input_divider_ratio must not exceed 1.0")
+    divider_ratio_error_pct = _nonnegative_finite(
+        "divider_ratio_error_pct", divider_ratio_error_pct
+    )
 
     target_ma = target_current_a * 1000.0
     # uV / mΩ = mA.
@@ -161,19 +211,32 @@ def amplified_shunt_trip_budget_ma(
 
     # Comparator output offset is referred back through current-sense gain.
     comparator_ma = (
-        comparator_offset_mv / (amplifier_gain * shunt_milliohm) * 1000.0
+        comparator_offset_mv
+        / (amplifier_gain * shunt_milliohm * comp_input_divider_ratio)
+        * 1000.0
     )
 
     # DAC TUE is in output-domain LSB; refer it through gain and shunt.
     dac_lsb_mv = dac_reference_v * 1000.0 / 4096.0
     dac_error_mv = dac_tue_lsb * dac_lsb_mv
-    dac_ma = dac_error_mv / (amplifier_gain * shunt_milliohm) * 1000.0
+    dac_ma = (
+        dac_error_mv
+        / (amplifier_gain * shunt_milliohm * comp_input_divider_ratio)
+        * 1000.0
+    )
 
     shunt_tolerance_ma = target_ma * shunt_tolerance_pct / 100.0
     shunt_tcr_pct = shunt_tcr_ppm_per_c * shunt_temp_delta_c / 10000.0
     shunt_tcr_ma = target_ma * shunt_tcr_pct / 100.0
 
-    electronics_ma = amp_offset_ma + amp_gain_ma + comparator_ma + dac_ma
+    divider_gain_error_ma = target_ma * divider_ratio_error_pct / 100.0
+    electronics_ma = (
+        amp_offset_ma
+        + amp_gain_ma
+        + comparator_ma
+        + dac_ma
+        + divider_gain_error_ma
+    )
     total_ma = electronics_ma + shunt_tolerance_ma + shunt_tcr_ma
     direct_comp_ma = comparator_offset_mv / shunt_milliohm * 1000.0
 
@@ -184,6 +247,14 @@ def amplified_shunt_trip_budget_ma(
             shunt_voltage_mv(target_current_a, shunt_milliohm)
             * amplifier_gain / 1000.0
         ),
+        "comp_input_divider_ratio": comp_input_divider_ratio,
+        "comp_input_voltage_v": (
+            shunt_voltage_mv(target_current_a, shunt_milliohm)
+            * amplifier_gain / 1000.0
+            * comp_input_divider_ratio
+        ),
+        "divider_ratio_error_pct": divider_ratio_error_pct,
+        "divider_ratio_error_ma": divider_gain_error_ma,
         "amplifier_offset_error_ma": amp_offset_ma,
         "amplifier_gain_error_pct": total_gain_error_pct,
         "amplifier_gain_error_ma": amp_gain_ma,
