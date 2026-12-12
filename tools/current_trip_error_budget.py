@@ -52,6 +52,26 @@ def shunt_pulse_energy_uj(
     return current_a * current_a * shunt_milliohm * pulse_us / 1000.0
 
 
+def amplifier_output_voltage_v(
+    current_a: float, shunt_milliohm: float, gain_v_per_v: float
+) -> float:
+    """Return ideal current-sense amplifier output voltage in volts."""
+    current_a = _positive_finite("current_a", current_a)
+    shunt_milliohm = _positive_finite("shunt_milliohm", shunt_milliohm)
+    gain_v_per_v = _positive_finite("gain_v_per_v", gain_v_per_v)
+    return current_a * shunt_milliohm * gain_v_per_v / 1000.0
+
+
+def comp_input_range_current_a(
+    comp_vdda_v: float, shunt_milliohm: float, gain_v_per_v: float
+) -> float:
+    """Return current at which the amplified shunt reaches COMP VDDA."""
+    comp_vdda_v = _positive_finite("comp_vdda_v", comp_vdda_v)
+    shunt_milliohm = _positive_finite("shunt_milliohm", shunt_milliohm)
+    gain_v_per_v = _positive_finite("gain_v_per_v", gain_v_per_v)
+    return comp_vdda_v * 1000.0 / (shunt_milliohm * gain_v_per_v)
+
+
 def ramp_overshoot_ma(current_ramp_a_per_us: float, shutdown_latency_us: float) -> float:
     """Return linear-ramp current overshoot in mA for a specified delay."""
     current_ramp_a_per_us = _positive_finite(
