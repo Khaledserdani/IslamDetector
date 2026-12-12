@@ -5,6 +5,9 @@ on:
     paths:
       - "tools/pi_*.py"
       - "tools/test_pi_models.py"
+      - "tools/test_pi_coil_geometry.py"
+      - "tools/current_trip_error_budget.py"
+      - "tools/test_current_trip_error_budget.py"
       - ".github/workflows/pi-model-tests.yml"
   push:
     branches:
