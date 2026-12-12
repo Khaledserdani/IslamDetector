@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Small-signal current-trip error budget helpers.
+"""First-order ISLAM PI current-trip error-budget helpers.
 
-These functions convert comparator input offset into an equivalent current
-error and estimate shunt dissipation for a rectangular current pulse. They
-are bookkeeping tools only: they do not model comparator common-mode error,
-DAC/reference error, noise, parasitics, slew rate, thermal transients, or
-hardware propagation delay.
+These calculations are analytical bookkeeping only. They do not model analog
+transient response, parasitics, current-ramp overshoot, comparator overdrive,
+PCB Kelvin/ground errors, shunt pulse heating, or hardware shutdown latency.
 """
 from __future__ import annotations
 
@@ -19,8 +17,15 @@ def _positive_finite(name: str, value: float) -> float:
     return value
 
 
+def _nonnegative_finite(name: str, value: float) -> float:
+    value = float(value)
+    if not math.isfinite(value) or value < 0.0:
+        raise ValueError(f"{name} must be finite and non-negative")
+    return value
+
+
 def shunt_voltage_mv(current_a: float, shunt_milliohm: float) -> float:
-    """Return the ideal shunt voltage in mV."""
+    """Return ideal shunt voltage in mV."""
     current_a = _positive_finite("current_a", current_a)
     shunt_milliohm = _positive_finite("shunt_milliohm", shunt_milliohm)
     return current_a * shunt_milliohm
@@ -47,20 +52,132 @@ def shunt_pulse_energy_uj(
     return current_a * current_a * shunt_milliohm * pulse_us / 1000.0
 
 
-def main() -> None:
-    print(
-        "shunt_mohm,trip_voltage_at_5A_mV,"
-        "internal_COMP_minus_9mV_error_A,"
-        "TLV3201_4mV_reference_error_A,"
-        "rectangular_5A_77p8us_energy_uJ"
+def amplified_shunt_trip_budget_ma(
+    *,
+    target_current_a: float = 5.0,
+    shunt_milliohm: float = 20.0,
+    amplifier_gain: float = 20.0,
+    amplifier_offset_25c_uv: float = 150.0,
+    amplifier_offset_drift_uv_per_c: float = 0.5,
+    amplifier_temp_delta_c: float = 100.0,
+    amplifier_gain_error_pct: float = 0.15,
+    amplifier_gain_drift_ppm_per_c: float = 10.0,
+    comparator_offset_mv: float = 9.0,
+    dac_tue_lsb: float = 5.0,
+    dac_reference_v: float = 3.3,
+    shunt_tolerance_pct: float = 1.0,
+    shunt_tcr_ppm_per_c: float = 50.0,
+    shunt_temp_delta_c: float = 100.0,
+) -> dict[str, float]:
+    """Return a conservative additive error budget in equivalent mA.
+
+    Reference case: INA293A1 (20 V/V) -> STM32G474 COMP1 -> HRTIM Fault4,
+    with a low-side shunt. Datasheet-derived values are defaults for analysis,
+    not component approval. DAC TUE is in output-domain LSB at VREF+.
+    Shunt tolerance and TCR are explicit assumptions to replace with the
+    selected resistor's guaranteed part data.
+
+    The resulting nominal trip ceiling subtracts static worst-case errors
+    only. Dynamic overshoot and shutdown latency must be added separately.
+    """
+    target_current_a = _positive_finite("target_current_a", target_current_a)
+    shunt_milliohm = _positive_finite("shunt_milliohm", shunt_milliohm)
+    amplifier_gain = _positive_finite("amplifier_gain", amplifier_gain)
+    amplifier_offset_25c_uv = _nonnegative_finite(
+        "amplifier_offset_25c_uv", amplifier_offset_25c_uv
     )
+    amplifier_offset_drift_uv_per_c = _nonnegative_finite(
+        "amplifier_offset_drift_uv_per_c", amplifier_offset_drift_uv_per_c
+    )
+    amplifier_temp_delta_c = _nonnegative_finite(
+        "amplifier_temp_delta_c", amplifier_temp_delta_c
+    )
+    amplifier_gain_error_pct = _nonnegative_finite(
+        "amplifier_gain_error_pct", amplifier_gain_error_pct
+    )
+    amplifier_gain_drift_ppm_per_c = _nonnegative_finite(
+        "amplifier_gain_drift_ppm_per_c", amplifier_gain_drift_ppm_per_c
+    )
+    comparator_offset_mv = _nonnegative_finite(
+        "comparator_offset_mv", comparator_offset_mv
+    )
+    dac_tue_lsb = _nonnegative_finite("dac_tue_lsb", dac_tue_lsb)
+    dac_reference_v = _positive_finite("dac_reference_v", dac_reference_v)
+    shunt_tolerance_pct = _nonnegative_finite(
+        "shunt_tolerance_pct", shunt_tolerance_pct
+    )
+    shunt_tcr_ppm_per_c = _nonnegative_finite(
+        "shunt_tcr_ppm_per_c", shunt_tcr_ppm_per_c
+    )
+    shunt_temp_delta_c = _nonnegative_finite(
+        "shunt_temp_delta_c", shunt_temp_delta_c
+    )
+
+    target_ma = target_current_a * 1000.0
+    # uV / mΩ = mA.
+    amp_offset_ma = (
+        amplifier_offset_25c_uv
+        + amplifier_offset_drift_uv_per_c * amplifier_temp_delta_c
+    ) / shunt_milliohm
+
+    gain_drift_pct = (
+        amplifier_gain_drift_ppm_per_c * amplifier_temp_delta_c / 10000.0
+    )
+    total_gain_error_pct = amplifier_gain_error_pct + gain_drift_pct
+    amp_gain_ma = target_ma * total_gain_error_pct / 100.0
+
+    # Comparator output offset is referred back through current-sense gain.
+    comparator_ma = (
+        comparator_offset_mv / (amplifier_gain * shunt_milliohm) * 1000.0
+    )
+
+    # DAC TUE is in output-domain LSB; refer it through gain and shunt.
+    dac_lsb_mv = dac_reference_v * 1000.0 / 4096.0
+    dac_error_mv = dac_tue_lsb * dac_lsb_mv
+    dac_ma = dac_error_mv / (amplifier_gain * shunt_milliohm) * 1000.0
+
+    shunt_tolerance_ma = target_ma * shunt_tolerance_pct / 100.0
+    shunt_tcr_pct = shunt_tcr_ppm_per_c * shunt_temp_delta_c / 10000.0
+    shunt_tcr_ma = target_ma * shunt_tcr_pct / 100.0
+
+    electronics_ma = amp_offset_ma + amp_gain_ma + comparator_ma + dac_ma
+    total_ma = electronics_ma + shunt_tolerance_ma + shunt_tcr_ma
+    direct_comp_ma = comparator_offset_mv / shunt_milliohm * 1000.0
+
+    return {
+        "target_current_ma": target_ma,
+        "shunt_signal_mv": shunt_voltage_mv(target_current_a, shunt_milliohm),
+        "amplifier_output_v": (
+            shunt_voltage_mv(target_current_a, shunt_milliohm)
+            * amplifier_gain / 1000.0
+        ),
+        "amplifier_offset_error_ma": amp_offset_ma,
+        "amplifier_gain_error_pct": total_gain_error_pct,
+        "amplifier_gain_error_ma": amp_gain_ma,
+        "comparator_offset_error_ma": comparator_ma,
+        "dac_tue_error_ma": dac_ma,
+        "shunt_tolerance_error_ma": shunt_tolerance_ma,
+        "shunt_tcr_error_ma": shunt_tcr_ma,
+        "electronics_error_ma": electronics_ma,
+        "total_conservative_error_ma": total_ma,
+        "nominal_trip_ceiling_ma_before_dynamic_overshoot": target_ma - total_ma,
+        "direct_shunt_comp_offset_error_ma": direct_comp_ma,
+        "comparator_offset_improvement_factor": (
+            direct_comp_ma / comparator_ma if comparator_ma > 0.0 else math.inf
+        ),
+    }
+
+
+def main() -> None:
+    print("shunt_mohm,direct_COMP_9mV_error_A,amplified_COMP_9mV_error_mA")
     for shunt in (10.0, 15.0, 20.0, 30.0, 50.0):
-        print(
-            f"{shunt:.1f},{shunt_voltage_mv(5.0, shunt):.2f},"
-            f"{equivalent_current_error_a(9.0, shunt):.3f},"
-            f"{equivalent_current_error_a(4.0, shunt):.3f},"
-            f"{shunt_pulse_energy_uj(5.0, shunt, 77.8):.2f}"
-        )
+        direct_a = equivalent_current_error_a(9.0, shunt)
+        amplified_ma = 9.0 / (20.0 * shunt) * 1000.0
+        print(f"{shunt:.1f},{direct_a:.3f},{amplified_ma:.2f}")
+
+    print("\nReference amplified-shunt budget (sensitivity case only):")
+    for key, value in amplified_shunt_trip_budget_ma().items():
+        print(f"{key}={value:.6f}")
 
 
 if __name__ == "__main__":
