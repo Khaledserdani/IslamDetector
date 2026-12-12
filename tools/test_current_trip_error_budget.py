@@ -2,6 +2,8 @@ import math
 import unittest
 
 from current_trip_error_budget import (
+    amplifier_output_voltage_v,
+    comp_input_range_current_a,
     amplified_shunt_trip_budget_ma,
     equivalent_current_error_a,
     ramp_overshoot_ma,
@@ -33,6 +35,16 @@ class CurrentTripBudgetTests(unittest.TestCase):
         b = amplified_shunt_trip_budget_ma()
         self.assertAlmostEqual(b["shunt_signal_mv"], 100.0)
         self.assertAlmostEqual(b["amplifier_output_v"], 2.0)
+
+    def test_ina293_output_headroom_to_comp1_range(self):
+        self.assertAlmostEqual(
+            amplifier_output_voltage_v(5.0, 20.0, 20.0), 2.0
+        )
+        # COMP1 input is limited to VDDA=3.3V. The nominal ideal signal
+        # reaches that boundary at 8.25A; output clamp/interface is still
+        # required for fault cases above that current.
+        self.assertAlmostEqual(comp_input_range_current_a(3.3, 20.0, 20.0), 8.25)
+        self.assertAlmostEqual(comp_input_range_current_a(3.0, 20.0, 20.0), 7.5)
 
     def test_amplified_comp_offset_is_referred_back_through_gain(self):
         b = amplified_shunt_trip_budget_ma()
@@ -74,6 +86,10 @@ class CurrentTripBudgetTests(unittest.TestCase):
             amplified_shunt_trip_budget_ma(amplifier_gain=0.0)
         with self.assertRaises(ValueError):
             amplified_shunt_trip_budget_ma(shunt_tcr_ppm_per_c=-1.0)
+        with self.assertRaises(ValueError):
+            amplifier_output_voltage_v(5.0, 0.0, 20.0)
+        with self.assertRaises(ValueError):
+            comp_input_range_current_a(3.3, 20.0, 0.0)
 
     def test_ramp_overshoot_latency_sensitivity(self):
         # First-order coil ramp at 5A for the 1.00mm/1.50mm candidate.
