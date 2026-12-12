@@ -33,6 +33,7 @@ int main(void) {
  in.flyback_complete=false; assert(!pi_core_flyback_finished(&c,&in));
  in.flyback_complete=true; assert(pi_core_flyback_finished(&c,&in));
  assert(c.state==PI_STATE_FAULT_LATCHED);
+
  pi_core_init(&c); in=safe_inputs(); p=valid_profile();
  assert(pi_core_begin_self_test(&c)); assert(pi_core_self_test_passed(&c,&in));
  assert(pi_core_request_tx(&c,&in,&p)); assert(pi_core_tx_started(&c));
@@ -40,6 +41,7 @@ int main(void) {
  in.head_identified=false; assert(!pi_core_recovery_finished(&c,&in));
  assert(c.state==PI_STATE_FAULT_LATCHED);
  assert((c.latched_faults&PI_FAULT_HEAD)!=0u);
+
  pi_core_init(&c); in=safe_inputs();
  assert(pi_core_begin_self_test(&c)); assert(pi_core_self_test_passed(&c,&in));
  assert(pi_core_request_tx(&c,&in,&p)); assert(pi_core_tx_started(&c));
