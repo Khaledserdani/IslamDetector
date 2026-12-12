@@ -224,3 +224,29 @@ INA293 يرفع الإشارة إلى قرابة2V عند نقطة 5A؛ ولذل
 3. ST STM32G474 DS12288 Rev.6, Table 79 (COMP characteristics): https://www.st.com/resource/en/datasheet/stm32g474re.pdf
 4. خريطة PB1/COMP1/ADC3 وخط Fault4: `hardware/ISLAM2_STM32G474_COMP1_HRTIM_FAULT4_ROUTE_AUDIT_2026-12-07_AR.md`
 
+
+
+### 9.8 حساسية overshoot لزمن إطفاء المسار الكامل
+
+لملف 13 لفة / خطوة1.50mm، وباستخدام قيم النموذج الأولي L=163.5283µH وR=0.37898Ω، ومع مصدر12V، يكون ميل التيار عند5A تقريباً:
+
+`dI/dt = (12V − 5A × 0.37898Ω) / 163.5283µH ≈ 61.79mA/µs`
+
+ومن ثم فإن overshoot التقريبي الناتج عن زمن تأخير كلي `t_delay`:
+
+`ΔI ≈ 61.79mA/µs × t_delay`
+
+| زمن التأخير المفترض للمسار الكامل | overshoot النظري |
+|---:|---:|
+| 0.25µs | 15.45mA |
+| 0.50µs | 30.90mA |
+| 1.00µs | 61.79mA |
+| 2.00µs | 123.59mA |
+
+هذه ليست أزمنة موثقة لـINA293 أو COMP1 أو HRTIM أو gate-driver؛ هي نقاط حساسية فقط. وداتا شيت INA293 تعطي 1.3MHz عند شروط V_SENSE=200mV وC_LOAD=5pF للنسخة x1، وليس ضماناً لزمن إطفاء المسار الكامل عند100mV. يجب قياسه بحقن ramp على العتاد.
+
+أضيفت الدالة `ramp_overshoot_ma()` واختبار regression مستقل لهذه النقاط في:
+- `tools/current_trip_error_budget.py`
+- `tools/test_current_trip_error_budget.py`
+
+عند جمع الأخطاء الثابتة المرجعية 130.07mA مع هذه الحساسية، لا يجوز تحديد DAC trip قبل إثبات latency. على سبيل المثال، nominal trip 4.85A مع delay افتراضي0.25µs يعطي الحد المحافظ الحسابي قرابة4.9955A؛ ومع0.50µs يصل إلى قرابة5.0110A. هذا يوضح أن هامش 5A ضيق، ولا يعد اختياراً أو قيمة firmware معتمدة.
