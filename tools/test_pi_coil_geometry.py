@@ -26,6 +26,27 @@ class SquareSpiralTests(unittest.TestCase):
         self.assertAlmostEqual(result.enamel_gap_mm, 0.18)
         self.assertFalse(result.clearance_pass)
 
+
+    def test_cablestar_1mm_grade_max_od_clearance_gate(self):
+        # Cable Star enamelled-wire dimensional sheet: 1.00mm bare copper,
+        # Grade 1 Dmax=1.062mm and Grade 2 Dmax=1.094mm.
+        # The project model uses a 0.25mm minimum enamel-to-enamel clearance.
+        results = {}
+        for pitch in (1.30, 1.40, 1.50):
+            results[pitch] = estimate_square_spiral(
+                turns=13, outer_side_mm=350, pitch_mm=pitch,
+                copper_diameter_mm=1.0, wire_outer_diameter_mm=1.094,
+                min_clearance_mm=0.25,
+            )
+        self.assertAlmostEqual(results[1.30].enamel_gap_mm, 0.206, places=6)
+        self.assertFalse(results[1.30].clearance_pass)
+        self.assertAlmostEqual(results[1.40].enamel_gap_mm, 0.306, places=6)
+        self.assertTrue(results[1.40].clearance_pass)
+        self.assertAlmostEqual(results[1.50].enamel_gap_mm, 0.406, places=6)
+        self.assertTrue(results[1.50].clearance_pass)
+        self.assertGreater(results[1.50].enamel_gap_mm,
+                           results[1.40].enamel_gap_mm)
+
     def test_lead_length_increases_resistance(self):
         args = dict(turns=13, outer_side_mm=350, pitch_mm=1.4,
                     copper_diameter_mm=1.0, wire_outer_diameter_mm=1.1)
