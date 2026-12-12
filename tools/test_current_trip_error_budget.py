@@ -7,6 +7,8 @@ from current_trip_error_budget import (
     amplified_shunt_trip_budget_ma,
     equivalent_current_error_a,
     ramp_overshoot_ma,
+    resistor_divider_ratio,
+    divider_ratio_tolerance_pct,
     shunt_pulse_energy_uj,
     shunt_voltage_mv,
 )
@@ -45,6 +47,37 @@ class CurrentTripBudgetTests(unittest.TestCase):
         # required for fault cases above that current.
         self.assertAlmostEqual(comp_input_range_current_a(3.3, 20.0, 20.0), 8.25)
         self.assertAlmostEqual(comp_input_range_current_a(3.0, 20.0, 20.0), 7.5)
+
+    def test_resistor_divider_for_comp1_overrange_interface(self):
+        ratio = resistor_divider_ratio(10000.0, 12100.0)
+        self.assertAlmostEqual(ratio, 0.5475113122171946, places=12)
+        self.assertAlmostEqual(2.0 * ratio, 1.0950226244343892, places=12)
+        # For a 5.25V maximum INA supply/output envelope, this DC divider
+        # predicts a 2.877V PB1 maximum, leaving ~0.423V to a 3.3V COMP rail.
+        self.assertAlmostEqual(5.25 * ratio, 2.8736842105263158, places=9)
+        self.assertAlmostEqual(
+            divider_ratio_tolerance_pct(10000.0, 12100.0, 0.1),
+            0.09050633770629316,
+            places=10,
+        )
+
+    def test_divider_scaled_comp_threshold_and_budget(self):
+        ratio = resistor_divider_ratio(10000.0, 12100.0)
+        ratio_error = divider_ratio_tolerance_pct(10000.0, 12100.0, 0.1)
+        b = amplified_shunt_trip_budget_ma(
+            comp_input_divider_ratio=ratio,
+            divider_ratio_error_pct=ratio_error,
+        )
+        self.assertAlmostEqual(b["comp_input_voltage_v"], 1.0950226244343892)
+        self.assertAlmostEqual(b["comparator_offset_error_ma"], 41.0958904109589)
+        self.assertAlmostEqual(b["dac_tue_error_ma"], 18.393745895)
+        self.assertAlmostEqual(b["divider_ratio_error_ma"], 4.5253168853)
+        self.assertGreater(b["total_conditional_sensitivity_budget_ma"], 160.0)
+        self.assertLess(b["nominal_trip_estimate_before_dynamic_overshoot_ma"], 4840.0)
+        self.assertLess(
+            comp_input_range_current_a(3.3, 20.0, 20.0, ratio),
+            15.1,
+        )
 
     def test_amplified_comp_offset_is_referred_back_through_gain(self):
         b = amplified_shunt_trip_budget_ma()
@@ -90,6 +123,12 @@ class CurrentTripBudgetTests(unittest.TestCase):
             amplifier_output_voltage_v(5.0, 0.0, 20.0)
         with self.assertRaises(ValueError):
             comp_input_range_current_a(3.3, 20.0, 0.0)
+        with self.assertRaises(ValueError):
+            comp_input_range_current_a(3.3, 20.0, 20.0, 1.1)
+        with self.assertRaises(ValueError):
+            resistor_divider_ratio(0.0, 10000.0)
+        with self.assertRaises(ValueError):
+            divider_ratio_tolerance_pct(10000.0, 12000.0, 100.0)
 
     def test_ramp_overshoot_latency_sensitivity(self):
         # First-order coil ramp at 5A for the 1.00mm/1.50mm candidate.
