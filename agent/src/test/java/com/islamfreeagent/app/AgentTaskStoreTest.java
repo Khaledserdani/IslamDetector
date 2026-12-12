@@ -102,4 +102,23 @@ public class AgentTaskStoreTest {
         assertEquals(AgentTaskStore.MAX_TASKS, store.all().size());
     }
 
+    @Test public void executionResultAndFailureStateSurviveStoreRecreation() {
+        AgentTaskStore.Task task = store.add("تنفيذ مهمة عربية", "إنشاء ملف والتحقق منه");
+        assertTrue(store.setExecutionResult(task.id, true, "تمت الكتابة والتحقق"));
+        AgentTaskStore.Task completed = new AgentTaskStore(context).all().get(0);
+        assertTrue(completed.done);
+        assertEquals("تمت الكتابة والتحقق", completed.result);
+        assertEquals("إنشاء ملف والتحقق منه", completed.description);
+
+        assertTrue(store.setExecutionResult(task.id, false, "فشل التحقق؛ لم تُعتمد النتيجة"));
+        AgentTaskStore.Task failed = new AgentTaskStore(context).all().get(0);
+        assertFalse(failed.done);
+        assertEquals("فشل التحقق؛ لم تُعتمد النتيجة", failed.result);
+    }
+
+    @Test public void missingTaskCannotReceiveExecutionResult() {
+        assertFalse(store.setExecutionResult("missing-task-id", true, "يجب ألا يُحفظ"));
+        assertTrue(store.all().isEmpty());
+    }
+
 }
