@@ -1,13 +1,15 @@
-name: ISLAM STM32 portable safety core tests
+name: ISLAM STM32 portable safety core
 
 on:
   pull_request:
+    branches: [main]
     paths:
       - 'firmware/stm32g474/**'
       - '.github/workflows/islam-stm32-core-tests.yml'
   push:
     branches:
-      - 'hardware/islam-nextgen-final-platform'
+      - main
+      - hardware/islam-nextgen-final-platform
     paths:
       - 'firmware/stm32g474/**'
       - '.github/workflows/islam-stm32-core-tests.yml'
@@ -18,28 +20,37 @@ permissions:
 jobs:
   host-safety-core:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - name: Fetch exact source revision using the repository token
+      - name: Fetch source with the built-in token
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          SOURCE_REF: ${{ github.ref }}
-          SOURCE_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          git init source
-          cd source
-          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git init .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           auth_header="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --no-tags --depth=1 origin "$SOURCE_REF"
+          git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           git checkout --detach FETCH_HEAD
-      - name: Compile portable C safety core with strict warnings
-        working-directory: source
+
+      - name: Test state transitions with host-only profile opt-in
         run: |
           set -euo pipefail
           gcc --version
           gcc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -DPI_SAFETY_TEST_ALLOW_TX_PROFILE=1 \
             firmware/stm32g474/Core/Src/pi_safety_core.c \
             firmware/stm32g474/tests/host/test_pi_safety_core.c \
-            -Ifirmware/stm32g474/Core/Inc -o /tmp/pi_safety_core_test
+            -Ifirmware/stm32g474/Core/Inc \
+            -o /tmp/pi_safety_core_test
           /tmp/pi_safety_core_test
+
+      - name: Verify production build remains fail-closed by default
+        run: |
+          set -euo pipefail
+          gcc -std=c99 -Wall -Wextra -Werror -pedantic \
+            firmware/stm32g474/Core/Src/pi_safety_core.c \
+            firmware/stm32g474/tests/host/test_tx_locked_by_default.c \
+            -Ifirmware/stm32g474/Core/Inc \
+            -o /tmp/tx_locked_by_default_test
+          /tmp/tx_locked_by_default_test
