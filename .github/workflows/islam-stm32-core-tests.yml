@@ -13,6 +13,7 @@ on:
     paths:
       - 'firmware/stm32g474/**'
       - '.github/workflows/islam-stm32-core-tests.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,6 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # The repository currently allows only actions owned by this repository.
+      # Fetch through git so the workflow has no third-party action dependency.
       - name: Fetch source with the built-in token
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -33,7 +36,7 @@ jobs:
           git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           git checkout --detach FETCH_HEAD
 
-      - name: Test state transitions with host-only profile opt-in
+      - name: Compile portable C safety core with strict warnings
         run: |
           set -euo pipefail
           gcc --version
@@ -45,9 +48,6 @@ jobs:
             -o /tmp/pi_safety_core_test
           /tmp/pi_safety_core_test
 
-      - name: Verify production build remains fail-closed by default
-        run: |
-          set -euo pipefail
           gcc -std=c99 -Wall -Wextra -Werror -pedantic \
             firmware/stm32g474/Core/Src/pi_safety_core.c \
             firmware/stm32g474/tests/host/test_tx_locked_by_default.c \
