@@ -70,7 +70,7 @@ class CurrentTripBudgetTests(unittest.TestCase):
         b = amplified_shunt_trip_budget_ma(shunt_tolerance_pct=0.5)
         self.assertAlmostEqual(b["shunt_tolerance_error_ma"], 25.0)
         self.assertAlmostEqual(
-            b["total_conservative_error_ma"], 105.07080078125
+            b["total_conditional_sensitivity_budget_ma"], 105.07080078125
         )
 
     def test_invalid_and_nonfinite_inputs_are_rejected(self):
