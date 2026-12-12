@@ -48,8 +48,12 @@ def shunt_pulse_energy_uj(
 
 
 def main() -> None:
-    print("shunt_mohm,trip_voltage_at_5A_mV,internal_COMP_9mV_error_A,")
-    print("              TLV3201_4mV_reference_error_A,shunt_energy_at_5A_77p8us_uJ")
+    print(
+        "shunt_mohm,trip_voltage_at_5A_mV,"
+        "internal_COMP_minus_9mV_error_A,"
+        "TLV3201_4mV_reference_error_A,"
+        "rectangular_5A_77p8us_energy_uJ"
+    )
     for shunt in (10.0, 15.0, 20.0, 30.0, 50.0):
         print(
             f"{shunt:.1f},{shunt_voltage_mv(5.0, shunt):.2f},"
