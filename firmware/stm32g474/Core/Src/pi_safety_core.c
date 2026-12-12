@@ -1,6 +1,15 @@
 #include "pi_safety_core.h"
 #define PI_MAX_DESIGN_CURRENT_MA 5000u
 #define PI_MAX_SAMPLE_WINDOWS 4u
+
+/*
+ * Production builds remain fail-closed. Only the host state-machine test
+ * explicitly opts in so it can exercise transitions without physical hardware.
+ * This macro is not a hardware enable and must never be set in release firmware.
+ */
+#ifndef PI_SAFETY_TEST_ALLOW_TX_PROFILE
+#define PI_SAFETY_TEST_ALLOW_TX_PROFILE 0
+#endif
 static uint32_t input_faults(const pi_safety_inputs_t *in) {
     uint32_t f=0u;
     if (!in || !in->head_identified || !in->coil_rl_valid) f|=PI_FAULT_HEAD;
@@ -11,9 +20,14 @@ static uint32_t input_faults(const pi_safety_inputs_t *in) {
     return f;
 }
 static bool profile_safe(const pi_tx_profile_t *p) {
+#if PI_SAFETY_TEST_ALLOW_TX_PROFILE
     return p && p->approved && p->max_tx_on_us>0u && p->current_trip_ma>0u &&
         p->current_trip_ma<=PI_MAX_DESIGN_CURRENT_MA && p->sample_window_count>0u &&
         p->sample_window_count<=PI_MAX_SAMPLE_WINDOWS;
+#else
+    (void)p;
+    return false;
+#endif
 }
 void pi_core_init(pi_core_t *c) {
     if (!c) return;
@@ -53,12 +67,15 @@ bool pi_core_flyback_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
     c->state=PI_STATE_RX_RECOVERY; return true;
 }
 bool pi_core_recovery_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
-    if (!c || c->state!=PI_STATE_RX_RECOVERY || !in || !in->afe_recovery_complete ||
-        !in->hardware_fault_inactive || !in->temperatures_ok || !in->battery_and_rails_ok) return false;
+    if (!c || c->state!=PI_STATE_RX_RECOVERY || !in || !in->afe_recovery_complete) return false;
+    uint32_t faults = input_faults(in);
+    if (faults != 0u) { pi_core_latch_fault(c, faults); return false; }
     c->high_gain_enable_request=true; c->state=PI_STATE_SAMPLING; return true;
 }
 bool pi_core_samples_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
-    if (!c || c->state!=PI_STATE_SAMPLING || !in || !in->adc_dma_complete || !in->hardware_fault_inactive) return false;
+    if (!c || c->state!=PI_STATE_SAMPLING || !in || !in->adc_dma_complete) return false;
+    uint32_t faults = input_faults(in);
+    if (faults != 0u) { pi_core_latch_fault(c, faults); return false; }
     c->high_gain_enable_request=false; c->state=PI_STATE_READY; c->completed_pulses++; return true;
 }
 void pi_core_latch_fault(pi_core_t *c, uint32_t mask) {
@@ -74,5 +91,6 @@ bool pi_core_clear_fault(pi_core_t *c, const pi_safety_inputs_t *in, bool ack, b
 void pi_core_watchdog_reset(pi_core_t *c) {
     if (!c) return;
     c->latched_faults|=PI_FAULT_WATCHDOG; c->tx_arm_request=false;
-    c->high_gain_enable_request=false; c->state=PI_STATE_FAULT_LATCHED;
+    c->high_gain_enable_request=false;
+    c->state=(c->state==PI_STATE_TX_ACTIVE)?PI_STATE_FAULT_FLYBACK:PI_STATE_FAULT_LATCHED;
 }
