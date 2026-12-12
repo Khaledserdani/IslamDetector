@@ -54,7 +54,7 @@ class CurrentTripBudgetTests(unittest.TestCase):
         self.assertAlmostEqual(2.0 * ratio, 1.0950226244343892, places=12)
         # For a 5.25V maximum INA supply/output envelope, this DC divider
         # predicts a 2.877V PB1 maximum, leaving ~0.423V to a 3.3V COMP rail.
-        self.assertAlmostEqual(5.25 * ratio, 2.8736842105263158, places=9)
+        self.assertAlmostEqual(5.25 * ratio, 2.874434389140272, places=9)
         self.assertAlmostEqual(
             divider_ratio_tolerance_pct(10000.0, 12100.0, 0.1),
             0.09050633770629316,
@@ -69,8 +69,8 @@ class CurrentTripBudgetTests(unittest.TestCase):
             divider_ratio_error_pct=ratio_error,
         )
         self.assertAlmostEqual(b["comp_input_voltage_v"], 1.0950226244343892)
-        self.assertAlmostEqual(b["comparator_offset_error_ma"], 41.0958904109589)
-        self.assertAlmostEqual(b["dac_tue_error_ma"], 18.393745895)
+        self.assertAlmostEqual(b["comparator_offset_error_ma"], 41.095041322314046)
+        self.assertAlmostEqual(b["dac_tue_error_ma"], 18.393776633522723)
         self.assertAlmostEqual(b["divider_ratio_error_ma"], 4.5253168853)
         self.assertGreater(b["total_conditional_sensitivity_budget_ma"], 160.0)
         self.assertLess(b["nominal_trip_estimate_before_dynamic_overshoot_ma"], 4840.0)
