@@ -181,3 +181,16 @@ COMP1
 - لا تعادل هذه النتائج قياسات على PCB أو HRTIM أو MOSFET أو coil.
 
 **قرار بوابة الإصدار:** تظل BOM وPCB وGerbers محجوبة إلى أن تُغلق schematic، ERC/DRC، transient/SOA/thermal، AFE recovery، power tree، وديناميكية current-trip بقياسات على عتاد محدود الطاقة.
+
+
+## 13. جرد CAD وFirmware المستهدف — 2026-12-12
+
+أضيف التدقيق البنيوي `hardware/ISLAM2_CAD_AND_TARGET_FIRMWARE_COMPLETENESS_AUDIT_2026-12-12_AR.md` بعد فحص شجرة Git كاملة:
+- ملفات KiCad schematic/PCB: صفر.
+- ملفات Gerber/Excellon: صفر.
+- STM32CubeMX .ioc أو مشروع STM32G474 target build: غير موجود.
+- `pi_safety_core.c` نواة منطق portable C لا تهيئ HRTIM/COMP/DAC/ADC/DMA ولا تقود MOSFET.
+- ESP32-S3 IDF project موجود لكنه ليس بديلاً عن Firmware STM32 لتوقيت النبضة.
+- ملف SPICE واحد فقط وهو template أولي لا يمثل كل gate/fault/parasitics.
+
+**بوابة إضافية:** لا يصدر BOM أو PCB ولا يُرفع وصف المشروع إلى «جهاز جاهز» قبل إنشاء مشروع KiCad حقيقي متعدد الصفحات، وربط firmware المستهدف بالـperipherals الفعلية، ثم ERC/DRC وSPICE/SOA/thermal وقياسات limited-energy.
