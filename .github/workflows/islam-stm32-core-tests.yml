@@ -2,14 +2,14 @@ name: ISLAM STM32 portable safety core
 
 on:
   pull_request:
-    branches:
-      - main
-      - hardware/islam-nextgen-final-platform
+    branches: [main]
     paths:
       - 'firmware/stm32g474/**'
       - '.github/workflows/islam-stm32-core-tests.yml'
   push:
-    branches: [main]
+    branches:
+      - main
+      - hardware/islam-nextgen-final-platform
     paths:
       - 'firmware/stm32g474/**'
       - '.github/workflows/islam-stm32-core-tests.yml'
