@@ -4,6 +4,7 @@ import unittest
 from current_trip_error_budget import (
     amplified_shunt_trip_budget_ma,
     equivalent_current_error_a,
+    ramp_overshoot_ma,
     shunt_pulse_energy_uj,
     shunt_voltage_mv,
 )
@@ -73,6 +74,16 @@ class CurrentTripBudgetTests(unittest.TestCase):
             amplified_shunt_trip_budget_ma(amplifier_gain=0.0)
         with self.assertRaises(ValueError):
             amplified_shunt_trip_budget_ma(shunt_tcr_ppm_per_c=-1.0)
+
+    def test_ramp_overshoot_latency_sensitivity(self):
+        # First-order coil ramp at 5A for the 1.00mm/1.50mm candidate.
+        ramp_a_per_us = 0.061794197
+        self.assertAlmostEqual(ramp_overshoot_ma(ramp_a_per_us, 0.25), 15.44854925)
+        self.assertAlmostEqual(ramp_overshoot_ma(ramp_a_per_us, 0.5), 30.8970985)
+        self.assertAlmostEqual(ramp_overshoot_ma(ramp_a_per_us, 1.0), 61.794197)
+        self.assertEqual(ramp_overshoot_ma(ramp_a_per_us, 0.0), 0.0)
+        with self.assertRaises(ValueError):
+            ramp_overshoot_ma(0.0, 1.0)
 
     def test_shunt_pulse_energy_matches_existing_20_mohm_budget(self):
         self.assertAlmostEqual(shunt_pulse_energy_uj(5.0, 20.0, 77.8), 38.9)
