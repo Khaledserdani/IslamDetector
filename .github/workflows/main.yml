@@ -1,36 +1,142 @@
-name: Validate ISLAM DETECTOR Android app
-
+name: Build and test ISLAM Android modules
 on:
+  push:
+    branches:
+      - main
+      - feature/islam-free-agent-foundation
+      - fix/islam2-android-artifact-validation
+      - fix/islam2-android-artifact-validation-v2
+    paths:
+      - '.github/workflows/main.yml'
+      - 'app/**'
+      - 'lab/**'
+      - 'agent/**'
+      - 'settings.gradle'
+      - 'build.gradle'
+      - 'gradle/**'
+  workflow_dispatch:
   pull_request:
-    branches: [ main ]
+    branches: [main]
+    paths:
+      - '.github/workflows/main.yml'
+      - 'app/**'
+      - 'lab/**'
+      - 'agent/**'
+      - 'settings.gradle'
+      - 'build.gradle'
+      - 'gradle/**'
+
 permissions:
   contents: read
+
+concurrency:
+  group: islam-lab-android-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
-  build:
+  android-apps:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Build ISLAM DETECTOR APK
-        run: gradle --no-daemon clean :app:assembleDebug
-      - name: Verify APK
+      - name: Fetch source with the built-in token
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          auth_header="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Install Java 17 and Gradle 8.9 without external actions
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK"
-          test "$(stat -c%s "$APK")" -gt 20000
-          unzip -t "$APK"
-          sha256sum "$APK"
-      - name: Upload ISLAM DETECTOR APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ISLAM-DETECTOR-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
+          if [[ -n "${JAVA_HOME_17_X64:-}" ]]; then
+            export JAVA_HOME="$JAVA_HOME_17_X64"
+          else
+            java17="$(find /usr/lib/jvm -maxdepth 1 -type d -name '*17*' | sort | head -n1)"
+            test -n "$java17"
+            export JAVA_HOME="$java17"
+          fi
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          java -version
+
+          gradle_version="8.9"
+          cd "$RUNNER_TEMP"
+          curl -fsSLo "gradle-${gradle_version}-bin.zip" "https://services.gradle.org/distributions/gradle-${gradle_version}-bin.zip"
+          curl -fsSLo "gradle-${gradle_version}-bin.zip.sha256" "https://services.gradle.org/distributions/gradle-${gradle_version}-bin.zip.sha256"
+          expected_sha="$(tr -d '[:space:]' < "gradle-${gradle_version}-bin.zip.sha256")"
+          echo "$expected_sha  gradle-${gradle_version}-bin.zip" | sha256sum -c -
+          unzip -q "gradle-${gradle_version}-bin.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-${gradle_version}/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/gradle-${gradle_version}/bin/gradle" --version
+
+      - name: Build and test Android modules
+        run: >
+          gradle --no-daemon clean
+          :app:testDebugUnitTest :app:assembleDebug
+          :lab:testDebugUnitTest :lab:assembleDebug
+          :agent:testDebugUnitTest :agent:assembleDebug
+
+      - name: Verify AAR bundles and integrated APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          declare -A AAR_PATHS=(
+            [app]="app/build/outputs/aar/app-debug.aar"
+            [lab]="lab/build/outputs/aar/lab-debug.aar"
+          )
+          for module in app lab; do
+            aar="${AAR_PATHS[$module]}"
+            test -s "$aar"
+            test "$(stat -c%s "$aar")" -gt 1000
+            unzip -t "$aar"
+            unzip -Z1 "$aar" | grep -Fx "AndroidManifest.xml"
+            unzip -Z1 "$aar" | grep -Fx "classes.jar"
+          done
+
+          apk="agent/build/outputs/apk/debug/agent-debug.apk"
+          test -s "$apk"
+          test "$(stat -c%s "$apk")" -gt 10000
+          unzip -t "$apk"
+
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          aapt_tool="$(find "$sdk_root/build-tools" -type f \( -name aapt2 -o -name aapt \) -perm -u+x | sort -V | tail -n1)"
+          test -n "$aapt_tool"
+          badging="$("$aapt_tool" dump badging "$apk")"
+          printf '%s\n' "$badging" | grep -F "package: name='com.islamfreeagent.app'"
+          manifest_tree="$("$aapt_tool" dump xmltree --file AndroidManifest.xml "$apk")"
+          printf '%s\n' "$manifest_tree" | grep -F "android.intent.action.MAIN"
+          printf '%s\n' "$manifest_tree" | grep -F "android.intent.category.LAUNCHER"
+
+          mapfile -t dex_entries < <(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?\.dex$')
+          test "${#dex_entries[@]}" -gt 0
+          for descriptor in \
+            'Lcom/islamdetector/app/MainActivity;' \
+            'Lcom/islamlab/app/MainActivity;' \
+            'Lcom/islamlab/app/ScientificCaptureStore;' \
+            'Lcom/islamfreeagent/app/OnDeviceAiEngine;' \
+            'Lcom/islamfreeagent/app/OnDeviceModelSpec;'; do
+            found=false
+            for dex in "${dex_entries[@]}"; do
+              if unzip -p "$apk" "$dex" | strings | grep -Fq "$descriptor"; then
+                found=true
+                break
+              fi
+            done
+            if [[ "$found" != true ]]; then
+              echo "Missing integrated module class: $descriptor"
+              exit 1
+            fi
+          done
+
+          sha256sum "${AAR_PATHS[app]}" "${AAR_PATHS[lab]}" "$apk"
+
+      - name: Record verified output hashes
+        run: |
+          set -euo pipefail
+          sha256sum app/build/outputs/aar/app-debug.aar lab/build/outputs/aar/lab-debug.aar agent/build/outputs/apk/debug/agent-debug.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "APK/AAR files were validated in this run. Artifact publishing remains disabled until release validation is approved." >> "$GITHUB_STEP_SUMMARY"
