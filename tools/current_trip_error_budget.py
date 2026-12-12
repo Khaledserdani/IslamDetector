@@ -100,7 +100,7 @@ def amplified_shunt_trip_budget_ma(
     shunt_tcr_ppm_per_c: float = 50.0,
     shunt_temp_delta_c: float = 100.0,
 ) -> dict[str, float]:
-    """Return a conservative additive error budget in equivalent mA.
+    """Return a conditional additive sensitivity budget in equivalent mA.
 
     Reference case: INA293A1 (20 V/V) -> STM32G474 COMP1 -> HRTIM Fault4,
     with a low-side shunt. Datasheet-derived values are defaults for analysis,
@@ -108,8 +108,10 @@ def amplified_shunt_trip_budget_ma(
     Shunt tolerance and TCR are explicit assumptions to replace with the
     selected resistor's guaranteed part data.
 
-    The resulting nominal trip ceiling subtracts static worst-case errors
-    only. Dynamic overshoot and shutdown latency must be added separately.
+    The result is conditional on the datasheet test-point assumptions listed
+    above. It is not a guaranteed worst-case value at arbitrary common-mode,
+    supply, or sense voltage. Dynamic overshoot and shutdown latency must be
+    added separately and verified on hardware.
     """
     target_current_a = _positive_finite("target_current_a", target_current_a)
     shunt_milliohm = _positive_finite("shunt_milliohm", shunt_milliohm)
@@ -190,8 +192,8 @@ def amplified_shunt_trip_budget_ma(
         "shunt_tolerance_error_ma": shunt_tolerance_ma,
         "shunt_tcr_error_ma": shunt_tcr_ma,
         "electronics_error_ma": electronics_ma,
-        "total_conservative_error_ma": total_ma,
-        "nominal_trip_ceiling_ma_before_dynamic_overshoot": target_ma - total_ma,
+        "total_conditional_sensitivity_budget_ma": total_ma,
+        "nominal_trip_estimate_before_dynamic_overshoot_ma": target_ma - total_ma,
         "direct_shunt_comp_offset_error_ma": direct_comp_ma,
         "comparator_offset_improvement_factor": (
             direct_comp_ma / comparator_ma if comparator_ma > 0.0 else math.inf
