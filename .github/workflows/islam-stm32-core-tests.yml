@@ -1,4 +1,5 @@
 name: ISLAM STM32 portable safety core tests
+
 on:
   pull_request:
     paths:
@@ -10,14 +11,30 @@ on:
     paths:
       - 'firmware/stm32g474/**'
       - '.github/workflows/islam-stm32-core-tests.yml'
+
 permissions:
   contents: read
+
 jobs:
   host-safety-core:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - name: Fetch exact source revision using the repository token
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ github.ref }}
+          SOURCE_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          auth_header="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --no-tags --depth=1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
       - name: Compile portable C safety core with strict warnings
+        working-directory: source
         run: |
           set -euo pipefail
           gcc --version
