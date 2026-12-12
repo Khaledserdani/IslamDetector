@@ -241,3 +241,18 @@ TMUX6219 EN فعّال HIGH وفق داتا شيت TI: LOW = جميع المسا
 - PB1 هو COMP1_INP للشنت (INPSEL=1)، ويمكن قراءته كـADC3_IN1 لمراقبة التيار في تحويل منفصل.
 - COMP1_INM يبقى DAC3_CH1 داخلياً، وCOMP1 يذهب إلى HRTIM Fault4 داخلياً.
 - ADC3 telemetry لا يُعد حماية؛ COMP1/HRTIM وحدهما مسار الإيقاف العتادي.
+
+
+## 17. تحديث مدخل COMP1 بعد إضافة مضخم قياس الشنت — 2026-12-12
+
+توزيع الإشارات المقترح للدراسة:
+- shunt Kelvin differential pair على طرفي مقاومة القياس منخفضة الجانب → IN+ وIN− في INA293A1 الخارجي.
+- INA293A1 OUT → PB1 / COMP1_INP، رجل25، CN10 pin23.
+- PB1 يبقى أيضاً ADC3_IN1 للـtelemetry المنفصلة؛ لا يبدأ ADC conversion أثناء نافذة trip إلا بعد إثبات أن حمل العينة لا يؤثر على COMP1.
+- COMP1_INM = DAC3_CH1 الداخلي.
+- COMP1 output → HRTIM Fault4 الداخلي، مع output OFF وfault latch.
+- PA1 يبقى ADC2_IN2 لقناة RX المتزامنة؛ لا يوصل إلى shunt.
+
+حزمة INA293A1 SOT-23-5 (نسخة A) حسب داتا شيت TI: OUT=pin1، GND=pin2، IN+=pin3، IN−=pin4، VS=pin5. يجب اختيار A1 تحديداً، لا افتراض أن ترتيب A/B متطابق.
+
+لا يزال اختيار footprint، مسارات Kelvin، rail تغذية amplifier، وترتيب مقاومات/مرشحات الدخل غير نهائي حتى schematic وERC/DRC واختبار الاستجابة.
