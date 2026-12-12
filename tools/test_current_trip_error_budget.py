@@ -52,7 +52,7 @@ class CurrentTripBudgetTests(unittest.TestCase):
         self.assertAlmostEqual(b["comparator_offset_error_ma"], 22.5)
         self.assertAlmostEqual(b["comparator_offset_improvement_factor"], 20.0)
 
-    def test_reference_worst_case_budget_is_additive_and_reproducible(self):
+    def test_reference_conditional_budget_is_additive_and_reproducible(self):
         b = amplified_shunt_trip_budget_ma()
         self.assertAlmostEqual(b["amplifier_offset_error_ma"], 10.0)
         self.assertAlmostEqual(b["amplifier_gain_error_pct"], 0.25)
@@ -60,9 +60,9 @@ class CurrentTripBudgetTests(unittest.TestCase):
         self.assertAlmostEqual(b["dac_tue_error_ma"], 10.07080078125)
         self.assertAlmostEqual(b["shunt_tolerance_error_ma"], 50.0)
         self.assertAlmostEqual(b["shunt_tcr_error_ma"], 25.0)
-        self.assertAlmostEqual(b["total_conservative_error_ma"], 130.07080078125)
+        self.assertAlmostEqual(b["total_conditional_sensitivity_budget_ma"], 130.07080078125)
         self.assertAlmostEqual(
-            b["nominal_trip_ceiling_ma_before_dynamic_overshoot"],
+            b["nominal_trip_estimate_before_dynamic_overshoot_ma"],
             4869.92919921875,
         )
 
