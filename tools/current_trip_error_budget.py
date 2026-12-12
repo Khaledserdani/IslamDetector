@@ -52,6 +52,17 @@ def shunt_pulse_energy_uj(
     return current_a * current_a * shunt_milliohm * pulse_us / 1000.0
 
 
+def ramp_overshoot_ma(current_ramp_a_per_us: float, shutdown_latency_us: float) -> float:
+    """Return linear-ramp current overshoot in mA for a specified delay."""
+    current_ramp_a_per_us = _positive_finite(
+        "current_ramp_a_per_us", current_ramp_a_per_us
+    )
+    shutdown_latency_us = _nonnegative_finite(
+        "shutdown_latency_us", shutdown_latency_us
+    )
+    return current_ramp_a_per_us * shutdown_latency_us * 1000.0
+
+
 def amplified_shunt_trip_budget_ma(
     *,
     target_current_a: float = 5.0,
