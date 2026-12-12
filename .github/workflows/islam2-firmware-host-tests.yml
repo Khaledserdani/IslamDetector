@@ -3,12 +3,14 @@ name: ISLAM 2 ESP32-S3 firmware safety host tests
 on:
   pull_request:
     branches:
+      - main
       - feature/islam-free-agent-schedule-labs
     paths:
       - "firmware/esp32s3/**"
       - ".github/workflows/islam2-firmware-host-tests.yml"
   push:
     branches:
+      - main
       - feature/islam-nightly-durable-queue
       - feature/islam-free-agent-phone-only-v6
     paths:

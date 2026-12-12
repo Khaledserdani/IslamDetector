@@ -46,7 +46,7 @@ static esp_err_t status_handler(httpd_req_t *req)
     const char *state = s_fsm == NULL ? "UNKNOWN" : state_name(s_fsm->state);
     const bool tx_locked = s_fsm == NULL || !s_fsm->tx_enable || s_fsm->max_pulse_us == 0U;
     snprintf(body, sizeof(body),
-        "{\"ok\":true,\"device\":\"ISLAM2-ESP32S3\",\"state\":\"%s\","
+        "{\"ok\":true,\"valid\":false,\"device\":\"ISLAM2-ESP32S3\",\"state\":\"%s\","
         "\"hardware_ready\":false,\"tx_locked\":%s,"
         "\"data\":{\"surface_signal\":null,\"confidence_percent\":null,"
         "\"predicted_depth_cm\":null,\"calibrated\":false}}",
