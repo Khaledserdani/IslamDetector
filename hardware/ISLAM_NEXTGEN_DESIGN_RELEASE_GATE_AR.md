@@ -113,7 +113,9 @@
 ```
 Kelvin shunt (20mΩ candidate)
    → INA293A1 (gain 20 V/V)
+   → Rtop 10.0kΩ / Rbottom 12.1kΩ (0.1% DC divider candidate)
    → PB1 / COMP1_INP
+   [transient clamp / series limiting still TBD]
 DAC3_CH1 internal
    → COMP1_INM
 COMP1
@@ -139,9 +141,9 @@ COMP1
 | DAC3 TUE ±5LSB | 10.07mA |
 | shunt tolerance المفترض1% | 50.00mA |
 | shunt TCR المفترض50ppm/°C ×100°C | 25.00mA |
-| **المجموع الحسابي الشرطي** | **130.07mA** |
+| **المجموع الحسابي الشرطي قبل المقسّم** | **130.07mA** |
 
-هذا تحليل حساسية حسابي مشروط: قيم offset من جدول TI عند V_S=5V وV_CM=48V وV_SENSE=25mV، وهي ليست شروط low-side المقترحة (V_CM≈0.1V وV_SENSE≈100mV). لذلك لا يعد ضمان trip current عند نقطة التشغيل. يعطي سقفاً حسابياً تقريبياً لإعداد nominal trip يبلغ4.870A قبل إضافة dynamic overshoot؛ لا يبرمج هذا الرقم كقيمة تشغيل أو يضع في Firmware قبل اختبار زمن الإطفاء.
+هذا تحليل حساسية حسابي مشروط: قيم offset من جدول TI عند V_S=5V وV_CM=48V وV_SENSE=25mV، وهي ليست شروط low-side المقترحة (V_CM≈0.1V وV_SENSE≈100mV). لذلك لا يعد ضمان trip current عند نقطة التشغيل. يعطي سقفاً حسابياً تقريبياً قبل المقسّم≈4.870A؛ وقد تم تجاوزه بحساب واجهة المقسّم في البند10.7 (الميزانية≈161.51mA، nominal estimate≈4.8385A قبل dynamic overshoot). لا يبرمج أي من الرقمين كقيمة تشغيل قبل القياس.
 
 ### 10.3 حساسية زمن الإطفاء
 
@@ -175,7 +177,7 @@ COMP1
 ## 12. حالة إصدار البرامج المساندة
 
 على فرع العتاد:
-- PI regression وصلت إلى **29 اختباراً ناجحاً** في CI، تشمل هندسة الملف وخلوص Grade2 وميزانية current-sense/INA293A1 وحساسية ramp overshoot.
+- PI regression وصلت إلى **31 اختباراً ناجحاً** في CI، تشمل هندسة الملف وخلوص Grade2 وميزانية current-sense/INA293A1 وحساسية ramp overshoot.
 - STM32 host safety tests نجحت مع اختبار مستقل يثبت أن production TX يبقى مقفلاً افتراضياً.
 - Android module build نجح في التشغيل السابق على الرأس a938c416؛ ويعاد CI مع تغير الفرع، لكن ذلك لا يعني اختبار APK على هاتف فعلي.
 - FREE AGENT GitHub integration checks نجحت على الرأس b2137d4؛ التشغيل الأحدث قيد التحقق.
