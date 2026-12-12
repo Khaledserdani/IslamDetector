@@ -167,7 +167,7 @@ https://www.ti.com/lit/ds/symlink/ina293.pdf
 استخدمت الحاسبة القيم التالية، وبعضها فرضية لا اختيار قطع:
 - شنت اسمي 20mΩ، tolerance مفترض 1%، وTCR مفترض 50ppm/°C.
 - تغير حرارة مفترض 100°C.
-- INA293A1: offset=150µV عند 25°C، drift=0.5µV/°C، gain error=0.15%، gain drift=10ppm/°C.
+- INA293A1: offset ±150µV max وdrift ±0.5µV/°C max لنسخة x1، وgain error ±0.15% max وgain drift ±10ppm/°C max؛ أرقام offset مأخوذة عند شروط الجدول المحددة فقط.
 - COMP1 offset budget=9mV.
 - DAC3 15MSPS TUE=±5LSB عند VREF+=3.3V، مع LSB=3.3/4096V.
 
@@ -179,7 +179,7 @@ https://www.ti.com/lit/ds/symlink/ina293.pdf
 | DAC3 TUE ±5LSB عند 3.3V | 10.07mA |
 | شنت tolerance افتراضي 1% | 50.00mA |
 | شنت TCR افتراضي 50ppm/°C × 100°C | 25.00mA |
-| **المجموع المحافظ الثابت** | **130.07mA** |
+| **المجموع الحسابي الشرطي** | **130.07mA** |
 
 مع فرض شنت أدق 0.5% (من دون تغيير أي فرض آخر) ينخفض المجموع إلى 105.07mA. ومع شنت 0.1% وTCR=15ppm/°C في حساسية حسابية منفصلة يصبح المجموع قرابة67.57mA. لا تعتبر أي من درجات الشنت هذه اختيار شراء قبل التحقق من pulse rating وinductance وTCR والـKelvin construction.
 
@@ -191,7 +191,7 @@ INA293 يرفع الإشارة إلى قرابة2V عند نقطة 5A؛ ولذل
 
 ### 9.5 قيود لم تدخل في ميزانية 130mA
 
-- bandwidth/step response الفعلي لـINA293 عند 100mV sense وفي التغذية والحرارة المختارتين.
+- bandwidth/step response الفعلي لـINA293 عند100mV sense وفي التغذية والحرارة المختارتين؛ جدول TI يذكر1.3MHz typical فقط عندV_SENSE=200mV وC_LOAD=5pF، ويذكر settling لخطوة خرج4V±0.1V قدره10µs إلى0.5% و1µs إلى5%. هذه مواصفات شروط أخرى، ولا تستنتج منها مباشرة latency عند ramp الحالي.
 - CMRR والضوضاء العابرة عند حافة TX والـground bounce وتوزيع Kelvin.
 - تأثير ADC3_IN1 إذا تمت قراءة PB1 للـtelemetry على عقدة COMP1؛ يجب إثبات أن أخذ العينة لا يزعزع المقارنة، أو فصل telemetry بمقاومة/عازل/قناة أخرى.
 - DAC3 dynamic code spike؛ لا يعدل كود DAC أثناء TX، ويجب الانتظار حتى استقرار العتبة قبل تسليح HRTIM.
@@ -202,7 +202,7 @@ INA293 يرفع الإشارة إلى قرابة2V عند نقطة 5A؛ ولذل
 
 ### 9.6 اختبارات الإغلاق
 
-1. قياس INA293 output مقابل shunt current عند 0–5A، عند 3.3V وعند نقاط الحرارة المطلوبة.
+1. قياس INA293A1 OUT مقابل shunt current عند0–5A مع VS=5V أولاً (مطابقة لجدول التغذية)، وVS=3.3V فقط إذا كان ذلك خياراً مرشحاً؛ كرر عند common-mode منخفض الجانب والحرارة المطلوبة.
 2. اختبار ramp بطيء وسريع، وقياس عبور DAC trip وCOMP1 output وHRTIM shutdown وVGS على محور زمني واحد.
 3. قياس trip current وovershoot على الأقل عند أقل L وأعلى جهد بطارية وأقل R للملف.
 4. حقن open/short في Kelvin sense، فقد تغذية INA293، brownout، reset، وwatchdog؛ يجب أن تبقى بوابة MOSFET OFF أو تنتقل إلى fault latch.
