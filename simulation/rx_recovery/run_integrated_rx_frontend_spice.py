@@ -90,7 +90,7 @@ def build_rx_appendix(
         ".param T_RX_ENABLE=" + spice_us(t_enable_us),
         ".param C_RX_SWITCH_ON=" + str(switch["c_on"]),
         ".param C_RX_SWITCH_OFF=" + str(switch["c_off"]),
-        ".param C_RX_NODE=" + node_cap,
+        ".param C_RX_EXT_CAP=" + node_cap,
         ".param RX_SWITCH_RON=" + str(switch["ron_ohm"]),
         ".param Q_RX_INJECT_A=" + f"{q_current_a:.12g}",
         "V_RX_BIAS RX_BIAS 0 1.65",
@@ -105,7 +105,7 @@ def build_rx_appendix(
         "* Off-state feedthrough and ON capacitance are explicit capacitive surrogates.",
         "C_RX_SWITCH_OFF RX_PROTECTED AFE_IN {C_RX_SWITCH_OFF}",
         "C_RX_SWITCH_ON AFE_IN RX_BIAS {C_RX_SWITCH_ON}",
-        "C_RX_NODE AFE_IN RX_BIAS {C_RX_NODE}",
+        "C_RX_NODE AFE_IN RX_BIAS {C_RX_EXT_CAP}",
         "R_AFE_INPUT_BIAS AFE_IN RX_BIAS 1Meg",
         "* Typical charge injection represented by a 20ns current impulse at switch turn-on.",
         "I_RX_CHARGE RX_BIAS AFE_IN PULSE(0 {Q_RX_INJECT_A} {T_RX_ENABLE} 1n 1n 20n 1m)",
@@ -295,7 +295,7 @@ def main() -> None:
             })
             total_samples += 1
 
-    if case_count != 108 or total_samples != 756:
+    if case_count != 144 or total_samples != 1008:
         raise AssertionError(f"unexpected sweep size: {case_count} cases, {total_samples} sample pairs")
     if worst_tx_current > 5.05:
         raise AssertionError(f"TX model peak unexpectedly high: {worst_tx_current:.4f} A")
