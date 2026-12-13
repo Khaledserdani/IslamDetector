@@ -37,9 +37,9 @@ DELAYS_US = (1.20, 1.35, 1.50)
 rows_out = []
 
 def measure(log: str, name: str) -> float:
-    m = re.search(rf"^\\s*{name}\\s*=\\s*([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?)", log, re.I | re.M)
+    m = re.search(rf"^\s*{name}\s*=\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)", log, re.I | re.M)
     if not m:
-        raise RuntimeError(f"Missing ngspice measurement {name}. Log:\\n{log[-2500:]}")
+        raise RuntimeError(f"Missing ngspice measurement {name}. Log:\n{log[-2500:]}")
     value = float(m.group(1))
     if not math.isfinite(value):
         raise RuntimeError(f"Non-finite ngspice measurement {name}")
@@ -91,8 +91,8 @@ C_DELAY DELAY 0 {c_delay} IC=0
             proc = subprocess.run(["ngspice", "-b", "-o", str(log_path), str(cir)],
                                   capture_output=True, text=True)
             log = log_path.read_text(errors="replace") if log_path.exists() else ""
-            if proc.returncode != 0 or re.search(r"(?im)^\\s*(?:Error:|Warning from checkvalid:)", log):
-                raise SystemExit(f"ngspice failure for {row['variant']} / {shunt} ohm / {delay_us} us:\\n{log}\\n{proc.stderr}")
+            if proc.returncode != 0 or re.search(r"(?im)^\s*(?:Error:|Warning from checkvalid:)", log):
+                raise SystemExit(f"ngspice failure for {row['variant']} / {shunt} ohm / {delay_us} us:\n{log}\n{proc.stderr}")
             i_peak = measure(log, "i_peak")
             t_gate = measure(log, "t_gate")
             t_latch = measure(log, "t_latch")
