@@ -11,12 +11,14 @@ import math
 from pathlib import Path
 
 # TI INA310A-Q1 datasheet SBOSAD3, Table 6-5.
+# Table 6-5 RTI offset limits at 25 C plus maximum drift to -40/+125 C.
+# Max distance from 25 C is 100 C. These combined conservative limits are used.
 INA310A = [
-    ("INA310A1-Q1", 20, 150e-6),
-    ("INA310A2-Q1", 50, 80e-6),
-    ("INA310A3-Q1", 100, 50e-6),
-    ("INA310A4-Q1", 200, 30e-6),
-    ("INA310A5-Q1", 500, 20e-6),
+    ("INA310A1-Q1", 20, 150e-6 + 0.5e-6*100),
+    ("INA310A2-Q1", 50, 80e-6 + 0.5e-6*100),
+    ("INA310A3-Q1", 100, 50e-6 + 0.5e-6*100),
+    ("INA310A4-Q1", 200, 30e-6 + 0.25e-6*100),
+    ("INA310A5-Q1", 500, 20e-6 + 0.25e-6*100),
 ]
 GAIN_ERROR = 0.0015
 VCMP_MIN, VCMP_NOM, VCMP_MAX = 0.580, 0.600, 0.620
@@ -145,7 +147,7 @@ def main() -> None:
         "- TI INA310A-Q1 A1–A5 variants with their correct gain-specific RTI offset limits and A-family gain error.", "",
         "## Datasheet values applied",
         "- INA310A1/A2/A3/A4/A5 gains: 20/50/100/200/500 V/V.",
-        "- Corresponding maximum RTI offsets: 150/80/50/30/20 µV.",
+        "- RTI offset limits at 25°C: 150/80/50/30/20 µV; added maximum offset drift to -40°C/+125°C (50 µV for A1-A3; 25 µV for A4-A5) for conservative screening.",
         "- A-family maximum gain error: 0.15%.",
         "- Comparator threshold over -40°C to +125°C: 580–620 mV.",
         "- TI states 1 µs total propagation delay; used as a reference, not treated as a guaranteed worst-case maximum.", "",
