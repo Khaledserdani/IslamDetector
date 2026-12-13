@@ -39,11 +39,13 @@ int main(void) {
     assert(pi_core_recovery_finished(&c, &in));
     assert(c.high_gain_enable_request);
     assert(!pi_core_sampling_ready(&c, &in));
+    assert(c.state == PI_STATE_SAMPLING && c.latched_faults == PI_FAULT_NONE);
     assert(!pi_core_samples_finished(&c, &in));
     prepare_sampling(&in);
     assert(pi_core_sampling_ready(&c, &in));
     assert(pi_core_samples_finished(&c, &in));
     assert(c.state == PI_STATE_READY && c.completed_pulses == 1u);
+    assert(!c.high_gain_enable_request);
 
     assert(pi_core_request_tx(&c, &in, &p) == false);
     /* TX must not arm while the high-gain path is enabled. */
