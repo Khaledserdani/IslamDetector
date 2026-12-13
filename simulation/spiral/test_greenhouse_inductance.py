@@ -90,7 +90,7 @@ class GreenhouseInductanceTests(unittest.TestCase):
         merged = merge_collinear_segments(raw)
         raw_length = sum(math.dist(a, b) for a, b in raw)
         merged_length = sum(math.dist(a, b) for a, b in merged)
-        self.assertAlmostEqual(raw_length, 17.4512, places=10)
+        self.assertAlmostEqual(raw_length, 17.2640, places=10)
         self.assertAlmostEqual(merged_length, raw_length, places=12)
         for first, second in zip(merged, merged[1:]):
             self.assertLessEqual(math.dist(first[1], second[0]), 1e-12)
@@ -136,12 +136,12 @@ class GreenhouseInductanceTests(unittest.TestCase):
         self.assertEqual(report.segment_count, 52)
         self.assertEqual(report.parallel_pair_count, 650)
         self.assertEqual(report.perpendicular_pair_count, 676)
-        self.assertAlmostEqual(report.path_length_m, 17.4512, places=10)
+        self.assertAlmostEqual(report.path_length_m, 17.2640, places=10)
 
     def test_reference_coil_report_reproduces_independent_diagnostic(self):
         # Preserve the archived independent diagnostic explicitly at its
         # original 0.60 mm copper diameter; the active default is now 1.00 mm.
-        legacy_geometry = MonoSpiral(wire_diameter_m=0.0006)
+        legacy_geometry = MonoSpiral(wire_diameter_m=0.0006, pitch_m=0.0012)
         report = calculate_mono_spiral_inductance(
             legacy_geometry, radial_order=4, angular_order=16
         )
