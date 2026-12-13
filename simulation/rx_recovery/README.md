@@ -307,3 +307,30 @@ These outputs show the combined path does not yet provide a stable baseline in t
 ### Additional evidence limitation
 
 The TX coil current / differential tail is reported from the generic Mono-PI deck (171.42µH, 0.3817Ω, generic TVS stack and ideal switch). The RX clamp, isolation switch, AFE bandwidth stage and buffers remain behavioural surrogates. The current run therefore validates that the test harness is connected and can reveal a long residual, but it does not validate the real clamp's dissipation, the real OPA365 recovery, real switch injection, real ADC settling, soil response or target sensitivity. No components are approved, no board exists, and inventory remains zero.
+
+
+## Sustained four-window plus confirmation test (new model revision)
+
+The sparse diagnostic grid can show a single instant when the ADC baseline crosses half an LSB, but that is not enough for the project requirement. The integrated runner now tests, at each of the ten candidate start delays, a sequence of five ADC1/ADC2 pairs:
+
+1. Analysis window 1 at the candidate start delay.
+2. Analysis windows 2–4 at the next three ADC-pair cadence points.
+3. A fifth, separate confirmation observation.
+
+The pair cadence is (25/52\text{ MHz}=0.480769\,\mu s), consisting of 12.5 sample cycles plus 12.5 SAR conversion cycles. Each individual sampling pulse remains 12.5 cycles (0.240385µs). The four-window condition passes only if **all four** automatic analysis pairs are within half an ideal 12-bit LSB of 1.65V. The five-window condition additionally requires the fifth confirmation pair to pass.
+
+To avoid unrealistic double-loading, the first pair of each five-window group reuses the diagnostic pair at the same start time. Therefore every scenario has:
+- 10 diagnostic sample pairs.
+- 50 observations within ten groups of five windows.
+- 40 additional physical sample pairs beyond the diagnostic grid (the first window of each group reuses its corresponding diagnostic pair).
+
+Across 144 scenarios this is 1,440 diagnostic pairs, 7,200 window observations, and 5,760 incremental pairs beyond the diagnostic measurements. The CSV keeps diagnostic and window observations as separate records for analysis, even when they refer to the same first sample.
+
+This sustained-window test replaces the earlier single-crossing-only readiness interpretation. CI outputs separate counts for:
+- scenarios with at least one single diagnostic sample within half LSB;
+- candidate start points where all four analysis windows pass;
+- candidate start points where all four analysis windows **and** the fifth confirmation pass.
+
+No stable-window count is assumed in advance. Zero passes are a legitimate diagnostic result and must not be converted into a fixed delay or bypassed. The ADC1/ADC2 signal is still the same ideal buffered source in both channels; the model is checking cadence and baseline persistence, not two-channel matching.
+
+The updated script and tests have been committed, but this section's run-specific readiness counts should only be added after the exact current head completes CI.
