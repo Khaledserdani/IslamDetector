@@ -70,3 +70,20 @@ The RX readiness condition must be based on the measured residual baseline and n
 - TI TMUX1101 datasheet: https://www.ti.com/lit/ds/symlink/tmux1101.pdf
 
 **Project boundary:** no physical inventory; no purchase or approval; no KiCad circuit/PCB; production TX remains locked.
+
+
+## Charge-injection / baseline-settling sensitivity
+
+The new independent model `simulation/rx_recovery/switch_charge_injection_budget.py` uses:
+[
+\Delta V=|Q_{inj}|/C_{node},\qquad \tau=R_{source}C_{node}
+]
+and estimates the time for the injected step to fall below half an LSB of a 3.3V, 12-bit converter.
+
+Across 72 combinations of the two candidate switches, 100Ω–100kΩ assumed source resistance, 100pF–10nF external node capacitance and 1×/2×/5× charge stress:
+- Initial step: 0.100–64.103mV.
+- Calculated settling to 0.5 LSB (0.4028mV): 0–620.909µs.
+
+The longest result is an intentionally severe high-R/high-C case. It does not describe the actual AFE until the switch location and Thevenin impedance are fixed. It demonstrates why a fixed 0.1–2µs analog settling assumption must not be finalized yet. The charge injection anchors are typical values rather than guaranteed maxima; the 2×/5× values are sensitivity multipliers, not published limits.
+
+The charge-injection model is separate from the 720-case flyback budget. Do not add its time mechanically to the flyback range: the final integrated circuit model must avoid double-counting any common node capacitance, source resistance or amplifier settling.
