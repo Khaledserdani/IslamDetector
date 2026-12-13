@@ -83,12 +83,12 @@ def replace_exactly_once(text: str, old: str, new: str) -> str:
 def extract_tx_off_us(tx_template: str) -> float:
     """Derive TX turn-off from the gate pulse in the same SPICE template."""
     pulse_match = re.search(
-        r"(?im)^\\.param\\s+T_PULSE\\s*=\\s*([0-9]+(?:\\.[0-9]+)?)u\\s*$",
+        r"(?im)^\.param\s+T_PULSE\s*=\s*([0-9]+(?:\.[0-9]+)?)u\s*$",
         tx_template,
     )
     gate_match = re.search(
-        r"(?im)^V_GATE\\s+GATE\\s+0\\s+PULSE\\(\\s*0\\s+\\S+\\s+"
-        r"([0-9]+(?:\\.[0-9]+)?)u\\b[^\\n]*\\{T_PULSE\\}",
+        r"(?im)^V_GATE\s+GATE\s+0\s+PULSE\(\s*0\s+\S+\s+"
+        r"([0-9]+(?:\.[0-9]+)?)u\b[^\n]*\{T_PULSE\}",
         tx_template,
     )
     if not pulse_match or not gate_match:
