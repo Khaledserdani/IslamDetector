@@ -7,6 +7,10 @@ on:
     paths:
       - "hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir"
       - ".github/workflows/islam2-tx-spice-validation.yml"
+  pull_request:
+    paths:
+      - "hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir"
+      - ".github/workflows/islam2-tx-spice-validation.yml"
   workflow_dispatch:
 
 permissions:
@@ -17,14 +21,24 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Checkout exact revision
-        uses: actions/checkout@v4
+      - name: Fetch exact PR source without third-party actions
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
       - name: Install ngspice
         run: |
           sudo apt-get update
           sudo apt-get install -y ngspice
           ngspice --version
       - name: Execute current 1 mm Mono PI TX template
+        working-directory: source
         run: |
           set -euo pipefail
           ngspice -b -o /tmp/islam2-tx.log hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir
