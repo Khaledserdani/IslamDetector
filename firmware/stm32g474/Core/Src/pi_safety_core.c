@@ -80,7 +80,7 @@ bool pi_core_recovery_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
     c->high_gain_enable_request=true; c->state=PI_STATE_SAMPLING; return true;
 }
 bool pi_core_sampling_ready(pi_core_t *c, const pi_safety_inputs_t *in) {
-    if (!c || c->state!=PI_STATE_SAMPLING || !in) return false;
+    if (!c || c->state!=PI_STATE_SAMPLING || !c->high_gain_enable_request || !in) return false;
     uint32_t f=input_faults(in);
     if (f != 0u) { pi_core_latch_fault(c,f); return false; }
     /* High-gain settling is a wait condition, not a fault by itself. */
