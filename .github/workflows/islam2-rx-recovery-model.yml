@@ -128,6 +128,13 @@ jobs:
           PY
           cat /tmp/islam2-adc-source-summary.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Install ngspice for the integrated RX deck
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y ngspice
+          ngspice --version | head -n 2
+
       - name: Run integrated TX-to-RX front-end SPICE sweep
         working-directory: source
         run: |
