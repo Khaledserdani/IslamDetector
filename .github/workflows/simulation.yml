@@ -6,11 +6,19 @@ on:
     paths:
       - '.github/workflows/simulation.yml'
       - 'simulation/**'
+      - 'hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir'
+      - 'hardware/ISLAM2_TX_CURRENT_SENSE_CANDIDATE_SCREENING_2026-12-13.md'
+      - 'hardware/ISLAM2_INA310A_HRTIM_FLT1_ROUTE_AUDIT_2026-12-13.md'
+      - 'simulation/current_limit/**'
   pull_request:
     branches: [ main ]
     paths:
       - '.github/workflows/simulation.yml'
       - 'simulation/**'
+      - 'hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir'
+      - 'hardware/ISLAM2_TX_CURRENT_SENSE_CANDIDATE_SCREENING_2026-12-13.md'
+      - 'hardware/ISLAM2_INA310A_HRTIM_FLT1_ROUTE_AUDIT_2026-12-13.md'
+      - 'simulation/current_limit/**'
   workflow_dispatch:
 
 permissions:
@@ -60,6 +68,77 @@ jobs:
           ngspice -b -o /tmp/islam-txrl.log simulation/ngspice/tx_coil_rl_decay.cir
           python3 simulation/ngspice/verify_tx_rl_decay.py /tmp/islam-txrl.log
 
+      - name: Execute current 1 mm Mono PI TX transient template
+        working-directory: source
+        run: |
+          set -euo pipefail
+          set +e
+          ngspice -b -o /tmp/islam2-tx.log hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir
+          ngspice_status=$?
+          set -e
+          cat /tmp/islam2-tx.log || true
+          if [ "$ngspice_status" -ne 0 ]; then
+            echo "FAIL: ngspice exited with status $ngspice_status; full log printed above."
+            exit "$ngspice_status"
+          fi
+          python3 - <<'PY'
+          import math, re
+          from pathlib import Path
+          log = Path("/tmp/islam2-tx.log").read_text(errors="replace")
+          if re.search(r"(?im)^\s*(?:Error:|Warning from checkvalid:)", log):
+              raise SystemExit("FAIL: ngspice reported a simulation or vector warning")
+          names = ("I_TX_PEAK", "VDS_PEAK", "V_COIL_PEAK", "V_COIL_MIN", "E_TVS_STACK", "P_TVS_STACK_PEAK", "E_RCLAMP", "P_RCLAMP_PEAK", "V_TVS1_PEAK", "V_TVS2_PEAK", "V_TVS3_PEAK")
+          values = {}
+          for name in names:
+              match = re.search(rf"^\s*{name}\s*=\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)", log, re.M | re.I)
+              if not match:
+                  raise SystemExit(f"FAIL: missing ngspice measurement {name}")
+              values[name] = float(match.group(1))
+              if not math.isfinite(values[name]):
+                  raise SystemExit(f"FAIL: non-finite {name}")
+          if values["I_TX_PEAK"] <= 0:
+              raise SystemExit("FAIL: no positive TX current was measured")
+          for name in ("E_TVS_STACK", "P_TVS_STACK_PEAK", "E_RCLAMP", "P_RCLAMP_PEAK"):
+              if values[name] < 0:
+                  raise SystemExit(f"FAIL: negative dissipative stress measurement {name}")
+          print("PASS: TX, clamp energy/power and all three TVS-stage voltage measurements are finite")
+          for name, value in values.items():
+              print(f"{name}={value:.9g}")
+          print("NOTE: template execution only; not a hardware safety sign-off.")
+          PY
+
+      - name: Sweep TX pulse width, clamp resistance and loop inductance
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/ngspice/sweep_islam2_tx_clamp.py hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir /tmp/islam2-tx-sweep.csv
+          echo "## ISLAM2 TX clamp sensitivity sweep" >> "$GITHUB_STEP_SUMMARY"
+          echo "45 model cases: L_LOOP 10-200 nH, RCLAMP 22-100 ohm, pulse 60-90 us." >> "$GITHUB_STEP_SUMMARY"
+          echo "Results are printed in the workflow log; generic clamp and ideal switch assumptions remain." >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-tx-sweep.csv
+
+      - name: Run automated TX current-limit comparison lab
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/current_limit/compare_tx_current_limit.py --self-test --out-dir /tmp/islam2-current-limit-lab
+          echo "## ISLAM 2 TX current-limit comparison lab" >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-current-limit-lab/README.md >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Comparison CSV" >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-current-limit-lab/tx_current_limit_comparison.csv >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-current-limit-lab/tx_current_limit_comparison.csv
+
+      - name: Run behavioural ngspice TX protection cutoff sweep
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/current_limit/run_tx_protection_spice.py /tmp/islam2-current-limit-lab/tx_current_limit_comparison.csv /tmp/islam2-current-limit-lab/tx_protection_spice_results.csv
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Behavioural ngspice TX protection cutoff sweep" >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-current-limit-lab/tx_protection_spice_results.csv >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-current-limit-lab/tx_protection_spice_results.csv
+
       - name: Record analytical outputs
         working-directory: source
         run: |
@@ -107,7 +186,7 @@ jobs:
           bash simulation/elmer/run_pi_coil_radius_sweep.sh
           bash simulation/elmer/run_pi_target_geometry_sweep.sh
 
-      - name: Summarize Elmer reference outputs
+      - name: Summarize Elmer FEM reference outputs
         working-directory: source
         run: |
           set -euo pipefail
