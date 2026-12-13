@@ -167,3 +167,25 @@ GitHub Actions [run 49114007289](https://github.com/Khaledserdani/IslamDetector/
 The second range must not simply be added to the first: the eventual AFE topology determines whether any node resistance/capacitance is already represented in the original settling term. It is a warning that the provisional 0.1–2µs RX-path-settling scenario cannot be finalized before the switch location, source impedance and node capacitance are known.
 
 Tested source commit: `4a94fdff277434a3f44c9a504dbe13112572e8b7`. A later hardware-screening documentation-only update does not change the tested model code.
+
+
+## ADC source-impedance limit and new CI screen
+
+ST DS12288 Rev 6 Table 67 identifies ADCx_IN1–ADCx_IN5 as fast channels. The current receive choices PA0/ADC1_IN1 and PA1/ADC2_IN2 are therefore both fast channels.
+
+At 12-bit resolution, the 12.5-cycle fast-channel row gives (R_{AIN,max}=680\,\Omega) at the datasheet's 60MHz reference. At the model's 52MHz ADC clock, this sample phase is 0.240385µs (longer than the table's 0.208333µs). The 60MHz table value is used as a conservative first comparison. It is not a full external amplifier settling qualification.
+
+A new model `adc_source_impedance_budget.py` screens 112 combinations across sampling-time choices, switch maximum RON and added series resistance. At 12.5 cycles:
+- Published fast-channel (R_{AIN,max}): 680Ω.
+- TS5A3166-Q1 max RON budget subtraction: 1.5Ω; remaining 678.5Ω for amplifier output impedance + series resistor + layout.
+- TMUX1101 max RON budget subtraction: 9.8Ω; remaining 670.2Ω for the remaining source network.
+
+Those remaining values are not target resistor values. The full source network must include the amplifier's effective output impedance, series resistance, switch RON, and interconnect, and must still charge the 5pF ADC sampling capacitor within the required accuracy. ST AN5346 explicitly requires knowing source impedance and buffer speed when choosing sample time.
+
+The high source resistances in the separate switch charge-injection screen describe a possible high-impedance switch node **before a buffer**; they are not permitted directly at the ADC under the 12.5-cycle scenario. The final integrated AFE should isolate the high-Z charge-injection-sensitive node from the low-Z ADC driver.
+
+Official evidence:
+- DS12288 Rev 6 Table 67 identifies fast channels as ADCx_IN1–ADCx_IN5 and gives 12-bit fast-channel (R_{AIN,max}=680\,\Omega) at 12.5 cycles: https://www.st.com/resource/en/datasheet/stm32g474re.pdf
+- ST AN5346 explains that higher source impedance requires longer sample time and that OPAMP slew/bandwidth affects sample acquisition: https://www.st.com/resource/en/application_note/an5346-generalpurpose-dma-gpdma-on-stm32-microcontrollers-stmicroelectronics.pdf
+
+This source-impedance screen is a limit check, not an analog circuit simulation. It does not replace transient ADC acquisition analysis with the selected OPAMP, switch, external series resistor and PCB capacitance.
