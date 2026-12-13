@@ -61,8 +61,8 @@ for row in candidates:
 .param RCLAMP={RCLAMP}
 V_BAT VBAT 0 {{VBAT}}
 R_COIL VBAT N_TX {{RCOIL}}
-L_COIL N_TX DRAIN {{LCOIL}}
-B_GATE GATE 0 V = V(DELAY) > 2.5 ? 0 : 5
+L_COIL N_TX DRAIN {{LCOIL}} IC=0
+B_GATE GATE 0 V = 5 - V(DELAY)
 S_TX DRAIN N_SW GATE 0 SW_TX
 R_SHUNT N_SW 0 {{RSHUNT}}
 D_FLY DRAIN N_FLY D_FAST
@@ -76,7 +76,7 @@ C_LATCH LATCH 0 {C_LATCH} IC=0
 * RC is calibrated so the 50% gate threshold adds the requested total delay.
 R_DELAY LATCH_DRV DELAY {R_DELAY}
 C_DELAY DELAY 0 {c_delay} IC=0
-.tran 20n 250u 0 20n
+.tran 20n 250u 0 20n UIC
 .meas tran I_PEAK MAX I(L_COIL)
 .meas tran T_LATCH WHEN V(LATCH)=2.5 RISE=1
 .meas tran T_GATE WHEN V(DELAY)=2.5 RISE=1
