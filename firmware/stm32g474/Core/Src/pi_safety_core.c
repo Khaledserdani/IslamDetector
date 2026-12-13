@@ -82,9 +82,13 @@ bool pi_core_recovery_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
 bool pi_core_sampling_ready(pi_core_t *c, const pi_safety_inputs_t *in) {
     if (!c || c->state!=PI_STATE_SAMPLING || !in) return false;
     uint32_t f=input_faults(in);
-    if (in->afe_high_gain_disabled || !in->afe_high_gain_ready) f|=PI_FAULT_AFE_STATE;
     if (f != 0u) { pi_core_latch_fault(c,f); return false; }
-    return true;
+    /* High-gain settling is a wait condition, not a fault by itself. */
+    if (in->afe_high_gain_disabled && in->afe_high_gain_ready) {
+        pi_core_latch_fault(c,PI_FAULT_AFE_STATE);
+        return false;
+    }
+    return !in->afe_high_gain_disabled && in->afe_high_gain_ready;
 }
 bool pi_core_samples_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
     if (!c || c->state!=PI_STATE_SAMPLING || !in || !in->adc_dma_complete) return false;
