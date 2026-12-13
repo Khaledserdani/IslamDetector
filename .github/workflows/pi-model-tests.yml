@@ -21,6 +21,8 @@ on:
       - "tools/test_pi_coil_geometry.py"
       - "tools/current_trip_error_budget.py"
       - "tools/test_current_trip_error_budget.py"
+      - "simulation/current_limit/screen_ina296a_tlv320x.py"
+      - "simulation/current_limit/test_screen_ina296a_tlv320x.py"
       - ".github/workflows/pi-model-tests.yml"
 
 jobs:
@@ -51,4 +53,14 @@ jobs:
           python3 -m py_compile simulation/current_limit/screen_ina296a_tlv320x.py simulation/current_limit/test_screen_ina296a_tlv320x.py
           python3 simulation/current_limit/screen_ina296a_tlv320x.py --self-test --out-dir "$RUNNER_TEMP/islam2-ina296-screen"
           python3 -m unittest discover -s simulation/current_limit -p 'test_screen_ina296a_tlv320x.py' -v
-          python3 -c 'import json; from pathlib import Path; d=json.loads(Path("'"$RUNNER_TEMP"'/islam2-ina296-screen/screen.json'").read_text()); assert d["closure_result"] == "INCOMPLETE — NO SAFETY PASS"; print("PASS: candidate remains explicitly unqualified.")'
+          REPORT_PATH="$RUNNER_TEMP/islam2-ina296-screen/screen.json" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = Path(os.environ["REPORT_PATH"])
+          data = json.loads(report.read_text(encoding="utf-8"))
+          if not data["closure_result"].startswith("INCOMPLETE — NO SAFETY PASS"):
+              raise SystemExit("Candidate screen must remain explicitly unqualified.")
+          print("PASS: candidate remains explicitly unqualified.")
+          PY
