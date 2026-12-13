@@ -157,8 +157,9 @@ jobs:
           max_delta = max(float(row["adc_pair_difference_mv"]) for row in rows)
           max_clamp = max(float(row["rx_clamp_current_peak_a"]) for row in rows)
           max_prot_error = max(
-              abs(float(row["rx_protected_max_v"]) - 2.0),
-              abs(float(row["rx_protected_min_v"]) - 1.3),
+              0.0,
+              max(float(row["rx_protected_max_v"]) for row in rows) - 2.0,
+              1.3 - min(float(row["rx_protected_min_v"]) for row in rows),
           )
           first_ready = [
               float(row["first_half_lsb_baseline_ready_delay_us"])
