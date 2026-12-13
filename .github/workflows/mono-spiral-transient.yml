@@ -3,6 +3,7 @@ name: ISLAM LAB Mono Spiral transient model tests
 on:
   push:
     branches:
+      - hardware/islam-nextgen-final-platform
       - feature/islam-lab-searchcoil-redesign
     paths:
       - "simulation/spiral/**"
