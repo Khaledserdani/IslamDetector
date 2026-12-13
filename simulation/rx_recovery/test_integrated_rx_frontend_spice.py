@@ -12,7 +12,7 @@ from run_integrated_rx_frontend_spice import (
 
 
 class IntegratedRxFrontendTests(unittest.TestCase):
-    def test_108_scenario_combinations_and_7_sample_pairs(self):
+    def test_144_scenario_combinations_and_7_sample_pairs(self):
         count = (
             len(SWITCH_CANDIDATES)
             * 3  # node capacitances
@@ -21,6 +21,7 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             * 2  # charge polarity
         )
         self.assertEqual(count, 144)
+        self.assertEqual(count * len(SAMPLE_DELAYS_US), 1008)
         self.assertEqual(len(SAMPLE_DELAYS_US), 7)
         self.assertAlmostEqual(ADC_SAMPLE_US, 12.5 / 52.0, places=9)
 
