@@ -179,3 +179,26 @@ For the illustrative20mΩ × gain20 scaling:
 This is not a bound because INA296A2 maximum dynamic delay on the real ramp, the references, shunt and remaining gate chain are unresolved. The value demonstrates that comparator tPD alone is not the safety chain delay.
 
 TLV3211 POR low state can support fail-safe startup only when mapped to an active inhibit/latch state and verified for supply loss; it does not replace a sticky hardware fault latch, external pull bias or independent pulse limiter.
+
+
+## 9. INA296A1–A5 gain/shunt trade study update
+
+The official INA296x SBOSA04D Rev D Table 6.5 places the ±0.001% nonlinearity value in the **TYP** column. It is not a published maximum and is excluded from any guaranteed worst-case threshold sum in the updated model.
+
+A normalized comparison sets REF1=REF2=0.500V, comparator midpoint=2.500V and nominal trip=4.60A. This fixes output sensitivity to0.434783V/A and yields analytical shunt candidates:
+
+| Variant | Gain | Calculated Rshunt | 5A instantaneous shunt loss | Partial listed-max threshold error |
+|---|---:|---:|---:|---:|
+| INA296A1 | 10 | 43.478mΩ | 1.087W | 25.036mA |
+| INA296A2 | 20 | 21.739mΩ | 0.543W | 25.416mA |
+| INA296A3 | 50 | 8.696mΩ | 0.217W | 26.441mA |
+| INA296A4 | 100 | 4.348mΩ | 0.109W | 29.605mA |
+| INA296A5 | 200 | 2.174mΩ | 0.054W | 33.634mA |
+
+The partial maximum error includes listed INA offset/drift and gain error/drift, the assumed 48V-to-low-CM DC CMRR conversion, TLV3211 max offset and maximum hysteresis window. It excludes reference source tolerance/noise/tracking, shunt tolerance/TCR/self-heating, dynamic recovery, and downstream shutdown delay.
+
+A3 reduces calculated shunt dissipation by about60% versus A2, while raising the partial error by about1.025mA. The equal-output-sensitivity method means the comparator input slope is the same across these five alternatives; hence the time to reach100mV overdrive remains about3.849µs in the reference RL model. More amplifier gain does not remove comparator ramp-to-overdrive latency.
+
+The INA296 reference-rejection maximum for A2–A5 is specified for REF1=REF2=0.5V to4.5V. The separate reference-divider accuracy rows are only tested with one REF pin at VS and the other at GND, so they do not bound an equal external0.5V reference network. Reference source accuracy, tracking, noise and startup are still open.
+
+No variant or shunt is selected; all interfaces remain open pending complete worst-case timing/error, pulse rating, Kelvin/ESL, transient and bench validation.
