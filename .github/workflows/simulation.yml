@@ -69,7 +69,7 @@ jobs:
           names = ("I_TX_PEAK", "VDS_PEAK", "V_COIL_PEAK", "V_COIL_MIN")
           values = {}
           for name in names:
-              match = re.search(rf"^\\s*{name}\\s*=\\s*([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?)", log, re.M | re.I)
+              match = re.search(rf"^\s*{name}\s*=\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)", log, re.M | re.I)
               if not match:
                   raise SystemExit(f"FAIL: missing ngspice measurement {name}")
               values[name] = float(match.group(1))
