@@ -212,7 +212,7 @@ The 680Ω constraint is a first-order source-impedance screen, not full transien
 
 The new runner `run_integrated_rx_frontend_spice.py` extends the actual repository deck `hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir` with a single-coil receive path:
 
-`TX coil differential` → `10kΩ series current limiter` → `1.65V ± 0.35V behavioral clamp` → `receive isolation switch` → `AFE input capacitance + bias` → `first-order AFE bandwidth surrogate` → `two unity-gain buffer paths` → `ADC1/ADC2 sample switches + 5pF hold capacitors`.
+`TX coil differential` → `10kΩ series current limiter` → `1.65V ± 0.35V diode-pair clamp surrogate` → `receive isolation switch` → `AFE input capacitance + bias` → `first-order AFE bandwidth surrogate` → `two unity-gain buffer paths` → `ADC1/ADC2 sample switches + 5pF hold capacitors`.
 
 The RX path is deliberately connected across the same coil used by TX (Mono-PI), not an invented second receive coil. ADC1 and ADC2 are sampled from a common buffered AFE node using equal trigger times and a 12.5-cycle sample pulse at 52MHz.
 
