@@ -134,6 +134,8 @@ int main(void) {
     assert(pi_core_request_tx(&c, &in, &p));
     assert(pi_core_tx_started(&c));
     assert(pi_core_tx_stopped(&c, PI_FAULT_HW_OVERCURRENT));
+    assert(c.tx_force_off_request);
+    assert(!c.tx_arm_request && !c.high_gain_enable_request);
     in.flyback_complete = false;
     assert(!pi_core_flyback_finished(&c, &in));
     in.flyback_complete = true;
@@ -168,6 +170,7 @@ int main(void) {
     pi_core_watchdog_reset(&c);
     assert(c.state == PI_STATE_FAULT_FLYBACK);
     assert((c.latched_faults & PI_FAULT_WATCHDOG) != 0u);
+    assert(c.tx_force_off_request && c.tx_max_on_us == 0u);
     assert(!c.tx_arm_request && !c.high_gain_enable_request);
     in.flyback_complete = false;
     assert(!pi_core_flyback_finished(&c, &in));
