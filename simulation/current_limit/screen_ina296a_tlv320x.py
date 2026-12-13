@@ -104,6 +104,18 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
         + amp_nonlinearity_current_error_a
         + comparator_offset_current_error_a
     )
+    # TLV3211 Rev C: VIO max +/-6mV and VHYS max 4mV at VS=5V,
+    # VCM=VS/2 across -40..125C. Use the full hysteresis window as a
+    # conservative threshold-window contribution; not a final trip bound.
+    tlv3211_offset_current_error_a = 6e-3 / volts_per_amp
+    tlv3211_hysteresis_window_current_a = 4e-3 / volts_per_amp
+    tlv3211_static_partial_error_a = (
+        amp_offset_current_error_a
+        + amp_gain_current_error_a
+        + amp_nonlinearity_current_error_a
+        + tlv3211_offset_current_error_a
+        + tlv3211_hysteresis_window_current_a
+    )
 
     trip_time_s = plant.time_to_current_s(inputs.trip_current_a)
     slope_at_trip_a_per_us = plant.slope_a_per_us(inputs.trip_current_a)
@@ -111,6 +123,8 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
     ramp_time_to_test_overdrive_us = (
         inputs.comparator_overdrive_test_v / comparator_input_slope_v_per_us
     )
+    # TLV3211 full-temperature tPD max is 50ns only after 100mV overdrive.
+    tlv3211_ramp_to_100mV_overdrive_us = 0.100 / comparator_input_slope_v_per_us
     comparator_test_delay_us = inputs.comparator_delay_max_s * 1e6
     detector_reference_delay_us = ramp_time_to_test_overdrive_us + comparator_test_delay_us
     combined_reference_delay_us = inputs.amp_settling_0p5_typ_s * 1e6 + detector_reference_delay_us
@@ -118,6 +132,9 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
     def current_after(delay_us: float) -> float:
         return plant.current_a(trip_time_s + delay_us * 1e-6)
 
+    tlv3211_50ns_after_overdrive_current_a = current_after(
+        tlv3211_ramp_to_100mV_overdrive_us + 0.050
+    )
     scenarios = {
         "comparator_overdrive_ramp_plus_55ns_test_delay_only": {
             "delay_us": detector_reference_delay_us,
@@ -164,6 +181,9 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
             "TLV3201_offset_equivalent_current_a": comparator_offset_current_error_a,
             "TLV3201_hysteresis_typical_equivalent_current_a_NOT_A_MAX": comparator_hysteresis_typ_current_a,
             "sum_of_published_max_terms_excluding_unknowns_a": known_static_error_a,
+            "TLV3211_offset_max_equivalent_current_a": tlv3211_offset_current_error_a,
+            "TLV3211_hysteresis_max_window_equivalent_current_a": tlv3211_hysteresis_window_current_a,
+            "TLV3211_partial_max_error_including_full_hysteresis_window_a": tlv3211_static_partial_error_a,
             "excluded_unknowns": [
                 "TLV3201 hysteresis maximum is not specified in the electrical-characteristics table",
                 "external 0.66V amplifier reference and 2.5V comparator threshold tolerance/drift/noise",
@@ -179,6 +199,8 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
             "coil_current_slope_at_trip_a_per_us": slope_at_trip_a_per_us,
             "comparator_input_slope_v_per_us": comparator_input_slope_v_per_us,
             "time_to_20mV_overdrive_on_ideal_ramp_us": ramp_time_to_test_overdrive_us,
+            "TLV3211_time_to_100mV_overdrive_us": tlv3211_ramp_to_100mV_overdrive_us,
+            "TLV3211_comparator_50ns_max_after_100mV_overdrive_sensitivity_current_a": tlv3211_50ns_after_overdrive_current_a,
             "scenarios": scenarios,
         },
         "closure_result": "INCOMPLETE — NO SAFETY PASS. The result is a first-order sensitivity screen only.",
@@ -209,6 +231,8 @@ def render_markdown(result: dict[str, object]) -> str:
         f"- TLV3201 offset at VCM = VCC/2: ±{errors['TLV3201_offset_equivalent_current_a']*1e3:.3f} mA equivalent.",
         f"- Sum of the listed published maximum terms only: ±{errors['sum_of_published_max_terms_excluding_unknowns_a']*1e3:.3f} mA.",
         f"- TLV3201 hysteresis typical-only sensitivity: {errors['TLV3201_hysteresis_typical_equivalent_current_a_NOT_A_MAX']*1e3:.3f} mA; no maximum is specified in the cited table, so it is excluded from a worst-case pass.",
+        f"- TLV3211 maximum offset contribution: {errors['TLV3211_offset_max_equivalent_current_a']*1e3:.3f} mA; maximum 4mV hysteresis-window contribution: {errors['TLV3211_hysteresis_max_window_equivalent_current_a']*1e3:.3f} mA; partial sum including front-end published max terms: {errors['TLV3211_partial_max_error_including_full_hysteresis_window_a']*1e3:.3f} mA.",
+        f"- TLV3211 needs 100mV overdrive for its 50ns full-temperature maximum propagation row; ideal ramp takes {dynamics['TLV3211_time_to_100mV_overdrive_us']:.3f} µs. The simplified RL current including 50ns after that point is {dynamics['TLV3211_comparator_50ns_max_after_100mV_overdrive_sensitivity_current_a']:.4f} A, before unbounded amplifier/latch/driver/MOSFET delays.",
         "- This is not a complete current threshold bound: external references, shunt tolerance/TCR, dynamic recovery and remaining shutdown stages are unknown.",
         "",
         "## RL timing sensitivity",
@@ -228,7 +252,7 @@ def render_markdown(result: dict[str, object]) -> str:
         "",
         "## Remaining blockers",
         "1. Establish maximum INA296A2 response / recovery on the actual low-side shunt waveform, including common-mode transients.",
-        "2. Resolve TLV3201 hysteresis maximum or use a comparator with a complete guaranteed hysteresis/threshold specification.",
+        "2. Compare TLV3201 with TLV3211: TLV3211 Rev C provides a maximum 4mV hysteresis window and POR-low startup, but its guaranteed 50ns full-temperature delay requires 100mV overdrive. Model the slow-ramp requirement.",
         "3. Specify the 0.66 V amplifier reference and 2.5 V comparator threshold with tracking/tolerance/noise.",
         "4. Select and bound shunt TCR, pulse energy, self-heating, Kelvin layout and parasitic inductance.",
         "5. Close comparator/latch/permission/driver/MOSFET VGS-off timing maximum.",
