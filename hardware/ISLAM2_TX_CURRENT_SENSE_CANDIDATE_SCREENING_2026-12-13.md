@@ -194,3 +194,41 @@ MOSFET_GATE = GATE_ENABLE AND HRTIM_PWM
 - جمع0.837µs مع55ns (step condition) و1.5µs INA296 settling **typical** يعطي حوالى2.392µs كحساسية illustrative، وتياراً نموذجياً4.743A. لا يمثل bound ولا دليل safety.
 
 **القرار:** تقدم INA296A2 إلى قائمة مرشحي front-end للدراسة التالية. TLV3201 وTLV3511 بديلان مفتوحان. لم يتم اختيار أي قطعة أو شبكة مرجع أو shunt أو threshold، وTX يظل معطلاً.
+
+
+## تحديث 2026-12-13 — مقارن TI TLV3211/TLV3221 Rev C
+
+تمت مراجعة الداتا شيت الرسمية SNOSDK9C، المحدثة في سبتمبر2026:
+https://www.ti.com/lit/ds/symlink/tlv3211.pdf
+
+هذا المرشح يضيف ميزتين مهمتين مقارنةً بـTLV3201:
+1. هسترة maximum منشورة: 4mV عبر −40 إلى125°C عند VS=5V وVCM=VS/2. القيمة النموذجية1.8mV، ولا نستخدمها كحد أقصى.
+2. Power-On Reset: الخرج LOW خلال فترة POR، حتى32µs بعد عبور جهد POR النموذجي1.65V؛ يمكن توظيفه كحالة inhibit في startup، بشرط التحقق من قطبية اللاتش والسحب الخارجي وسلوك فقد تغذية المقارن.
+
+لكن يجب تصحيح صفحة المزايا المختصرة: ±1mV هي **typical**؛ جدول Electrical Characteristics يذكر ±6mV **maximum** عبر −40 إلى125°C عند VCM=VS/2. تستخدم الحسابات ±6mV.
+
+### زمن المقارن — حد مشروط
+
+جدول Switching Characteristics:
+- tPHL max=50ns عند100mV overdrive على −40..125°C.
+- tPLH max=50ns عند100mV overdrive على −40..125°C لخيار push-pull.
+- عند20mV overdrive، الجدول يعطي56ns typical فقط ولا يذكر maximum.
+- مواصفة50ns لا تبدأ من لحظة عبور الإشارة للعتبة؛ يلزم بلوغ100mV differential overdrive أولاً.
+
+عند حساسية0.400V/A في نموذجنا، ميل دخل المقارن≈23.904mV/µs؛ لذلك يحتاج الارتفاع المثالي نحو4.183µs للوصول إلى100mV overdrive. في نموذج RL الحالي:
+- التيار عند 100mV OD ثم50ns إضافية ≈4.852A (من عتبة4.60A الاسمية).
+- مع إضافة حدود static الجزئية المتوفرة فقط (INA296A2≈2.542mA، TLV3211 offset15mA، hysteresis window10mA) يصبح المثال المتأخر ≈4.879A.
+
+هذه نتيجة حساسية وليست maximum system current. لا تشمل INA296 dynamic max غير المتوفر لنبضتنا، المرجعين الخارجيين، الشنت، اللاتش، permission gate، driver، MOSFET أو clamp. بالتالي لا توجد بعد ميزانية تيار/زمن كاملة.
+
+### المقارنة العملية
+
+| المقارن | offset max عبر الحرارة عند منتصف التغذية | hysteresis max عبر الحرارة | زمن max موثق | startup |
+|---|---:|---:|---|---|
+| TLV3201 | ±4mV | غير منشور (1.2mV typical) | 55ns عند شروط overdrive step و15pF | لا POR موثق |
+| TLV3511 | ±6mV | 3.5mV | 7ns عند50mV OD و25°C فقط | POR low |
+| TLV3211 | ±6mV | 4mV | 50ns عند100mV OD عبر−40..125°C | POR low |
+
+لا يوجد فائز مطلق؛ TLV3211 يملك حد هسترة/startup جيداً ولكن شرط100mV OD يؤخر الإطفاء أثناء ramp. TLV3201 قد يصل إلى مقارنة أسرع عند overdrive منخفض، لكنه لا يغلق maximum hysteresis. TLV3511 حل وسط، لكن زمنه الأقصى غير مضمون عبر المجال الحراري.
+
+**Disposition:** TLV3211/TLV3221 أصبحا ضمن قائمة بدائل المقارن. لا يوجد اختيار نهائي أو BOM أو موافقة تشغيل TX.
