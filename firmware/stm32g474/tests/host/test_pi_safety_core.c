@@ -28,6 +28,7 @@ static void test_fail_closed_state_timeouts(void) {
     pi_core_t c;
     pi_safety_inputs_t in = safe_inputs();
     pi_tx_profile_t p = valid_profile();
+    p.max_tx_on_us = 150u;
     pi_safety_timeouts_t t = test_timeouts();
 
     pi_core_init(&c);
@@ -84,6 +85,7 @@ static void test_fail_closed_state_timeouts(void) {
     assert(pi_core_flyback_finished(&c, &in));
     assert(pi_core_recovery_finished(&c, &in));
     prepare_sampling(&in);
+    in.adc_dma_complete = false;
     assert(!pi_core_check_timeout(&c, 499u, &t, &in));
     assert(pi_core_check_timeout(&c, 500u, &t, &in));
     assert((c.latched_faults & PI_FAULT_ADC_DMA) != 0u);
