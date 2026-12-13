@@ -3,6 +3,7 @@ name: ISLAM FREE AGENT GitHub integration checks
 on:
   push:
     branches:
+      - hardware/islam-nextgen-final-platform
       - feature/islam-free-agent-github
       - feature/islam-free-agent-safe-write
       - feature/islam-free-agent-schedule-labs

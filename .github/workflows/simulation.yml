@@ -1,6 +1,11 @@
 name: Scientific simulation references for ISLAM LAB
 
 on:
+  push:
+    branches: [ hardware/islam-nextgen-final-platform ]
+    paths:
+      - '.github/workflows/simulation.yml'
+      - 'simulation/**'
   pull_request:
     branches: [ main ]
     paths:
