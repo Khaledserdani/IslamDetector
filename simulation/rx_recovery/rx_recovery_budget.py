@@ -133,7 +133,9 @@ def validate_rows(rows: list[dict[str, float | int | str]]) -> None:
     )
     if len(rows) != expected:
         raise AssertionError(f"expected {expected} cases, got {len(rows)}")
-    previous = -1.0
+    pair_periods = {round(float(row["adc_pair_period_us"]), 12) for row in rows}
+    if pair_periods != {round(adc_timing_us()[2], 12)}:
+        raise AssertionError(f"unexpected ADC pair periods: {pair_periods}")
     for row in rows:
         flyback = float(row["flyback_decay_us"])
         pair = float(row["adc_pair_period_us"])
@@ -144,9 +146,6 @@ def validate_rows(rows: list[dict[str, float | int | str]]) -> None:
             raise AssertionError(f"non-positive or non-finite timing: {row}")
         if not (first < four < five):
             raise AssertionError(f"window completion order invalid: {row}")
-        if pair <= previous:
-            raise AssertionError("ADC pair period changed unexpectedly across sweep")
-        previous = pair
 
 
 def main() -> None:
