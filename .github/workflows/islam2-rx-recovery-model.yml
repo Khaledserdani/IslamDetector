@@ -77,3 +77,29 @@ jobs:
                   handle.write(f"- `{key}`: {low:.3f}–{high:.3f} µs\n")
           PY
           cat /tmp/islam2-rx-recovery-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run RX switch charge-injection sensitivity sweep
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s simulation/rx_recovery -p 'test_*.py' -v
+          python3 simulation/rx_recovery/switch_charge_injection_budget.py --out /tmp/islam2-switch-charge-budget.csv
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path("/tmp/islam2-switch-charge-budget.csv").open()))
+          if len(rows) != 72:
+              raise SystemExit(f"expected 72 switch cases, got {len(rows)}")
+          waits = [float(row["settle_to_half_lsb_us"]) for row in rows]
+          steps = [float(row["initial_step_mv"]) for row in rows]
+          print(f"Switch charge cases: {len(rows)}")
+          print(f"Initial step: {min(steps):.6f} .. {max(steps):.6f} mV")
+          print(f"Settle to 0.5 LSB: {min(waits):.6f} .. {max(waits):.6f} us")
+          with open("/tmp/islam2-switch-charge-summary.md", "w", encoding="utf-8") as handle:
+              handle.write("## ISLAM 2 RX switch charge-injection model\\n\\n")
+              handle.write("72 sensitivity cases passed. Charge-injection values are typical datasheet anchors; node R and C are assumptions.\\n\\n")
+              handle.write(f"- Initial voltage step: {min(steps):.3f}–{max(steps):.3f} mV\\n")
+              handle.write(f"- RC settling to half LSB: {min(waits):.3f}–{max(waits):.3f} µs\\n")
+          PY
+          cat /tmp/islam2-switch-charge-summary.md >> "$GITHUB_STEP_SUMMARY"
