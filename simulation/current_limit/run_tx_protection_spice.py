@@ -50,8 +50,7 @@ for row in candidates:
     trip = float(row["trip_high_A"])
     shunt = float(row["shunt_ohm"])
     for delay_us in DELAYS_US:
-        latch_charge_delay = math.log(2) * R_LATCH * C_LATCH
-        delay_rc = max(0.05e-6, (delay_us * 1e-6 - latch_charge_delay) / math.log(2))
+        delay_rc = delay_us * 1e-6 / math.log(2)
         c_delay = delay_rc / R_DELAY
         deck = f"""ISLAM2 TX current-limit behavioural cutoff — NOT vendor model
 .param VBAT={VBAT}
@@ -74,7 +73,7 @@ B_LATCH_DRV LATCH_DRV 0 V=if(I(L_COIL)>{{ITRIP}} || V(LATCH)>2.5,5,0)
 R_LATCH LATCH_DRV LATCH {{R_LATCH}}
 C_LATCH LATCH 0 {{C_LATCH}} IC=0
 * RC is calibrated so the 50% gate threshold adds the requested total delay.
-R_DELAY LATCH DELAY {{R_DELAY}}
+R_DELAY LATCH_DRV DELAY {{R_DELAY}}
 C_DELAY DELAY 0 {c_delay} IC=0
 .tran 20n 250u 0 20n
 .meas tran I_PEAK MAX I(L_COIL)
