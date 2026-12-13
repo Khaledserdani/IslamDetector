@@ -135,6 +135,15 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
     tlv3211_50ns_after_overdrive_current_a = current_after(
         tlv3211_ramp_to_100mV_overdrive_us + 0.050
     )
+    # Illustrative late-side threshold corner: add only listed maximum terms,
+    # then model the 100mV overdrive ramp and 50ns comparator tPD.
+    # References, shunt errors, INA dynamics and downstream delays are excluded.
+    tlv3211_late_threshold_current_a = inputs.trip_current_a + tlv3211_static_partial_error_a
+    tlv3211_late_threshold_time_s = plant.time_to_current_s(tlv3211_late_threshold_current_a)
+    tlv3211_partial_corner_current_a = plant.current_a(
+        tlv3211_late_threshold_time_s
+        + (tlv3211_ramp_to_100mV_overdrive_us + 0.050) * 1e-6
+    )
     scenarios = {
         "comparator_overdrive_ramp_plus_55ns_test_delay_only": {
             "delay_us": detector_reference_delay_us,
@@ -201,6 +210,7 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
             "time_to_20mV_overdrive_on_ideal_ramp_us": ramp_time_to_test_overdrive_us,
             "TLV3211_time_to_100mV_overdrive_us": tlv3211_ramp_to_100mV_overdrive_us,
             "TLV3211_comparator_50ns_max_after_100mV_overdrive_sensitivity_current_a": tlv3211_50ns_after_overdrive_current_a,
+            "TLV3211_partial_late_threshold_corner_current_a": tlv3211_partial_corner_current_a,
             "scenarios": scenarios,
         },
         "closure_result": "INCOMPLETE — NO SAFETY PASS. The result is a first-order sensitivity screen only.",
@@ -232,7 +242,7 @@ def render_markdown(result: dict[str, object]) -> str:
         f"- Sum of the listed published maximum terms only: ±{errors['sum_of_published_max_terms_excluding_unknowns_a']*1e3:.3f} mA.",
         f"- TLV3201 hysteresis typical-only sensitivity: {errors['TLV3201_hysteresis_typical_equivalent_current_a_NOT_A_MAX']*1e3:.3f} mA; no maximum is specified in the cited table, so it is excluded from a worst-case pass.",
         f"- TLV3211 maximum offset contribution: {errors['TLV3211_offset_max_equivalent_current_a']*1e3:.3f} mA; maximum 4mV hysteresis-window contribution: {errors['TLV3211_hysteresis_max_window_equivalent_current_a']*1e3:.3f} mA; partial sum including front-end published max terms: {errors['TLV3211_partial_max_error_including_full_hysteresis_window_a']*1e3:.3f} mA.",
-        f"- TLV3211 needs 100mV overdrive for its 50ns full-temperature maximum propagation row; ideal ramp takes {dynamics['TLV3211_time_to_100mV_overdrive_us']:.3f} µs. The simplified RL current including 50ns after that point is {dynamics['TLV3211_comparator_50ns_max_after_100mV_overdrive_sensitivity_current_a']:.4f} A, before unbounded amplifier/latch/driver/MOSFET delays.",
+        f"- TLV3211 needs 100mV overdrive for its 50ns full-temperature maximum propagation row; ideal ramp takes {dynamics['TLV3211_time_to_100mV_overdrive_us']:.3f} µs. At nominal threshold the simplified RL current is {dynamics['TLV3211_comparator_50ns_max_after_100mV_overdrive_sensitivity_current_a']:.4f} A after 50ns tPD; applying only partial late-side static errors raises this illustrative corner to {dynamics['TLV3211_partial_late_threshold_corner_current_a']:.4f} A, before unbounded reference/shunt/INA/latch/driver/MOSFET effects.",
         "- This is not a complete current threshold bound: external references, shunt tolerance/TCR, dynamic recovery and remaining shutdown stages are unknown.",
         "",
         "## RL timing sensitivity",
