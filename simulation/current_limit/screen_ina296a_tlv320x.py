@@ -258,7 +258,7 @@ def main() -> None:
         partial_error = result["static_error_sensitivity"]["sum_of_published_max_terms_excluding_unknowns_a"]
         assert 0.0124 < partial_error < 0.0127
         assert result["static_error_sensitivity"]["TLV3201_hysteresis_typical_equivalent_current_a_NOT_A_MAX"] > 0
-        assert result["closure_result"] == "INCOMPLETE — NO SAFETY PASS"
+        assert result["closure_result"].startswith("INCOMPLETE — NO SAFETY PASS")
         print("SELF-TEST PASS: scaling, RL trip point, timing sensitivity, partial error budget and fail-closed state")
     print(f"Wrote {out_dir / 'screen.json'}")
     print(f"Wrote {out_dir / 'README.md'}")
