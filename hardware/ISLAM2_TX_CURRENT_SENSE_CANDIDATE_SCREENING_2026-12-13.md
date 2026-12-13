@@ -77,7 +77,7 @@ This external-comparator-to-HRTIM route is a candidate architecture only. It mus
 
 ## Current decision
 
-INA310A-Q1 is the leading datasheet candidate for the next engineering comparison, not a final selection. No shunt value, resistor network, comparator, MOSFET, TVS, PCB, or BOM is approved. Project physical inventory remains zero. The existing PR #45 remains draft and unmerged.
+INA310A-Q1 is retained only as a current-sense/comparator candidate for threshold analysis. It is **not** approved as the sole primary TX cutoff element because its electrical-characteristics table does not provide a guaranteed maximum comparator propagation delay for the required operating conditions. No shunt value, resistor network, comparator, MOSFET, TVS, PCB, or BOM is approved. Project physical inventory remains zero.
 
 
 ## Datasheet correction and automated comparison lab — 2026-12-13
@@ -90,3 +90,63 @@ The lab script is:
 It compares the legacy STM32G474 DAC3/COMP1 direct-shunt error baseline with all INA310A A1–A5 gain variants for 10/15/20 mΩ candidate shunts, screens output headroom at a 5 V supply, computes worst-case threshold bounds using the published 580–620 mV comparator threshold, and estimates first-order RL current rise during a 1 µs comparator reference plus illustrative downstream delays. Shunt tolerance ±1% and divider-ratio tolerance ±0.1% are explicit placeholders, not selected components.
 
 The automated workflow writes CSV and Markdown outputs to the GitHub Actions summary. The script is analytical screening only; it is not a vendor macro-model or hardware safety qualification.
+
+
+## تحديث قرار المقارن — 2026-12-13: مراجعة زمن الفصل
+
+### 1. تصحيح حالة INA310A-Q1
+
+توضح TI في وصف المنتج زمناً إجمالياً يقارب 1µs، لكن جدول الخصائص الكهربائية لا يضع حداً أقصى مضموناً لزمن المقارن يمكن استخدامه كـworst-case timing limit في ميزانية إطفاء TX. كما أن رقم propagation delay مشروط بـoverdrive محدد، ولا يغطي pull-up وHRTIM وdriver وMOSFET. لذلك:
+- يبقى INA310A-Q1 مرشح قياس/عتبة ودراسة؛
+- لا يعتمد كعنصر فصل وحيد حتى نحصل على ضمان vendor مكتوب بحد أقصى ينطبق على الشروط، أو نثبت حداً أقصى مؤهلاً بقياس موثق مع corners وهوامش أمان؛
+- وضع latch وRESET والـopen-drain يجب أن يكونوا جزءاً من تحليل فشل التغذية/السلك والقطبية.
+
+### 2. مقارنة المرشحات البديلة
+
+| المرشح | ما هو منشور | ما الذي يمنع اعتماده |
+|---|---|---|
+| TI TLV3201 | tPD max يصل 55ns في شروط الاختبار المنشورة؛ VOS max يصل 4mV عبر الحرارة عند VCM=VCC/2 | common-mode شنتنا منخفض الجانب قريب من الأرض، وليس شرط منتصف التغذية. لا يجوز نقل حد VOS إلى هذه النقطة دون ضمان أو تحييز محسوب مثبت |
+| ADI LTC6752 | tPD max بضع نانوثوانٍ حسب نسخة التغذية/الظروف | VOS يصل إلى عدة mV؛ قد يترجم إلى خطأ تيار كبير على shunt منخفض القيمة. السرعة وحدها لا تحسم |
+| TI INA300 | current-sense comparator بمدى common-mode يبدأ من 0V، ويتيح 10/50/100µs response windows | نافذة 10µs كحد سريع اختياري لا تناسب مبدأ الحماية السريعة المطلوب لنبضة PI |
+| TI INA293A1 | مضخم current-sense بدقة offset معروفة تحت شروط الداتا شيت، وعرض نطاق نموذجي مرتفع | لا توجد قيمة maximum propagation/settling تغلق زمن استجابة سلسلة الشنت إلى المقارن عند شكل موجة التطبيق |
+| TI INA310A-Q1 | amplifier + comparator ومرجع 0.6V وlatch | لا يوجد maximum propagation delay مضمون في جدول الخصائص للشرط المطلوب؛ لذلك ليس وحده حماية مقبولة |
+
+### 3. المعمارية الوظيفية المراد تقييمها
+
+- Shunt Kelvin differential input.
+- Front-end current-sense amplifier أو شبكة differential ذات common-mode مضبوط ومثبت.
+- Comparator خارجي مستقل عن COMP الداخلي للـSTM32.
+- Fault latch عتادي يهيمن على Gate Driver enable.
+- Maximum-pulse one-shot مستقل عن Firmware.
+- STM32 HRTIM للتوقيت، ويستقبل fault للّوغ/التشخيص فقط وليس بصفته العنصر الوحيد الذي يقطع التيار.
+- Gate Driver default-off عند غياب الطاقة أو reset أو fault أو open-wire.
+
+منطق السماح الوظيفي:
+
+```
+GATE_ENABLE = POWER_GOOD AND ARMED
+              AND MAX_PULSE_WINDOW AND NOT_OVERCURRENT_FAULT
+MOSFET_GATE = GATE_ENABLE AND HRTIM_PWM
+```
+
+لا تعتمد هذه المعمارية أي مكوّن بعد. فشل عنصر المؤقت أو فتح شبكة SET/ISET قد يؤثر في حد النبضة، لذلك يجب تحليل open/short وstuck-high قبل اعتماد أي one-shot.
+
+### 4. بوابة اختيار المقارن
+
+لا بد أن يحقق المرشح النهائي كل الشروط التالية معاً:
+1. حد أقصى مضمون للـpropagation delay عند overdrive وcommon-mode ودرجة الحرارة وCload التي تمثل التطبيق.
+2. حد offset/gain drift مضمون عبر مجال الحرارة، ويُحوّل إلى خطأ تيار باستخدام Rshunt والكسب الفعليين.
+3. common-mode يطابق نقطة الشنت الفعلية، بما فيها السالب/الموجب transient وground bounce.
+4. حالة output مع فقد تغذية العنصر أو انقطاع السلك تكون fail-safe.
+5. latch clear لا يحدث تلقائياً بعد اختفاء fault.
+6. زمن السلسلة الكاملة من crossing على الشنت إلى VGS الفعلي أقل من الحد المحسوب مع margin؛ ويتحقق من ذلك بموديل corners ثم اختبار bench.
+
+### 5. المراجع الرسمية
+
+- TI INA310A-Q1: https://www.ti.com/lit/ds/symlink/ina310a-q1.pdf
+- TI INA300: https://www.ti.com/lit/ds/symlink/ina300.pdf
+- TI TLV3201: https://www.ti.com/lit/ds/symlink/tlv3201.pdf
+- TI INA293-Q1: https://www.ti.com/lit/ds/symlink/ina293-q1.pdf
+- ADI LTC6752: https://www.analog.com/media/en/technical-documentation/data-sheets/6752fc.pdf
+
+**الحالة:** لا يوجد comparator أو amplifier أو shunt أو trip setpoint معتمد للشراء. كل الأرقام في هذا الملف لأغراض المقارنة فقط، ولا تمنح تصريحاً بتشغيل TX.
