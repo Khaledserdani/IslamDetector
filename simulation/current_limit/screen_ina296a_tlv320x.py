@@ -298,7 +298,7 @@ def render_markdown(result: dict[str, object]) -> str:
     dynamics = result["dynamic_sensitivity"]
     scenarios = dynamics["scenarios"]
     lines = [
-        "# INA296A2 + TLV3201 preliminary current-trip screen",
+        "# INA296 current-trip candidate screen — A1–A5 gain/shunt and external comparator alternatives",
         "",
         "**Candidate only — not selected, not qualified, and not permission to energize TX.**",
         "",
