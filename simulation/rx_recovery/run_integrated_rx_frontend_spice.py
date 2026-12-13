@@ -27,7 +27,7 @@ ADC_SAMPLE_US = ADC_SAMPLE_CYCLES / ADC_CLOCK_HZ * 1e6
 VREF_V = 3.3
 BIAS_V = 1.65
 HALF_LSB_V = VREF_V / (2 ** 13)
-SAMPLE_DELAYS_US = (0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0)
+SAMPLE_DELAYS_US = (0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0)
 HOLDOFF_US = (0.0, 2.0, 5.0, 10.0)
 NODE_CAPS = ("100p", "1n", "10n")
 Q_STRESSES = (1.0, 2.0, 5.0)
@@ -107,7 +107,7 @@ def build_rx_appendix(
         "V_RX_CLAMP_LO_SENSE RX_CLAMP_LO_D RX_PROTECTED 0",
         "D_RX_CLAMP_LO RX_CLAMP_LO RX_CLAMP_LO_D D_RX_CLAMP",
         ".model D_RX_CLAMP D(Is=1m N=0.01 Rs={RX_CLAMP_R} Cjo=1p Tt=0)",
-        "V_RX_SWITCH_CTRL RX_SWITCH_CTRL 0 PULSE(0 5 {T_RX_ENABLE} 1n 1n 60u 1m)",
+        "V_RX_SWITCH_CTRL RX_SWITCH_CTRL 0 PULSE(0 5 {T_RX_ENABLE} 1n 1n 550u 1m)",
         "S_RX_ISOLATE RX_PROTECTED AFE_IN RX_SWITCH_CTRL 0 SW_RX",
         ".model SW_RX SW(Ron={RX_SWITCH_RON} Roff=1G Vt=2.5 Vh=0.1)",
         "* Off-state feedthrough and ON capacitance are explicit capacitive surrogates.",
@@ -189,7 +189,7 @@ def build_deck(
     deck = replace_exactly_once(
         tx_template,
         ".tran 20n 150u 0 20n",
-        ".tran 10n 160u 0 10n",
+        ".tran 20n 650u 0 20n",
     )
     appendix, measurements = build_rx_appendix(
         switch_name, switch, node_cap, holdoff_us, q_stress, q_polarity
@@ -309,7 +309,7 @@ def main() -> None:
             })
             total_samples += 1
 
-    if case_count != 144 or total_samples != 1008:
+    if case_count != 144 or total_samples != 1440:
         raise AssertionError(f"unexpected sweep size: {case_count} cases, {total_samples} sample pairs")
     if worst_tx_current > 5.05:
         raise AssertionError(f"TX model peak unexpectedly high: {worst_tx_current:.4f} A")
