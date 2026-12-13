@@ -75,7 +75,7 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             1.0,
             1.0,
         )
-        self.assertIn(".tran 20n 650u 0 20n", deck)
+        self.assertIn(".tran 10n 650u 0 10n", deck)
         self.assertIn("D_RX_CLAMP_HI", deck)
         self.assertLess(deck.index("D_RX_CLAMP_HI"), deck.rindex(".end"))
         self.assertEqual(len(measures), 7)
