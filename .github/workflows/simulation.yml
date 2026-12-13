@@ -129,6 +129,16 @@ jobs:
           cat /tmp/islam2-current-limit-lab/tx_current_limit_comparison.csv >> "$GITHUB_STEP_SUMMARY"
           cat /tmp/islam2-current-limit-lab/tx_current_limit_comparison.csv
 
+      - name: Run behavioural ngspice TX protection cutoff sweep
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/current_limit/run_tx_protection_spice.py /tmp/islam2-current-limit-lab/tx_current_limit_comparison.csv /tmp/islam2-current-limit-lab/tx_protection_spice_results.csv
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Behavioural ngspice TX protection cutoff sweep" >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-current-limit-lab/tx_protection_spice_results.csv >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-current-limit-lab/tx_protection_spice_results.csv
+
       - name: Record analytical outputs
         working-directory: source
         run: |
