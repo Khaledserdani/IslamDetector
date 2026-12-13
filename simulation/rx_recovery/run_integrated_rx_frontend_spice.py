@@ -292,7 +292,13 @@ def run_case(
         )
         log = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
         if process.returncode != 0 or re.search(r"(?im)^\s*(?:Error:|Warning from checkvalid:)", log):
-            raise RuntimeError(f"ngspice failed; log tail:\n{log[-5000:]}\n{process.stderr}")
+            error_lines = [line for line in log.splitlines() if re.search(r"(?i)error:|warning from checkvalid:", line)]
+            raise RuntimeError(
+                f"ngspice failed with exit code {process.returncode}; "
+                f"diagnostics={error_lines[-20:]!r}; "
+                f"log head:\n{log[:3500]}\nlog tail:\n{log[-5000:]}\n"
+                f"stderr:\n{process.stderr}"
+            )
 
         diagnostic_rows: list[dict[str, float]] = []
         for idx, (delay, m1, m2, m_tx, m_coil, m_protected, m_afe_in, m_afe_bw) in enumerate(diagnostic_measurements):
