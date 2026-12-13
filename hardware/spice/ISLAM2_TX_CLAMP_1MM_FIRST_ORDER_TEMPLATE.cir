@@ -33,8 +33,11 @@ S_TX D_SW 0 GATE 0 SW_TX
 * Coil and cable capacitance placeholder, directly across the coil.
 C_COIL_PAR DRAIN VCOIL {C_COIL}
 
-* Explicit differential probe; ngspice does not accept V(node1,node2) here.
+* Explicit differential probes; use single-node vectors in .measure.
 E_COIL_DIFF COIL_DIFF 0 DRAIN VCOIL 1
+E_TVS1_DIFF TVS1_DIFF 0 DRAIN TVS_1 1
+E_TVS2_DIFF TVS2_DIFF 0 TVS_1 TVS_2 1
+E_TVS3_DIFF TVS3_DIFF 0 TVS_2 VCOIL 1
 
 * Flyback resistor + fast diode branch: conducts from DRAIN back to VCOIL.
 D_FLY DRAIN N_FLY D_FAST
@@ -70,10 +73,10 @@ D_K K MID DZ41
 .meas tran P_TVS_STACK_PEAK MAX par('V(DRAIN,VCOIL)*I(V_TVS_SENSE)') FROM=0 TO=150u
 .meas tran E_RCLAMP INTEG par('V(R_FLY_TOP,VCOIL)*I(V_RFLY_SENSE)') FROM=0 TO=150u
 .meas tran P_RCLAMP_PEAK MAX par('V(R_FLY_TOP,VCOIL)*I(V_RFLY_SENSE)') FROM=0 TO=150u
-.meas tran V_TVS1_PEAK MAX V(DRAIN,TVS_1) FROM=0 TO=150u
-.meas tran V_TVS2_PEAK MAX V(TVS_1,TVS_2) FROM=0 TO=150u
-.meas tran V_TVS3_PEAK MAX V(TVS_2,VCOIL) FROM=0 TO=150u
-.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) V(COIL_DIFF) I(L_TX) I(V_TVS_SENSE) I(V_RFLY_SENSE)
+.meas tran V_TVS1_PEAK MAX V(TVS1_DIFF) FROM=0 TO=150u
+.meas tran V_TVS2_PEAK MAX V(TVS2_DIFF) FROM=0 TO=150u
+.meas tran V_TVS3_PEAK MAX V(TVS3_DIFF) FROM=0 TO=150u
+.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) V(COIL_DIFF) V(TVS1_DIFF) V(TVS2_DIFF) V(TVS3_DIFF) I(L_TX) I(V_TVS_SENSE) I(V_RFLY_SENSE)
 
 
 .end
