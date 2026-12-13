@@ -147,20 +147,28 @@ jobs:
           from pathlib import Path
 
           rows = list(csv.DictReader(Path("/tmp/islam2-integrated-rx-front-end.csv").open()))
-          if len(rows) != 1440:
-              raise SystemExit(f"expected 1440 integrated RX sample pairs, got {len(rows)}")
-          scenarios = {
-              (
+          diagnostics = [row for row in rows if row["sample_kind"] == "diagnostic_single_pair"]
+          windows = [row for row in rows if row["sample_kind"] == "consecutive_analysis_or_confirmation_window"]
+          if len(rows) != 8640:
+              raise SystemExit(f"expected 8640 rows, got {len(rows)}")
+          if len(diagnostics) != 1440:
+              raise SystemExit(f"expected 1440 diagnostic samples, got {len(diagnostics)}")
+          if len(windows) != 7200:
+              raise SystemExit(f"expected 7200 consecutive-window samples, got {len(windows)}")
+
+          def scenario_key(row):
+              return (
                   row["switch_candidate"],
                   row["node_capacitance"],
                   row["switch_enable_holdoff_after_tx_us"],
                   row["charge_injection_stress_multiplier"],
                   row["charge_injection_polarity"],
               )
-              for row in rows
-          }
+
+          scenarios = {scenario_key(row) for row in diagnostics}
           if len(scenarios) != 144:
               raise SystemExit(f"expected 144 integrated scenarios, got {len(scenarios)}")
+
           max_delta = max(float(row["adc_pair_difference_mv"]) for row in rows)
           max_clamp = max(float(row["rx_clamp_current_peak_a"]) for row in rows)
           max_prot_error = max(
@@ -168,66 +176,111 @@ jobs:
               max(float(row["rx_protected_max_v"]) for row in rows) - 2.0,
               1.3 - min(float(row["rx_protected_min_v"]) for row in rows),
           )
-          scenario_first_ready = {}
-          for row in rows:
-              scenario_key = (
-                  row["switch_candidate"],
-                  row["node_capacitance"],
-                  row["switch_enable_holdoff_after_tx_us"],
-                  row["charge_injection_stress_multiplier"],
-                  row["charge_injection_polarity"],
-              )
-              if row["first_half_lsb_baseline_ready_delay_us"]:
-                  scenario_first_ready[scenario_key] = float(row["first_half_lsb_baseline_ready_delay_us"])
-          first_ready = list(scenario_first_ready.values())
-          print(f"Integrated scenarios: {len(scenarios)}")
-          print(f"Simultaneous ADC sample pairs: {len(rows)}")
-          print(f"Maximum ADC1/ADC2 pair mismatch: {max_delta:.6f} mV")
-          print(f"Maximum RX clamp current: {max_clamp*1e3:.3f} mA")
-          print(f"Maximum protected-node distance outside 1.3–2.0V band: {max_prot_error:.6f} V")
-          print(f"Cases with half-LSB ready sample in tested delays: {len(first_ready)}/{len(scenarios)}")
           if max_delta > 0.1:
-              raise SystemExit("ADC1/ADC2 simultaneous pair mismatch exceeded 0.1mV")
+              raise SystemExit("ADC1/ADC2 pair mismatch exceeded 0.1mV")
           if max_clamp > 0.025:
               raise SystemExit("RX clamp current exceeded 25mA model limit")
           if max_prot_error > 0.05:
-              raise SystemExit("RX protected node exceeded clamp range by >50mV")
-          delay_rows = []
-          for delay in sorted({float(row["sample_delay_after_switch_us"]) for row in rows}):
-              subset = [row for row in rows if float(row["sample_delay_after_switch_us"]) == delay]
-              errors = [
+              raise SystemExit("RX protected node exceeded nominal clamp window by >50mV")
+
+          single_ready = {
+              scenario_key(row)
+              for row in diagnostics
+              if row["first_single_sample_ready_delay_us"]
+          }
+
+          window_groups = {}
+          for row in windows:
+              key = (*scenario_key(row), float(row["candidate_start_delay_us"]))
+              window_groups.setdefault(key, []).append(row)
+          if len(window_groups) != 1440:
+              raise SystemExit(f"expected 1440 scenario/start groups, got {len(window_groups)}")
+
+          start_results = []
+          for delay in sorted({float(row["candidate_start_delay_us"]) for row in windows}):
+              groups_at_start = [
+                  group for key, group in window_groups.items() if key[-1] == delay
+              ]
+              ready4 = 0
+              ready5 = 0
+              error_values = []
+              for group in groups_at_start:
+                  ordered = sorted(group, key=lambda row: int(float(row["window_index"])))
+                  if len(ordered) != 5:
+                      raise SystemExit(f"incomplete window group at {delay:g}us")
+                  flags = [float(row["within_half_lsb"]) > 0.5 for row in ordered]
+                  ready4 += int(all(flags[:4]))
+                  ready5 += int(all(flags))
+                  error_values.extend(
+                      max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"])))
+                      for row in ordered
+                  )
+              start_results.append((delay, ready4, ready5, max(error_values)))
+              print(
+                  f"Start {delay:g}us: four-window-ready={ready4}/144 "
+                  f"five-window-ready={ready5}/144 worst-sample-error={max(error_values):.6f}mV"
+              )
+
+          node_results = []
+          for node_cap in sorted({row["node_capacitance"] for row in windows}):
+              for delay in sorted({float(row["candidate_start_delay_us"]) for row in windows}):
+                  selected = [
+                      (key, group) for key, group in window_groups.items()
+                      if key[1] == node_cap and key[-1] == delay
+                  ]
+                  ready4 = 0
+                  ready5 = 0
+                  worst = 0.0
+                  for _, group in selected:
+                      ordered = sorted(group, key=lambda row: int(float(row["window_index"])))
+                      flags = [float(row["within_half_lsb"]) > 0.5 for row in ordered]
+                      ready4 += int(all(flags[:4]))
+                      ready5 += int(all(flags))
+                      worst = max(
+                          worst,
+                          max(
+                              max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"])))
+                              for row in ordered
+                          ),
+                      )
+                  node_results.append((node_cap, delay, ready4, ready5, worst))
+                  print(
+                      f"Node C={node_cap} start={delay:g}us: "
+                      f"4-window={ready4}/48 5-window={ready5}/48 worst={worst:.6f}mV"
+                  )
+
+          diagnostic_results = []
+          for delay in sorted({float(row["sample_delay_after_switch_us"]) for row in diagnostics}):
+              subset = [row for row in diagnostics if float(row["sample_delay_after_switch_us"]) == delay]
+              worst_adc = max(
                   max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"])))
                   for row in subset
-              ]
-              ready_count = sum(float(row["within_half_lsb"]) > 0.5 for row in subset)
-              delay_rows.append((delay, min(errors), max(errors), ready_count))
-              print(f"Delay {delay:g}us: best={min(errors):.6f}mV worst={max(errors):.6f}mV ready={ready_count}/144")
-          grouped_rows = []
-          for node_cap in sorted({row["node_capacitance"] for row in rows}):
-              for delay in sorted({float(row["sample_delay_after_switch_us"]) for row in rows}):
-                  subset = [row for row in rows if row["node_capacitance"] == node_cap and float(row["sample_delay_after_switch_us"]) == delay]
-                  errors = [max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"]))) for row in subset]
-                  coil_tail = max(abs(float(row["coil_differential_voltage_at_sample_v"])) for row in subset)
-                  protected_error = max(abs(float(row["rx_protected_voltage_at_sample_v"]) - 1.65) for row in subset)
-                  afe_input_error = max(abs(float(row["afe_input_voltage_at_sample_v"]) - 1.65) for row in subset)
-                  afe_buffer_error = max(abs(float(row["afe_buffer_input_voltage_at_sample_v"]) - 1.65) for row in subset)
-                  ready_count = sum(float(row["within_half_lsb"]) > 0.5 for row in subset)
-                  grouped_rows.append((node_cap, delay, min(errors), max(errors), ready_count, coil_tail, protected_error, afe_input_error, afe_buffer_error))
-                  print(f"Node C={node_cap} delay={delay:g}us: best={min(errors):.6f}mV worst={max(errors):.6f}mV ready={ready_count}/48 coil={coil_tail*1e3:.3f}mV protected={protected_error*1e3:.3f}mV afe_in={afe_input_error*1e3:.3f}mV afe_bw={afe_buffer_error*1e3:.3f}mV")
+              )
+              coil_tail = max(abs(float(row["coil_differential_voltage_at_sample_v"])) for row in subset)
+              protected_error = max(abs(float(row["rx_protected_voltage_at_sample_v"]) - 1.65) for row in subset)
+              diagnostic_results.append((delay, worst_adc, coil_tail, protected_error))
+
           with open("/tmp/islam2-integrated-rx-summary.md", "w", encoding="utf-8") as handle:
-              handle.write("## Integrated TX-to-RX behavioral SPICE screen\\n\\n")
-              handle.write("144 switch/capacitance/holdoff/charge cases; 1440 simultaneous ADC1/ADC2 sample pairs passed.\\n\\n")
-              handle.write(f"- Maximum ADC1/ADC2 mismatch: {max_delta:.6f}mV\\n")
+              handle.write("## Integrated TX-to-RX behavioural SPICE screen\\n\\n")
+              handle.write("144 scenarios; 1440 diagnostic pairs plus 7200 consecutive-window pairs passed the simulation harness.\\n\\n")
+              handle.write(f"- Single-point baseline-ready scenarios somewhere in the diagnostic grid: {len(single_ready)}/144\\n")
+              handle.write(f"- Maximum ADC1/ADC2 pair mismatch: {max_delta:.6f}mV (both paths share the same ideal buffered source; this is by construction)\\n")
               handle.write(f"- Maximum RX clamp current: {max_clamp*1e3:.3f}mA\\n")
-              handle.write(f"- Scenarios reaching half-LSB baseline within the tested sample delays: {len(first_ready)}/{len(scenarios)}\\n\\n")
-              handle.write("\\n### Per-delay baseline recovery\\n\\n")
-              handle.write("| Delay after RX switch enable | Best error | Worst error | Scenarios within 0.5 LSB |\\n|---:|---:|---:|---:|\\n")
-              for delay, best, worst, ready_count in delay_rows:
-                  handle.write(f"| {delay:g} µs | {best:.6f} mV | {worst:.6f} mV | {ready_count}/144 |\\n")
-              handle.write("\\n### Recovery by RX node capacitance\\n\\n")
-              handle.write("| Node C | Delay | ADC worst error | Ready | Coil tail | Protected error | AFE input error | AFE buffer error |\\n|---:|---:|---:|---:|---:|---:|---:|---:|\\n")
-              for node_cap, delay, best, worst, ready_count, coil_tail, protected_error, afe_input_error, afe_buffer_error in grouped_rows:
-                  handle.write(f"| {node_cap} | {delay:g} µs | {worst:.6f} mV | {ready_count}/48 | {coil_tail*1e3:.3f} mV | {protected_error*1e3:.3f} mV | {afe_input_error*1e3:.3f} mV | {afe_buffer_error*1e3:.3f} mV |\\n")
-              handle.write("\\nAll protection, AFE and switch elements are generic behavioral surrogates. Results are not hardware qualification or approval.\\n")
+              handle.write(f"- Maximum protected-node excursion outside nominal clamp window: {max_prot_error*1e3:.3f}mV\\n\\n")
+              handle.write("### Single-pair diagnostic tail\\n\\n")
+              handle.write("| Delay after switch enable | Worst ADC baseline error | Max coil differential tail | Max protected-node error |\\n|---:|---:|---:|---:|\\n")
+              for delay, adc_error, coil_tail, protected_error in diagnostic_results:
+                  handle.write(f"| {delay:g}µs | {adc_error:.6f}mV | {coil_tail*1e3:.3f}mV | {protected_error*1e3:.3f}mV |\\n")
+              handle.write("\\n### Sustained readiness across consecutive windows\\n\\n")
+              handle.write("| Candidate start | Four analysis windows ready | Five windows incl. confirmation ready | Worst sample error |\\n|---:|---:|---:|---:|\\n")
+              for delay, ready4, ready5, worst in start_results:
+                  handle.write(f"| {delay:g}µs | {ready4}/144 | {ready5}/144 | {worst:.6f}mV |\\n")
+              handle.write("\\n### Readiness by assumed RX node capacitance\\n\\n")
+              handle.write("| Node C | Candidate start | Four-window ready | Five-window ready | Worst sample error |\\n|---:|---:|---:|---:|---:|\\n")
+              for node_cap, delay, ready4, ready5, worst in node_results:
+                  handle.write(f"| {node_cap} | {delay:g}µs | {ready4}/48 | {ready5}/48 | {worst:.6f}mV |\\n")
+              handle.write("\\nFour-window readiness requires all four automatic analysis pairs to satisfy half-LSB. Five-window readiness additionally requires the confirmation pair to satisfy half-LSB. Both are still behavioural results, not firmware timing limits or hardware evidence.\\n")
+              handle.write("ADC1 and ADC2 intentionally share one ideal source in this version, so zero channel mismatch is not a channel-matching qualification.\\n")
+              handle.write("All RX clamp, switch, AFE and buffer elements are behavioural surrogates, not vendor macromodels.\\n")
           PY
           cat /tmp/islam2-integrated-rx-summary.md >> "$GITHUB_STEP_SUMMARY"
