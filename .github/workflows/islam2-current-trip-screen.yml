@@ -8,54 +8,23 @@ on:
       - "simulation/current_limit/screen_ina296a_tlv320x.py"
       - "simulation/current_limit/test_screen_ina296a_tlv320x.py"
       - ".github/workflows/islam2-current-trip-screen.yml"
-  workflow_dispatch:
-
-permissions:
-  contents: read
 
 jobs:
   candidate-screen:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.x"
-
-      - name: Compile candidate model and tests
-        run: |
-          python -m py_compile \
-            simulation/current_limit/screen_ina296a_tlv320x.py \
-            simulation/current_limit/test_screen_ina296a_tlv320x.py
+      - name: Compile model and tests
+        run: python3 -m py_compile simulation/current_limit/screen_ina296a_tlv320x.py simulation/current_limit/test_screen_ina296a_tlv320x.py
 
       - name: Run numerical self-test
-        run: |
-          python simulation/current_limit/screen_ina296a_tlv320x.py \
-            --self-test \
-            --out-dir "$RUNNER_TEMP/islam2-ina296-screen"
+        run: python3 simulation/current_limit/screen_ina296a_tlv320x.py --self-test --out-dir /tmp/islam2-ina296-screen
 
       - name: Run focused unit tests
-        run: |
-          python -m unittest discover \
-            -s simulation/current_limit \
-            -p "test_screen_ina296a_tlv320x.py" \
-            -v
+        run: python3 -m unittest discover -s simulation/current_limit -p "test_screen_ina296a_tlv320x.py" -v
 
       - name: Verify report remains fail-closed
         run: |
-          python - "$RUNNER_TEMP/islam2-ina296-screen/screen.json" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-
-          report = Path(sys.argv[1])
-          data = json.loads(report.read_text(encoding="utf-8"))
-          status = data.get("closure_result", "")
-          if status != "INCOMPLETE — NO SAFETY PASS":
-              raise SystemExit(f"Unexpected candidate-screen state: {status!r}")
-          print("PASS: calculation report is present and remains explicitly unqualified.")
-          PY
+          python3 -c 'import json; from pathlib import Path; d=json.loads(Path("/tmp/islam2-ina296-screen/screen.json").read_text()); assert d["closure_result"] == "INCOMPLETE — NO SAFETY PASS"; print("PASS: screen remains unqualified.")'
