@@ -109,6 +109,7 @@ The following are not selected parts:
 - INA310A-Q1: current-sense/comparator candidate only; no guaranteed maximum comparator delay has been established for the required conditions.
 - INA300: not suitable for the fast primary trip path because its minimum selectable response window is too slow for the current pulse-protection objective.
 - TLV3201: its ±4mV maximum offset condition is VCM=VCC/2. INA296A2 output-reference shifting can theoretically center the trip crossing at VCC/2 (candidate example: 0.660V REF1/REF2), but TLV3201 hysteresis is 1.2mV typical only and has no maximum in the cited table.
+- TLV3211/TLV3221 Rev C: at VS=5V and VCM=VS/2, table maximum offset is ±6mV (±1mV is typical), and maximum hysteresis is 4mV over −40..125°C. POR holds output LOW during startup, but tPD maximum50ns is specified only at100mV overdrive; this means the slow-ramp time to build overdrive must be budgeted separately.
 - LTC6752: speed alone does not close offset-to-current error.
 - INA293A1 plus discrete comparator: front-end delay, overload recovery and end-to-end worst-case delay remain open.
 - LTC6993-1: pulse limiter research candidate only; timing network and failure behaviour remain open.
@@ -164,3 +165,17 @@ The reference-shifted INA296 output can place the ideal trip crossing at the com
 8. Keep TX blocked if any required term remains unknown.
 
 This candidate advances research but does not close TX-03, TX-04, TX-05, TX-06, TX-07 or TX-08.
+
+
+### TLV3211 candidate timing/threshold gate — 2026-12-13
+
+For the illustrative20mΩ × gain20 scaling:
+- TLV3211 ±6mV offset → ±15mA equivalent.
+- TLV3211 maximum4mV hysteresis window → 10mA full-window equivalent.
+- Existing INA296A2 partial maximum terms≈2.542mA.
+- Sum of these listed terms≈27.542mA before references and shunt errors.
+- To reach the100mV overdrive at which TI specifies tPD max50ns across −40..125°C, the ideal model needs≈4.183µs after the nominal crossing. The simplified RL model then reaches≈4.852A; applying only the partial late-side static threshold terms gives≈4.879A.
+
+This is not a bound because INA296A2 maximum dynamic delay on the real ramp, the references, shunt and remaining gate chain are unresolved. The value demonstrates that comparator tPD alone is not the safety chain delay.
+
+TLV3211 POR low state can support fail-safe startup only when mapped to an active inhibit/latch state and verified for supply loss; it does not replace a sticky hardware fault latch, external pull bias or independent pulse limiter.
