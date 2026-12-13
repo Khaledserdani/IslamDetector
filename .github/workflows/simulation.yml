@@ -66,8 +66,15 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
+          set +e
           ngspice -b -o /tmp/islam2-tx.log hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir
-          cat /tmp/islam2-tx.log
+          ngspice_status=$?
+          set -e
+          cat /tmp/islam2-tx.log || true
+          if [ "$ngspice_status" -ne 0 ]; then
+            echo "FAIL: ngspice exited with status $ngspice_status; full log printed above."
+            exit "$ngspice_status"
+          fi
           python3 - <<'PY'
           import math, re
           from pathlib import Path
