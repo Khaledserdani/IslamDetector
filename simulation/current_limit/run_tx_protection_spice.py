@@ -101,7 +101,7 @@ C_DELAY DELAY 0 {c_delay} IC=0
             measured_delay_us = (t_gate - t_trip) * 1e6
             delay_error_us = measured_delay_us - delay_us
             if abs(delay_error_us) > 0.04:
-                raise SystemExit(f"Measured trip-to-gate delay {measured_delay_us:.4f} us differs from requested {delay_us:.4f} us for {row[\"variant\"]} / {shunt} ohm.")
+                raise SystemExit(f"Measured trip-to-gate delay {measured_delay_us:.4f} us differs from requested {delay_us:.4f} us for {row['variant']} / {shunt} ohm.")
             rows_out.append({
                 "variant": row["variant"],
                 "shunt_ohm": shunt,
