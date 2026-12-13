@@ -97,3 +97,70 @@
 - PB1/COMP1_INP في STM32G474 يعمل ضمن مجال VDDA؛ خرج amplifier gain20 على shunt20mΩ يصل 2V عند5A لكنه قد يتجاوز3.3V بعد نحو8.25A.
 - يلزم تصميم وحساب overrange protection قبل PB1؛ لا يوصل خرج5V push-pull amplifier مباشرة إلى COMP pin دون network input protection.
 - يجب أن تختبر الواجهة المقترحة delay, clamp recovery, injection current, false/missed trips. لا تعتمد diode clamp مباشرة إلى rail قبل حساب injection/rail rise.
+
+
+---
+
+## متابعة إلزامية — 13 ديسمبر 2026
+
+**رأس فرع المتابعة عند التدقيق:** `a6332919f7adf896d018198a6c09bd288a4a91b0`
+
+### نتائج التحقق الآلي على رأس الفرع
+
+آخر دفعة GitHub Actions على هذا الرأس اكتملت بنجاح في 14 مساراً:
+- Android modules build/test: run `49129577749`.
+- FREE AGENT APK build: `49129577604`.
+- FREE AGENT GitHub integration: `49129577732`.
+- FREE AGENT audit: `49129571352`.
+- ESP32-S3 ESP-IDF target build: `49129577645`.
+- ESP32-S3 firmware safety host tests: `49129577702`.
+- STM32 portable safety core: `49129577713`.
+- PI model checks: `49129577700`.
+- Mono Spiral geometry: `49129577699`.
+- Mono Spiral transient: `49129577708`.
+- Coupled PI pulse engine: `49129577714`.
+- Mono Spiral disk-surrogate convergence: `49129577744`.
+- RX recovery timing model: `49129577706`.
+- Scientific simulation references: `49129577716`.
+
+نجاح هذه المسارات يثبت نتائج بناء واختبارات برمجية/نمذجة على GitHub Actions فقط؛ لا يثبت تثبيت APK على هاتف المستخدم أو تشغيل لوحة STM32 أو قياس ملف/دارة حقيقية.
+
+### تحديث TX والحماية
+
+- قالب TX من سلك نحاس 1.00mm، ومولد المسح ذي 45 حالة، ومختبر مقارنة current-limit موجودة على فرع المنصة.
+- الحالة الاسمية المنشورة في نموذج TX: 4.8916A و155.588V عند L_LOOP=50nH وRCLAMP=47Ω وT_PULSE=77.8µs.
+- في مسح الحساسية المنشور: تيار الذروة 3.862–5.567A، وVDS الذروة 97.579–200.843V. تجاوز بعض الحالات حد التصميم الأولي 5A وحد القبول المقترح 200V؛ لذلك لا يُعتمد الضبط الاسمي ولا يفتح TX للعتاد قبل تضييق حدود التشغيل وإغلاق نموذج الحماية.
+- النموذج يستعمل مفتاحاً مثالياً وعناصر clamp/TVS سلوكية عامة وافتراضات parasitic؛ لا يثبت مشاركة الجهد بين TVS متسلسلة، ولا SOA أو الحرارة أو العمر النبضي. نموذج ST الكهروحراري ما زال مورداً بحثياً لم يثبت تشغيله في ngspice.
+- اختبار current-limit المقارن يضع INA310A-Q1 كمرشح دراسة، وليس اختياراً نهائياً. أرقام التأخير المرجعية لا تمثل حداً أقصى مضموناً لمسار الإطفاء كاملاً.
+
+### تعارض واجهة الحماية — لا يُسمح بتحويله إلى schematic قبل حسمه
+
+يوجد الآن مساران موثقان يجب عدم دمجهما على أنهما قرار واحد:
+1. مسار أقدم في تدقيق 12 ديسمبر: INA293A1 مع shunt 20mΩ ومراقبة PB1/COMP1.
+2. مسار screening أحدث: مقارنة INA310A-Q1 بمتغيرات الكسب وشنت 10/15/20mΩ، مع مسار fault خارجي مرشح إلى PA12/HRTIM FLT1. تدقيق PA12 يثبت قابلية المسار على مستوى pin/alternate-function فقط، ولا يعتمد INA310A أو شبكة الـpull-up أو polarity/latch أو التوصيل النهائي.
+
+**القرار الحالي:** لا نختار أحد المسارين ولا نرسمهما معاً. يجب إغلاق مقارنة worst-case وتأكيد سلوك comparator أثناء startup/brownout، pin allocation، fault latch/reset، والـpull-up/RC، ثم تحديث واجهة STM32 وملف release gate وPR description بصورة متسقة.
+
+### KiCad: الفرق بين أداة التحقق ومشروع CAD حقيقي
+
+- يوجد exporter لمخطط KiCad متعدد الأرجل، وschema يتحقق من أرقام أرجل الحزمة ومصادر pinout، وworkflow يشغّل KiCad CLI على مخططات مولدة للاختبار.
+- جرد Git tree على فرع المنصة لا يحتوي ملفات مشروع أصلية `.kicad_sch` أو `.kicad_pcb` أو `.kicad_pro`، ولا Gerber/Excellon.
+- لذلك لا يصح القول إن KiCad schematic أو PCB للجهاز قد أُنشئ. اختبارات exporter/CLI لا تساوي وجود تصميم الجهاز.
+- لا يُنشأ مخطط شكلي لمجرد رفع النسبة؛ يبدأ مشروع CAD الفعلي بعد تثبيت مسار الحماية والـpower tree وواجهات AFE وpackage/footprint لكل جزء.
+
+### STM32G474: الحالة بعد تحديث اختبارات السلامة
+
+- نواة `pi_safety_core.c` واختباراتها على المضيف موجودة وتمر، مع قفل TX الافتراضي.
+- لا يزال لا يوجد target project قابل للبناء لـSTM32G474RE (Cube/HAL/CMSIS/startup/linker)، ولا تهيئة فعلية لـHRTIM/COMP/DAC/ADC/DMA، ولا ربط fault pin فعلي داخل firmware.
+- مشروع ESP32-S3 وهدف ESP-IDF ناجحان منفصلان؛ لا يستبدلان Firmware STM32 المسؤول عن توقيت TX والحماية.
+
+### بوابة العمل التالية — ترتيب التنفيذ
+
+1. توحيد قرار current-sense/fault interface في سجل واحد: INA293/COMP1 أو INA310A/FLT1؛ لا خليط بينهما.
+2. إعداد STM32G474 target build مستقل مع جميع المخارج معطلة افتراضياً، ثم بناء fault path وmaximum-on-time قبل أي TX pulse code.
+3. إنشاء مشروع KiCad فعلي وملفات schematic هرمية بعد قفل pinout وMPN/package/footprint والـpower sequencing.
+4. ربط نموذج TX بالحماية الفعلية المختارة، واستبدال/تأهيل نماذج TVS والـswitch/driver، ثم thermal/SOA والتفاوتات.
+5. استخراج BOM من مشروع CAD ومراجعة ERC/DRC؛ تبقى Gerbers والشراء معطلة حتى إغلاق المراجعة.
+6. اختبار محدود الطاقة وقياس زمن comparator→HRTIM→driver→MOSFET قبل السماح بإطلاق TX.
+
+**الحالة العامة لا تتغير إلى Build-Ready:** المخزون الفعلي صفر؛ لا توجد لوحة/ملف مصنع أو قياسات كهربائية؛ ولا تزال schematic وPCB وGerbers وBOM النهائية وSTM32 target firmware بوابات مفتوحة.
