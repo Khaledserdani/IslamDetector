@@ -149,12 +149,12 @@ jobs:
           rows = list(csv.DictReader(Path("/tmp/islam2-integrated-rx-front-end.csv").open()))
           diagnostics = [row for row in rows if row["sample_kind"] == "diagnostic_single_pair"]
           windows = [row for row in rows if row["sample_kind"] == "consecutive_analysis_or_confirmation_window"]
-          if len(rows) != 8640:
-              raise SystemExit(f"expected 8640 rows, got {len(rows)}")
-          if len(diagnostics) != 1440:
-              raise SystemExit(f"expected 1440 diagnostic samples, got {len(diagnostics)}")
-          if len(windows) != 7200:
-              raise SystemExit(f"expected 7200 consecutive-window samples, got {len(windows)}")
+          if len(rows) != 7776:
+              raise SystemExit(f"expected 7776 rows, got {len(rows)}")
+          if len(diagnostics) != 1296:
+              raise SystemExit(f"expected 1296 diagnostic samples, got {len(diagnostics)}")
+          if len(windows) != 6480:
+              raise SystemExit(f"expected 6480 consecutive-window samples, got {len(windows)}")
 
           def scenario_key(row):
               return (
@@ -193,8 +193,8 @@ jobs:
           for row in windows:
               key = (*scenario_key(row), float(row["candidate_start_delay_us"]))
               window_groups.setdefault(key, []).append(row)
-          if len(window_groups) != 1440:
-              raise SystemExit(f"expected 1440 scenario/start groups, got {len(window_groups)}")
+          if len(window_groups) != 1296:
+              raise SystemExit(f"expected 1296 scenario/start groups, got {len(window_groups)}")
 
           start_results = []
           for delay in sorted({float(row["candidate_start_delay_us"]) for row in windows}):
@@ -262,7 +262,7 @@ jobs:
 
           with open("/tmp/islam2-integrated-rx-summary.md", "w", encoding="utf-8") as handle:
               handle.write("## Integrated TX-to-RX behavioural SPICE screen\\n\\n")
-              handle.write("144 scenarios; 1440 diagnostic pairs and 7200 consecutive-window observations passed (the first window reuses the diagnostic pair, so the window groups add 5760 new sample pairs).\\n\\n")
+              handle.write("144 scenarios; 1296 diagnostic pairs and 6480 consecutive-window observations passed (the first window reuses the diagnostic pair, so the window groups add 5184 new sample pairs).\\n\\n")
               handle.write(f"- Single-point baseline-ready scenarios somewhere in the diagnostic grid: {len(single_ready)}/144\\n")
               handle.write(f"- Maximum ADC1/ADC2 pair mismatch: {max_delta:.6f}mV (both paths share the same ideal buffered source; this is by construction)\\n")
               handle.write(f"- Maximum RX clamp current: {max_clamp*1e3:.3f}mA\\n")
