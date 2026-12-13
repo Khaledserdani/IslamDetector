@@ -105,7 +105,7 @@ The automated workflow writes CSV and Markdown outputs to the GitHub Actions sum
 
 | المرشح | ما هو منشور | ما الذي يمنع اعتماده |
 |---|---|---|
-| TI TLV3201 | tPD max يصل 55ns في شروط الاختبار المنشورة؛ VOS max يصل 4mV عبر الحرارة عند VCM=VCC/2 | common-mode شنتنا منخفض الجانب قريب من الأرض، وليس شرط منتصف التغذية. لا يجوز نقل حد VOS إلى هذه النقطة دون ضمان أو تحييز محسوب مثبت |
+| TI TLV3201 | VOS max ±4mV across −40°C to +125°C at VCM=VCC/2; tPD max 55ns at 20mV step overdrive and 15pF across operating temperature; hysteresis 1.2mV typical only | The INA296A2 REF pins can shift its output so the trip crossing is at VCC/2; however, reference accuracy, INA296 dynamic settling max, and a guaranteed comparator hysteresis maximum remain unresolved |
 | ADI LTC6752 | tPD max بضع نانوثوانٍ حسب نسخة التغذية/الظروف | VOS يصل إلى عدة mV؛ قد يترجم إلى خطأ تيار كبير على shunt منخفض القيمة. السرعة وحدها لا تحسم |
 | TI INA300 | current-sense comparator بمدى common-mode يبدأ من 0V، ويتيح 10/50/100µs response windows | نافذة 10µs كحد سريع اختياري لا تناسب مبدأ الحماية السريعة المطلوب لنبضة PI |
 | TI INA293A1 | مضخم current-sense بدقة offset معروفة تحت شروط الداتا شيت، وعرض نطاق نموذجي مرتفع | لا توجد قيمة maximum propagation/settling تغلق زمن استجابة سلسلة الشنت إلى المقارن عند شكل موجة التطبيق |
@@ -150,3 +150,47 @@ MOSFET_GATE = GATE_ENABLE AND HRTIM_PWM
 - ADI LTC6752: https://www.analog.com/media/en/technical-documentation/data-sheets/6752fc.pdf
 
 **الحالة:** لا يوجد comparator أو amplifier أو shunt أو trip setpoint معتمد للشراء. كل الأرقام في هذا الملف لأغراض المقارنة فقط، ولا تمنح تصريحاً بتشغيل TX.
+
+
+## تحديث ترشيح جديد — INA296A2 مع مقارن خارجي (2026-12-13)
+
+تمت إضافة الدراسة التفصيلية:
+`hardware/ISLAM2_INA296A2_TLV320X_CURRENT_TRIP_SCREEN_REV_B_2026-12-13.md`
+
+والحساب القابل لإعادة التشغيل:
+- `simulation/current_limit/screen_ina296a_tlv320x.py`
+- `simulation/current_limit/test_screen_ina296a_tlv320x.py`
+
+### لماذا تغير تقييم TLV3201؟
+يمكن استخدام مداخل REF1/REF2 في INA296A2 لتغيير baseline للخرج. في مثال 20mΩ وكسب20 وعتبة تحليلية4.60A، يكون خرج INA عند العتبة2.50V إذا كان REF1=REF2≈0.660V. وعليه يمكن وضع مدخلي TLV3201 عند VCC/2 في لحظة العتبة، وهي نفس نقطة common-mode التي يذكر عندها جدول TI أقصى offset ±4mV. هذا يعالج عدم تطابق شرط VCM السابق في المثال النظري، لكن لا يغلق شبكة المراجع أو ضوضاءها أو startup.
+
+### تصحيح مهم من صورة جدول TI
+جدول TLV3201 SBOS561C يضع 1.2mV للهسترة في عمود **TYP**، وليس MAX. لذلك لا يجوز استخدام 1.2mV كحد أقصى مضمون. زمن55ns MAX يخص صف درجة الحرارة من −40 إلى125°C، لكن test stimulus في الصفوف التفصيلية هو overdrive step قدره20mV وحمل15pF؛ لا ينطبق مباشرة على ramp بطيء قبل بلوغ overdrive.
+
+### TLV3511 مقارنة ثانية
+جدول TLV3511/TLV3512 SNOSDJ9B يعطي:
+- offset max±6mV على −40 إلى125°C عند VCM=VS/2؛
+- hysteresis max3.5mV على المجال الحراري نفسه؛
+- POR يبقي الخرج منخفضاً حتى يبلغ مصدر التغذية عتبة POR الموجبة؛
+- max propagation 7ns عند overdrive50mV وعند25°C فقط. صف 10mV لا يعطي max، ولا يوجد في الجدول حد أقصى للزمن عبر كامل المجال الحراري عند شروط مماثلة.
+
+لذلك TLV3511 يعطي حالة بدء تشغيل موثقة وحداً أعلى للهسترة، لكن لا يغلق زمن المقارن الأسوأ عبر الحرارة.
+
+### الحساب التحليلي الأولي
+عند الشنت المرشح20mΩ وكسب INA296A2 يساوي20:
+- الحساسية0.400V/A.
+- مرجع INA النظري0.660V لكل REF pin لمركزة نقطة4.60A عند2.500V.
+- الخرج النظري عند5A يساوي2.660V.
+- عند5A يسقط الشنت100mV ويبدد0.5W لحظياً.
+- طاقة ثابتة عليا لحالة5A على100µs تساوي50µJ؛ هذا لا يختار package أو pulse rating.
+- المجموع الجزئي لحدود maximum المنشورة الداخلة في الحساب مع TLV3201 يقارب±12.542mA. لا يشمل هسترة قصوى غير منشورة أو دقة مراجع 0.660V/2.500V أو tolerance/TCR للشنت أو response maximum للمضخم أو كامل سلسلة الإطفاء.
+
+### النموذج الديناميكي
+في RL reference التحليلي12V/171.42µH/0.3817Ω:
+- زمن الوصول النظري إلى4.60A≈71.046µs؛
+- ميل التيار عندها≈59.761mA/µs؛
+- ميل جهد مدخل المقارن≈23.904mV/µs؛
+- يستغرق الارتفاع النظري≈0.837µs لتطوير20mV overdrive.
+- جمع0.837µs مع55ns (step condition) و1.5µs INA296 settling **typical** يعطي حوالى2.392µs كحساسية illustrative، وتياراً نموذجياً4.743A. لا يمثل bound ولا دليل safety.
+
+**القرار:** تقدم INA296A2 إلى قائمة مرشحي front-end للدراسة التالية. TLV3201 وTLV3511 بديلان مفتوحان. لم يتم اختيار أي قطعة أو شبكة مرجع أو shunt أو threshold، وTX يظل معطلاً.
