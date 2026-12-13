@@ -42,9 +42,11 @@ R_FLY N_FLY VCOIL {RCLAMP}
 .model D_FAST D(Is=1n Rs=0.1 N=1.5 Cjo=50p Tt=75n Bv=1200 Ibv=1m)
 
 * Three bidirectional TVS elements in series across the coil.
+* Zero-volt source exposes series-stack current for energy integration.
+V_TVS_SENSE DRAIN TVS_SENSE 0
 * Each generic element approximates VBR=41 V and dynamic resistance=0.457 ohm.
 * This is NOT a vendor SPICE model and does not guarantee voltage sharing.
-X_TVS1 DRAIN TVS_1 TVS_BI_GENERIC
+X_TVS1 TVS_SENSE TVS_1 TVS_BI_GENERIC
 X_TVS2 TVS_1 TVS_2 TVS_BI_GENERIC
 X_TVS3 TVS_2 VCOIL TVS_BI_GENERIC
 .subckt TVS_BI_GENERIC A K
@@ -62,7 +64,15 @@ D_K K MID DZ41
 .meas tran VDS_PEAK MAX V(D_SW)
 .meas tran V_COIL_PEAK MAX V(COIL_DIFF)
 .meas tran V_COIL_MIN MIN V(COIL_DIFF)
-.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) V(COIL_DIFF) I(L_TX)
+* Model-only clamp stress metrics; sign convention is positive dissipated energy.
+.meas tran E_TVS_STACK INTEG par('V(DRAIN,VCOIL)*I(V_TVS_SENSE)') FROM=0 TO=150u
+.meas tran P_TVS_STACK_PEAK MAX par('V(DRAIN,VCOIL)*I(V_TVS_SENSE)') FROM=0 TO=150u
+.meas tran E_RCLAMP INTEG par('V(N_FLY,VCOIL)*I(R_FLY)') FROM=0 TO=150u
+.meas tran P_RCLAMP_PEAK MAX par('V(N_FLY,VCOIL)*I(R_FLY)') FROM=0 TO=150u
+.meas tran V_TVS1_PEAK MAX V(DRAIN,TVS_1) FROM=0 TO=150u
+.meas tran V_TVS2_PEAK MAX V(TVS_1,TVS_2) FROM=0 TO=150u
+.meas tran V_TVS3_PEAK MAX V(TVS_2,VCOIL) FROM=0 TO=150u
+.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) V(COIL_DIFF) I(L_TX) I(V_TVS_SENSE)
 
 
 .end
