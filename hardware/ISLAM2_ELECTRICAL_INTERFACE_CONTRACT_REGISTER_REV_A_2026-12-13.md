@@ -129,3 +129,38 @@ A candidate can advance only with datasheet table/page references for all releva
 This register is not an electrical design. It intentionally has UNKNOWN values. It must not be used to fabricate a board, select a battery, set current or pulse duration, or enable TX.
 
 **Release status: NOT FOR FABRICATION / NOT FOR ENERGIZING TX.**
+
+
+## 8. Updated current-trip front-end candidate — INA296A2 + external comparator
+
+A new preliminary screen is recorded in:
+hardware/ISLAM2_INA296A2_TLV320X_CURRENT_TRIP_SCREEN_REV_B_2026-12-13.md
+
+Leading front-end candidate for further analysis:
+- INA296A2, gain20, reference-shifted output.
+- TLV3201 and TLV3511 remain comparator alternatives; neither is selected.
+- Illustrative 20mΩ shunt and 4.60A trip point are calculation inputs only, not approved values.
+
+The reference-shifted INA296 output can place the ideal trip crossing at the comparator half-supply common-mode test point. This improves the ideal DC bias condition but does not solve dynamic response or reference networks.
+
+### Evidence and unresolved interface terms
+
+- INA296A2 maximum input offset ±15µV; offset drift max ±150nV/°C; gain error max ±0.01%; gain error drift max ±1ppm/°C; A-version input-referred CMRR minimum 150dB over the stated common-mode and temperature range.
+- INA296A2 1.5µs output settling to 0.5% is in the TYP column for a 4V output step and 48V common-mode. It is not a guaranteed maximum at the low-side PI waveform.
+- INA296A2 reference rejection for A2/A3/A4/A5 has a specified maximum ±1.5µV/V over 0.5V to4.5V references. Proposed 0.660V is inside this range, but external reference tolerance, drift, noise, tracking and power-up remain unresolved.
+- TLV3201 maximum offset ±4mV applies at VCM=VCC/2 and temperature −40°C to125°C. The 1.2mV hysteresis entry is typical only, not a maximum.
+- TLV3201 maximum propagation 55ns is listed for a 20mV overdrive step and 15pF load over operating temperature. It is not guaranteed delay for a slowly ramping input before that overdrive is reached.
+- TLV3511 provides maximum offset ±6mV and maximum hysteresis 3.5mV over −40°C to125°C, and POR forces a known low output during power-up/down. Its listed 7ns maximum delay uses 50mV overdrive at 25°C only; the table does not give full-temperature maximum delay at that condition.
+
+### Mandatory next calculations
+
+1. Complete absolute and ratio tolerance of the 0.660V INA reference and 2.500V comparator reference, including tracking, startup and noise.
+2. Include INA296A2 output reference-divider accuracy/rejection, output swing and zero/negative transient conditions.
+3. Bound amplifier response and recovery at low common-mode and actual current-ramp waveform; typical settling must remain a typical reference.
+4. Decide whether comparator hysteresis can be externally defined with guaranteed tolerance or select a device with a complete guaranteed threshold window.
+5. Bound overdrive-dependent propagation for the real ramp, including filtering and output load.
+6. Add latch, dominant-off permission logic, gate-driver and MOSFET discharge maximums.
+7. Calculate shunt pulse energy, TCR, self-heating, ESR/ESL and Kelvin geometry; then update the threshold model.
+8. Keep TX blocked if any required term remains unknown.
+
+This candidate advances research but does not close TX-03, TX-04, TX-05, TX-06, TX-07 or TX-08.
