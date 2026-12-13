@@ -127,3 +127,61 @@ jobs:
               handle.write("\\nThis screen is not a full ADC settling proof; source impedance and amplifier settling must be measured/modelled in the final AFE.\\n")
           PY
           cat /tmp/islam2-adc-source-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run integrated TX-to-RX front-end SPICE sweep
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/rx_recovery/run_integrated_rx_frontend_spice.py \
+            --tx-template hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir \
+            --out /tmp/islam2-integrated-rx-front-end.csv
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path("/tmp/islam2-integrated-rx-front-end.csv").open()))
+          if len(rows) != 1008:
+              raise SystemExit(f"expected 1008 integrated RX sample pairs, got {len(rows)}")
+          scenarios = {
+              (
+                  row["switch_candidate"],
+                  row["node_capacitance"],
+                  row["switch_enable_holdoff_after_tx_us"],
+                  row["charge_injection_stress_multiplier"],
+                  row["charge_injection_polarity"],
+              )
+              for row in rows
+          }
+          if len(scenarios) != 144:
+              raise SystemExit(f"expected 144 integrated scenarios, got {len(scenarios)}")
+          max_delta = max(float(row["adc_pair_difference_mv"]) for row in rows)
+          max_clamp = max(float(row["rx_clamp_current_peak_a"]) for row in rows)
+          max_prot_error = max(
+              abs(float(row["rx_protected_max_v"]) - 2.0),
+              abs(float(row["rx_protected_min_v"]) - 1.3),
+          )
+          first_ready = [
+              float(row["first_half_lsb_baseline_ready_delay_us"])
+              for row in rows if row["first_half_lsb_baseline_ready_delay_us"]
+          ]
+          print(f"Integrated scenarios: {len(scenarios)}")
+          print(f"Simultaneous ADC sample pairs: {len(rows)}")
+          print(f"Maximum ADC1/ADC2 pair mismatch: {max_delta:.6f} mV")
+          print(f"Maximum RX clamp current: {max_clamp*1e3:.3f} mA")
+          print(f"Maximum protected-node distance outside 1.3–2.0V band: {max_prot_error:.6f} V")
+          print(f"Cases with half-LSB ready sample in tested delays: {len(first_ready)}/{len(scenarios)}")
+          if max_delta > 0.1:
+              raise SystemExit("ADC1/ADC2 simultaneous pair mismatch exceeded 0.1mV")
+          if max_clamp > 0.025:
+              raise SystemExit("RX clamp current exceeded 25mA model limit")
+          if max_prot_error > 0.05:
+              raise SystemExit("RX protected node exceeded clamp range by >50mV")
+          with open("/tmp/islam2-integrated-rx-summary.md", "w", encoding="utf-8") as handle:
+              handle.write("## Integrated TX-to-RX behavioral SPICE screen\\n\\n")
+              handle.write("144 switch/capacitance/holdoff/charge cases; 1008 simultaneous ADC1/ADC2 sample pairs passed.\\n\\n")
+              handle.write(f"- Maximum ADC1/ADC2 mismatch: {max_delta:.6f}mV\\n")
+              handle.write(f"- Maximum RX clamp current: {max_clamp*1e3:.3f}mA\\n")
+              handle.write(f"- Scenarios reaching half-LSB baseline within the tested sample delays: {len(first_ready)}/{len(scenarios)}\\n\\n")
+              handle.write("All protection, AFE and switch elements are generic behavioral surrogates. Results are not hardware qualification or approval.\\n")
+          PY
+          cat /tmp/islam2-integrated-rx-summary.md >> "$GITHUB_STEP_SUMMARY"
