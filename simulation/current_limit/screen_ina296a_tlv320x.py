@@ -168,7 +168,7 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
     }
 
     return {
-        "candidate": "INA296A2 gain 20 + TLV3201 external comparator",
+        "candidate": "INA296A2 gain 20 + external comparator alternatives (TLV3201, TLV3511, TLV3211)",
         "status": "CANDIDATE ONLY — NOT SELECTED / NOT FOR TX",
         "plant": asdict(plant),
         "inputs": asdict(inputs),
