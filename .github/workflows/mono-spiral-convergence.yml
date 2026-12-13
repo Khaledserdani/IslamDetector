@@ -3,6 +3,7 @@ name: ISLAM LAB Mono Spiral disk surrogate convergence
 on:
   push:
     branches:
+      - hardware/islam-nextgen-final-platform
       - feature/islam-lab-searchcoil-redesign
       - feature/islam-free-agent-foundation
     paths:

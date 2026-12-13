@@ -14,8 +14,8 @@ from typing import Iterable
 @dataclass(frozen=True)
 class Coil:
     # Nominal placeholders only: replace with geometry-specific or measured R/L.
-    resistance_ohm: float = 0.3831
-    inductance_h: float = 175.8e-6
+    resistance_ohm: float = 0.37898
+    inductance_h: float = 163.53e-6
 
 
 @dataclass(frozen=True)

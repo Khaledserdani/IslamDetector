@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - main
+      - hardware/islam-nextgen-final-platform
       - feature/islam-nightly-durable-queue
       - feature/islam-free-agent-phone-only-v6
     paths:

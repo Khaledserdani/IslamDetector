@@ -1,6 +1,11 @@
 name: ISLAM LAB coupled PI pulse engine verification
 
 on:
+  push:
+    branches: [ hardware/islam-nextgen-final-platform ]
+    paths:
+      - '.github/workflows/pulse-engine.yml'
+      - 'simulation/dd3d/**'
   pull_request:
     branches: [ main ]
     paths:

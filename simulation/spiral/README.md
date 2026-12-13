@@ -7,7 +7,7 @@ python -m unittest -v
 ```
 
 The reference winding is a 13-turn continuous square spiral with 350 mm
-outer side, 1.20 mm centre-to-centre pitch and 0.60 mm wire. The geometry
+outer side, 1.50 mm centre-to-centre pitch and 1.00 mm bare copper wire. The geometry
 model includes the 12 radial inter-turn transitions. It calculates the
 idealized copper path length, 20 C copper resistance estimate, and a
 magnetostatic Biot-Savart field estimate.
@@ -59,24 +59,24 @@ documented synthetic fixtures. See
 `docs/science/MONO_SPIRAL_DISK_SURROGATE_CONVERGENCE_AR.md` and
 `docs/science/MONO_SPIRAL_CONTINUOUS_PATH_AUDIT_AR.md`.
 
-The disk transient model's default coil inductance (175.8 uH) is a provisional
-simulation input, not a measured or independently validated property. Its
-1.0641 ohm winding resistance is a 20 C geometry-based copper estimate.
+The disk transient model's active-geometry coil inductance (163.53 uH) is a provisional
+Mohan current-sheet simulation input, not a measured or independently validated property. Its
+0.37898 ohm winding resistance is the 20 C geometry-based copper estimate for the 1.00 mm / 1.50 mm winding.
 Likewise, the 12 V / 200 us pulse and 20 ohm clamp are software fixtures,
 not approved hardware specifications. Do not use these defaults for power
 stage selection or safety calculations; see the Arabic science audit.
 
 The geometry model also exposes two independent first-order planar-spiral
 inductance estimates from Mohan et al. (current-sheet and modified Wheeler).
-For the current 350 mm / 13-turn geometry they differ by roughly 15%, so
-175.8 uH remains a provisional input rather than a validated coil property.
+For the active 350 mm / 13-turn / 1.50 mm pitch geometry they differ by roughly 12.2% (163.53 uH current-sheet versus 143.58 uH modified Wheeler), so
+163.53 uH remains a provisional input rather than a validated coil property.
 The published expressions were benchmarked on much smaller planar inductors;
 a Greenhouse/path-specific calculation and eventual LCR measurement remain
 necessary before power-stage design.
 
 ## Greenhouse path-specific inductance estimate
 
-The production reference implementation now exists in `greenhouse_inductance.py`. For the nominal 13-turn, 350 mm square, 1.20 mm pitch, 0.60 mm round-wire path it merges the 12 radial connectors into 52 physical straight sections while preserving the 17.4512 m copper path. The reference 4x16 cross-section quadrature gives a diagnostic partial quasi-static inductance of approximately 172.067221 µH: self terms 24.307039 µH, positive mutual terms +84.474332 µH and negative mutual terms -10.594241 µH before the required factor of two. This reproduces the independent numerical audit and is covered by unit tests.
+The production reference implementation now exists in `greenhouse_inductance.py`. For the historical 13-turn, 350 mm square, 1.20 mm pitch, 0.60 mm round-wire path it merges the 12 radial connectors into 52 physical straight sections while preserving the 17.4512 m copper path. This 172.067221 µH result is historical only and must not be used for the active 1.00 mm / 1.50 mm coil. The active geometry requires a separate Greenhouse rerun. The historical reference 4x16 cross-section quadrature gives a diagnostic partial quasi-static inductance of approximately 172.067221 µH: self terms 24.307039 µH, positive mutual terms +84.474332 µH and negative mutual terms -10.594241 µH before the required factor of two. This reproduces the independent numerical audit and is covered by unit tests.
 
 This number is not a measured terminal inductance and is not a final PI-frequency effective inductance. It assumes uniform DC current density, ideal sharp corners, and excludes external leads/return path, skin effect, proximity effect and nearby conductive structures. The Greenhouse runner tests cross-section quadrature convergence; a physical LCR measurement with documented fixture/lead geometry remains required before changing the transient model's provisional Coil default or selecting power components.
 

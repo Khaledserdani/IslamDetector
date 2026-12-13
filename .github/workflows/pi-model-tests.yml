@@ -8,6 +8,8 @@ on:
       - "tools/test_pi_coil_geometry.py"
       - "tools/current_trip_error_budget.py"
       - "tools/test_current_trip_error_budget.py"
+      - "simulation/current_limit/screen_ina296a_tlv320x.py"
+      - "simulation/current_limit/test_screen_ina296a_tlv320x.py"
       - ".github/workflows/pi-model-tests.yml"
   push:
     branches:
@@ -19,6 +21,8 @@ on:
       - "tools/test_pi_coil_geometry.py"
       - "tools/current_trip_error_budget.py"
       - "tools/test_current_trip_error_budget.py"
+      - "simulation/current_limit/screen_ina296a_tlv320x.py"
+      - "simulation/current_limit/test_screen_ina296a_tlv320x.py"
       - ".github/workflows/pi-model-tests.yml"
 
 jobs:
@@ -42,3 +46,21 @@ jobs:
           set -euo pipefail
           python3 --version
           python3 -m unittest discover -s tools -p 'test_*.py' -v
+      - name: Run INA296 current-trip candidate screen and tests
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile simulation/current_limit/screen_ina296a_tlv320x.py simulation/current_limit/test_screen_ina296a_tlv320x.py
+          python3 simulation/current_limit/screen_ina296a_tlv320x.py --self-test --out-dir "$RUNNER_TEMP/islam2-ina296-screen"
+          python3 -m unittest discover -s simulation/current_limit -p 'test_screen_ina296a_tlv320x.py' -v
+          REPORT_PATH="$RUNNER_TEMP/islam2-ina296-screen/screen.json" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = Path(os.environ["REPORT_PATH"])
+          data = json.loads(report.read_text(encoding="utf-8"))
+          if not data["closure_result"].startswith("INCOMPLETE — NO SAFETY PASS"):
+              raise SystemExit("Candidate screen must remain explicitly unqualified.")
+          print("PASS: candidate remains explicitly unqualified.")
+          PY

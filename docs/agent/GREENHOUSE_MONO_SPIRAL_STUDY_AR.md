@@ -1,3 +1,5 @@
+> **Historical baseline only:** this study uses the older 0.60 mm wire / 1.20 mm pitch geometry. The active design is 1.00 mm bare copper / 1.50 mm pitch; do not use the numerical results below as its coil parameters. See `hardware/ISLAM_NEXTGEN_COIL_1MM_INTEGRATION_DECISION_AR.md` and the active-geometry Greenhouse rerun.
+
 # دراسة محاثة ملف Mono Spiral بطريقة Greenhouse
 
 الحالة: دراسة منهجية أولية؛ لم تُعتمد قيمة محاثة جديدة ولم تُغيّر قيم Coil الافتراضية.

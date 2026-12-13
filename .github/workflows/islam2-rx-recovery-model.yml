@@ -1,0 +1,287 @@
+name: ISLAM 2 RX recovery timing model
+
+on:
+  push:
+    branches: [ hardware/islam-nextgen-final-platform ]
+    paths:
+      - 'simulation/rx_recovery/**'
+      - 'hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir'
+      - '.github/workflows/islam2-rx-recovery-model.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'simulation/rx_recovery/**'
+      - '.github/workflows/islam2-rx-recovery-model.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: islam2-rx-recovery-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  rx-recovery-budget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Fetch exact source revision without third-party actions
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+
+      - name: Run RX recovery budget unit tests
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 --version
+          python3 -m unittest discover -s simulation/rx_recovery -p 'test_*.py' -v
+
+      - name: Generate the conditional 720-case RX timing sweep
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/rx_recovery/rx_recovery_budget.py --out /tmp/islam2-rx-recovery-budget.csv
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path("/tmp/islam2-rx-recovery-budget.csv").open()))
+          if len(rows) != 720:
+              raise SystemExit(f"expected 720 model cases, got {len(rows)}")
+          def bounds(key):
+              values = [float(row[key]) for row in rows]
+              return min(values), max(values)
+          keys = (
+              "flyback_decay_us",
+              "first_valid_pair_complete_us",
+              "four_analysis_windows_complete_us",
+              "five_windows_including_user_confirmation_complete_us",
+          )
+          print(f"Validated model case count: {len(rows)}")
+          for key in keys:
+              low, high = bounds(key)
+              print(f"{key}: {low:.6f} .. {high:.6f} us")
+          with open("/tmp/islam2-rx-recovery-summary.md", "w", encoding="utf-8") as handle:
+              handle.write("## ISLAM 2 RX recovery conditional timing sweep\n\n")
+              handle.write("720 sensitivity cases passed. These are conditional estimates, not approved delays or hardware evidence.\n\n")
+              for key in keys:
+                  low, high = bounds(key)
+                  handle.write(f"- `{key}`: {low:.3f}–{high:.3f} µs\n")
+          PY
+          cat /tmp/islam2-rx-recovery-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run RX switch charge-injection sensitivity sweep
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/rx_recovery/switch_charge_injection_budget.py --out /tmp/islam2-switch-charge-budget.csv
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path("/tmp/islam2-switch-charge-budget.csv").open()))
+          if len(rows) != 72:
+              raise SystemExit(f"expected 72 switch cases, got {len(rows)}")
+          waits = [float(row["settle_to_half_lsb_us"]) for row in rows]
+          steps = [float(row["initial_step_mv"]) for row in rows]
+          print(f"Switch charge cases: {len(rows)}")
+          print(f"Initial step: {min(steps):.6f} .. {max(steps):.6f} mV")
+          print(f"Settle to 0.5 LSB: {min(waits):.6f} .. {max(waits):.6f} us")
+          with open("/tmp/islam2-switch-charge-summary.md", "w", encoding="utf-8") as handle:
+              handle.write("## ISLAM 2 RX switch charge-injection model\\n\\n")
+              handle.write("72 sensitivity cases passed. Charge-injection values are typical datasheet anchors; node R and C are assumptions.\\n\\n")
+              handle.write(f"- Initial voltage step: {min(steps):.3f}–{max(steps):.3f} mV\\n")
+              handle.write(f"- RC settling to half LSB: {min(waits):.3f}–{max(waits):.3f} µs\\n")
+          PY
+          cat /tmp/islam2-switch-charge-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run STM32G474 ADC source-impedance budget
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/rx_recovery/adc_source_impedance_budget.py --out /tmp/islam2-adc-source-impedance.csv
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path("/tmp/islam2-adc-source-impedance.csv").open()))
+          if len(rows) != 112:
+              raise SystemExit(f"expected 112 ADC source-budget cases, got {len(rows)}")
+          sample = [row for row in rows if float(row["sampling_cycles"]) == 12.5 and float(row["external_series_resistor_ohm"]) == 0]
+          print("12.5-cycle source-budget cases:")
+          for row in sample:
+              print(f"{row['switch_candidate']}: RAIN max {row['datasheet_fast_channel_rain_max_ohm_at_60mhz']} ohm; switch RON max {row['switch_ron_max_ohm']} ohm; remaining {row['remaining_budget_for_amplifier_and_layout_ohm']} ohm")
+          with open("/tmp/islam2-adc-source-summary.md", "w", encoding="utf-8") as handle:
+              handle.write("## STM32G474 ADC fast-channel source-impedance screen\\n\\n")
+              handle.write("112 screening cases passed against DS12288 Rev 6 Table 67. At 12.5 sample cycles, the published 60MHz RAIN max is 680Ω for fast channels.\\n\\n")
+              for row in sample:
+                  handle.write(f"- {row['switch_candidate']}: max RON {row['switch_ron_max_ohm']}Ω; remaining budget before amplifier and PCB {row['remaining_budget_for_amplifier_and_layout_ohm']}Ω.\\n")
+              handle.write("\\nThis screen is not a full ADC settling proof; source impedance and amplifier settling must be measured/modelled in the final AFE.\\n")
+          PY
+          cat /tmp/islam2-adc-source-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install ngspice for the integrated RX deck
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y ngspice
+          ngspice --version | head -n 2
+
+      - name: Run integrated TX-to-RX front-end SPICE sweep
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/rx_recovery/run_integrated_rx_frontend_spice.py \
+            --tx-template hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir \
+            --out /tmp/islam2-integrated-rx-front-end.csv
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path("/tmp/islam2-integrated-rx-front-end.csv").open()))
+          diagnostics = [row for row in rows if row["sample_kind"] == "diagnostic_single_pair"]
+          windows = [row for row in rows if row["sample_kind"] == "consecutive_analysis_or_confirmation_window"]
+          if len(rows) != 7776:
+              raise SystemExit(f"expected 7776 rows, got {len(rows)}")
+          if len(diagnostics) != 1296:
+              raise SystemExit(f"expected 1296 diagnostic samples, got {len(diagnostics)}")
+          if len(windows) != 6480:
+              raise SystemExit(f"expected 6480 consecutive-window samples, got {len(windows)}")
+
+          def scenario_key(row):
+              return (
+                  row["switch_candidate"],
+                  row["node_capacitance"],
+                  row["switch_enable_holdoff_after_tx_us"],
+                  row["charge_injection_stress_multiplier"],
+                  row["charge_injection_polarity"],
+              )
+
+          scenarios = {scenario_key(row) for row in diagnostics}
+          if len(scenarios) != 144:
+              raise SystemExit(f"expected 144 integrated scenarios, got {len(scenarios)}")
+
+          max_delta = max(float(row["adc_pair_difference_mv"]) for row in rows)
+          max_clamp = max(float(row["rx_clamp_current_peak_a"]) for row in rows)
+          max_prot_error = max(
+              0.0,
+              max(float(row["rx_protected_max_v"]) for row in rows) - 2.0,
+              1.3 - min(float(row["rx_protected_min_v"]) for row in rows),
+          )
+          if max_delta > 0.1:
+              raise SystemExit("ADC1/ADC2 pair mismatch exceeded 0.1mV")
+          if max_clamp > 0.025:
+              raise SystemExit("RX clamp current exceeded 25mA model limit")
+          if max_prot_error > 0.05:
+              raise SystemExit("RX protected node exceeded nominal clamp window by >50mV")
+
+          single_ready = {
+              scenario_key(row)
+              for row in diagnostics
+              if row["first_single_sample_ready_delay_us"]
+          }
+
+          window_groups = {}
+          for row in windows:
+              key = (*scenario_key(row), float(row["candidate_start_delay_us"]))
+              window_groups.setdefault(key, []).append(row)
+          if len(window_groups) != 1296:
+              raise SystemExit(f"expected 1296 scenario/start groups, got {len(window_groups)}")
+
+          start_results = []
+          for delay in sorted({float(row["candidate_start_delay_us"]) for row in windows}):
+              groups_at_start = [
+                  group for key, group in window_groups.items() if key[-1] == delay
+              ]
+              ready4 = 0
+              ready5 = 0
+              error_values = []
+              for group in groups_at_start:
+                  ordered = sorted(group, key=lambda row: int(float(row["window_index"])))
+                  if len(ordered) != 5:
+                      raise SystemExit(f"incomplete window group at {delay:g}us")
+                  flags = [float(row["within_half_lsb"]) > 0.5 for row in ordered]
+                  ready4 += int(all(flags[:4]))
+                  ready5 += int(all(flags))
+                  error_values.extend(
+                      max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"])))
+                      for row in ordered
+                  )
+              start_results.append((delay, ready4, ready5, max(error_values)))
+              print(
+                  f"Start {delay:g}us: four-window-ready={ready4}/144 "
+                  f"five-window-ready={ready5}/144 worst-sample-error={max(error_values):.6f}mV"
+              )
+
+          node_results = []
+          for node_cap in sorted({row["node_capacitance"] for row in windows}):
+              for delay in sorted({float(row["candidate_start_delay_us"]) for row in windows}):
+                  selected = [
+                      (key, group) for key, group in window_groups.items()
+                      if key[1] == node_cap and key[-1] == delay
+                  ]
+                  ready4 = 0
+                  ready5 = 0
+                  worst = 0.0
+                  for _, group in selected:
+                      ordered = sorted(group, key=lambda row: int(float(row["window_index"])))
+                      flags = [float(row["within_half_lsb"]) > 0.5 for row in ordered]
+                      ready4 += int(all(flags[:4]))
+                      ready5 += int(all(flags))
+                      worst = max(
+                          worst,
+                          max(
+                              max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"])))
+                              for row in ordered
+                          ),
+                      )
+                  node_results.append((node_cap, delay, ready4, ready5, worst))
+                  print(
+                      f"Node C={node_cap} start={delay:g}us: "
+                      f"4-window={ready4}/48 5-window={ready5}/48 worst={worst:.6f}mV"
+                  )
+
+          diagnostic_results = []
+          for delay in sorted({float(row["sample_delay_after_switch_us"]) for row in diagnostics}):
+              subset = [row for row in diagnostics if float(row["sample_delay_after_switch_us"]) == delay]
+              worst_adc = max(
+                  max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"])))
+                  for row in subset
+              )
+              coil_tail = max(abs(float(row["coil_differential_voltage_at_sample_v"])) for row in subset)
+              protected_error = max(abs(float(row["rx_protected_voltage_at_sample_v"]) - 1.65) for row in subset)
+              diagnostic_results.append((delay, worst_adc, coil_tail, protected_error))
+
+          with open("/tmp/islam2-integrated-rx-summary.md", "w", encoding="utf-8") as handle:
+              handle.write("## Integrated TX-to-RX behavioural SPICE screen\\n\\n")
+              handle.write("144 scenarios; 1296 diagnostic pairs and 6480 consecutive-window observations passed (the first window reuses the diagnostic pair, so the window groups add 5184 new sample pairs).\\n\\n")
+              handle.write(f"- Single-point baseline-ready scenarios somewhere in the diagnostic grid: {len(single_ready)}/144\\n")
+              handle.write(f"- Maximum ADC1/ADC2 pair mismatch: {max_delta:.6f}mV (both paths share the same ideal buffered source; this is by construction)\\n")
+              handle.write(f"- Maximum RX clamp current: {max_clamp*1e3:.3f}mA\\n")
+              handle.write(f"- Maximum protected-node excursion outside nominal clamp window: {max_prot_error*1e3:.3f}mV\\n\\n")
+              handle.write("### Single-pair diagnostic tail\\n\\n")
+              handle.write("| Delay after switch enable | Worst ADC baseline error | Max coil differential tail | Max protected-node error |\\n|---:|---:|---:|---:|\\n")
+              for delay, adc_error, coil_tail, protected_error in diagnostic_results:
+                  handle.write(f"| {delay:g}µs | {adc_error:.6f}mV | {coil_tail*1e3:.3f}mV | {protected_error*1e3:.3f}mV |\\n")
+              handle.write("\\n### Sustained readiness across consecutive windows\\n\\n")
+              handle.write("| Candidate start | Four analysis windows ready | Five windows incl. confirmation ready | Worst sample error |\\n|---:|---:|---:|---:|\\n")
+              for delay, ready4, ready5, worst in start_results:
+                  handle.write(f"| {delay:g}µs | {ready4}/144 | {ready5}/144 | {worst:.6f}mV |\\n")
+              handle.write("\\n### Readiness by assumed RX node capacitance\\n\\n")
+              handle.write("| Node C | Candidate start | Four-window ready | Five-window ready | Worst sample error |\\n|---:|---:|---:|---:|---:|\\n")
+              for node_cap, delay, ready4, ready5, worst in node_results:
+                  handle.write(f"| {node_cap} | {delay:g}µs | {ready4}/48 | {ready5}/48 | {worst:.6f}mV |\\n")
+              handle.write("\\nFour-window readiness requires all four automatic analysis pairs to satisfy half-LSB. Five-window readiness additionally requires the confirmation pair to satisfy half-LSB. Both are still behavioural results, not firmware timing limits or hardware evidence.\\n")
+              handle.write("ADC1 and ADC2 intentionally share one ideal source in this version, so zero channel mismatch is not a channel-matching qualification.\\n")
+              handle.write("All RX clamp, switch, AFE and buffer elements are behavioural surrogates, not vendor macromodels.\\n")
+          PY
+          cat /tmp/islam2-integrated-rx-summary.md >> "$GITHUB_STEP_SUMMARY"

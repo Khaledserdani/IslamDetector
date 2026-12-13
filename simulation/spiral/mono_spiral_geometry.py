@@ -21,7 +21,7 @@ Segment3 = tuple[Point3, Point3]
 class MonoSpiral:
     outer_side_m: float = 0.350
     turns: int = 13
-    pitch_m: float = 0.0012
+    pitch_m: float = 0.0015
     # Current design candidate: bare copper diameter, not insulated OD.
     wire_diameter_m: float = 0.0010
     # Unknown until the actual enamel/insulation specification is selected.

@@ -22,6 +22,7 @@ on:
       - '.github/workflows/islam-free-agent-apk.yml'
   push:
     branches:
+      - hardware/islam-nextgen-final-platform
       - feature/islam-free-agent-schedule-labs
       - feature/islam-free-agent-foundation
       - feature/islam-free-agent-github

@@ -101,3 +101,22 @@ https://www.st.com/resource/en/datasheet/stm32g474re.pdf
 - COMP1_INM = DAC3_CH1 داخلياً، وخرج COMP1 إلى HRTIM Fault4 داخلياً.
 
 هذا التوزيع يزيل ازدواج وظيفة PA1. تبقى جدولة ADC3، ممانعة مصدر الشنت، وضجيج القياس بحاجة اختبار قبل PCB. لا يتغير مبدأ الحماية: COMP1→HRTIM Fault4 يوقف TX عتادياً ولا ينتظر ADC أو firmware.
+
+
+## 10. تحديث مسار دخل COMP1 بعد دراسة INA293A1 — 2026-12-12
+
+يظل المسار الداخلي COMP1 → HRTIM Fault4 كما هو. لكن مصدر إشارة COMP1_INP المقترح تغيّر من shunt مباشرة إلى خرج مضخم قياس خارجي:
+
+- Kelvin shunt (مرشح 20mΩ) → INA293A1 IN+ / IN−.
+- INA293A1 gain20 → OUT إلى PB1 / COMP1_INP.
+- COMP1_INM يبقى DAC3_CH1 الداخلي.
+- COMP1 output يبقى إلى HRTIM Fault4 الداخلي.
+- PB1 / ADC3_IN1 يمكن استخدامه للـtelemetry في تحويل منفصل بعد اختبار أثر ADC sample loading.
+- PA1 يبقى قناة ADC2_IN2 المتزامنة للـRX ولا يعاد استخدامه للتيار.
+
+هذا التحديث **يحل محل التوصيل المباشر للشنت على PB1** في الأقسام السابقة. يجب ألا يتضمن PCB النسخة الجديدة مساراً مباشراً من shunt إلى PB1 يتجاوز INA293A1.
+
+الهدف من gain20 هو تحويل 100mV على shunt20mΩ عند5A إلى قرابة2V قبل COMP1؛ فتُخفض إزاحة COMP1 المكافئة input-referred بمقدار الكسب النظري. أرقام ميزانية الأخطاء والقيود محفوظة في:
+`hardware/ISLAM2_CURRENT_LIMIT_COMPARATOR_REVIEW_2026-12-12_AR.md`.
+
+لا تزال قيمة الشنت، تغذية INA293A1، مرشح الدخل، pin-level footprint، الاستجابة الديناميكية، والـfault latch بحاجة schematic ومحاكاة/قياس. لا توجد قطع مشتراة ولا اختبار عتادي.
