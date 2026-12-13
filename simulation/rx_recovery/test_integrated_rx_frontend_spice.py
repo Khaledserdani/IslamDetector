@@ -44,7 +44,8 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             self.assertIn(f".meas tran ADC1_SAMPLE_{idx}", appendix)
             self.assertIn(f".meas tran ADC2_SAMPLE_{idx}", appendix)
         self.assertIn("S_RX_ISOLATE", appendix)
-        self.assertIn("B_RX_CLAMP", appendix)
+        self.assertIn("D_RX_CLAMP_HI", appendix)
+        self.assertIn("D_RX_CLAMP_LO", appendix)
         self.assertIn("I_RX_CHARGE", appendix)
 
     def test_negative_charge_injection_polarity_is_encoded(self):
@@ -75,7 +76,7 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             1.0,
         )
         self.assertIn(".tran 10n 160u 0 10n", deck)
-        self.assertIn("B_RX_CLAMP", deck)
+        self.assertIn("D_RX_CLAMP_HI", deck)
         self.assertLess(deck.index("B_RX_CLAMP"), deck.rindex(".end"))
         self.assertEqual(len(measures), 7)
 
