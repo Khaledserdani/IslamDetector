@@ -12,7 +12,7 @@ from run_integrated_rx_frontend_spice import (
 
 
 class IntegratedRxFrontendTests(unittest.TestCase):
-    def test_144_scenario_combinations_and_7_sample_pairs(self):
+    def test_144_scenario_combinations_and_10_sample_pairs(self):
         count = (
             len(SWITCH_CANDIDATES)
             * 3  # node capacitances
