@@ -1,0 +1,79 @@
+name: ISLAM 2 RX recovery timing model
+
+on:
+  push:
+    branches: [ engineering/islam2-tx-spice-ci-validation ]
+    paths:
+      - 'simulation/rx_recovery/**'
+      - '.github/workflows/islam2-rx-recovery-model.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'simulation/rx_recovery/**'
+      - '.github/workflows/islam2-rx-recovery-model.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: islam2-rx-recovery-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  rx-recovery-budget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch exact source revision without third-party actions
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+
+      - name: Run RX recovery budget unit tests
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 --version
+          python3 -m unittest discover -s simulation/rx_recovery -p 'test_*.py' -v
+
+      - name: Generate the conditional 720-case RX timing sweep
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/rx_recovery/rx_recovery_budget.py --out /tmp/islam2-rx-recovery-budget.csv
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path("/tmp/islam2-rx-recovery-budget.csv").open()))
+          if len(rows) != 720:
+              raise SystemExit(f"expected 720 model cases, got {len(rows)}")
+          def bounds(key):
+              values = [float(row[key]) for row in rows]
+              return min(values), max(values)
+          keys = (
+              "flyback_decay_us",
+              "first_valid_pair_complete_us",
+              "four_analysis_windows_complete_us",
+              "five_windows_including_user_confirmation_complete_us",
+          )
+          print(f"Validated model case count: {len(rows)}")
+          for key in keys:
+              low, high = bounds(key)
+              print(f"{key}: {low:.6f} .. {high:.6f} us")
+          with open("/tmp/islam2-rx-recovery-summary.md", "w", encoding="utf-8") as handle:
+              handle.write("## ISLAM 2 RX recovery conditional timing sweep\n\n")
+              handle.write("720 sensitivity cases passed. These are conditional estimates, not approved delays or hardware evidence.\n\n")
+              for key in keys:
+                  low, high = bounds(key)
+                  handle.write(f"- `{key}`: {low:.3f}–{high:.3f} µs\n")
+          PY
+          cat /tmp/islam2-rx-recovery-summary.md >> "$GITHUB_STEP_SUMMARY"
