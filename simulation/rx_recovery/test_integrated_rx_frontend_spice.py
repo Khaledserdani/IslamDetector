@@ -47,6 +47,10 @@ class IntegratedRxFrontendTests(unittest.TestCase):
         self.assertIn("D_RX_CLAMP_HI", appendix)
         self.assertIn("D_RX_CLAMP_LO", appendix)
         self.assertIn(".model D_RX_CLAMP D(Is=1p", appendix)
+        self.assertIn(".meas tran COIL_DIFF_AT_0", appendix)
+        self.assertIn(".meas tran RX_PROTECTED_AT_0", appendix)
+        self.assertIn(".meas tran AFE_INPUT_AT_0", appendix)
+        self.assertEqual(len(measurements[0]), 8)
         self.assertIn("I_RX_CHARGE", appendix)
 
     def test_negative_charge_injection_polarity_is_encoded(self):
