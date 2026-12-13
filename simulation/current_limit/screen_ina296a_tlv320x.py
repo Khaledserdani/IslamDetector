@@ -323,7 +323,7 @@ def render_markdown(result: dict[str, object]) -> str:
         "## Normalized INA296 gain/shunt trade study",
         "| Variant | Gain | Analytical shunt (mΩ) | 5A shunt loss (W) | Partial maximum threshold error (mA) | 100mV OD + 50ns RL current (A) |",
         "|---|---:|---:|---:|---:|---:|",
-        *[f"| {row['variant']} | {row['gain_vv']:.0f} | {row['shunt_ohm_analytical']*1e3:.3f} | {row['shunt_power_at_ceiling_w']:.3f} | {row['partial_max_threshold_error_a_excludes_reference_shunt_dynamic_and_typical_nonlin']*1e3:.3f} | {row['rl_current_after_100mV_overdrive_plus_50ns_at_partial_late_threshold_a']:.4f} |" for row in []],
+        *[f"| {row['variant']} | {row['gain_vv']:.0f} | {row['shunt_ohm_analytical']*1e3:.3f} | {row['shunt_power_at_ceiling_w']:.3f} | {row['partial_max_threshold_error_a_excludes_reference_shunt_dynamic_and_typical_nonlin']*1e3:.3f} | {row['rl_current_after_100mV_overdrive_plus_50ns_at_partial_late_threshold_a']:.4f} |" for row in result["normalized_gain_shunt_trade_study"]],
         "All rows hold output sensitivity constant by using REF1=REF2=0.5V and an analytical shunt derived for each gain. The 0.5V reference is the lower limit of the INA296A2-A5 published reference-rejection range; actual external reference accuracy remains unknown.",
         "The ±0.001% nonlinearity value is TYP in TI's table and is excluded from partial maximum errors.",
         "",
@@ -375,7 +375,13 @@ def main() -> None:
         assert 0.0124 < partial_error < 0.0127
         assert result["static_error_sensitivity"]["TLV3201_hysteresis_typical_equivalent_current_a_NOT_A_MAX"] > 0
         assert result["closure_result"].startswith("INCOMPLETE — NO SAFETY PASS")
-        print("SELF-TEST PASS: scaling, RL trip point, timing sensitivity, partial error budget and fail-closed state")
+        trade = result["normalized_gain_shunt_trade_study"]
+        assert len(trade) == 5
+        a3 = next(row for row in trade if row["variant"] == "INA296A3")
+        assert abs(a3["shunt_ohm_analytical"] - 8.6956521739e-3) < 1e-10
+        assert abs(a3["shunt_power_at_ceiling_w"] - 0.2173913043) < 1e-9
+        assert abs(a3["time_to_100mV_comparator_overdrive_us"] - 3.8486828619) < 1e-8
+        print("SELF-TEST PASS: scaling, RL timing, A1-A5 gain/shunt sweep, typical-vs-max classification and fail-closed state")
     print(f"Wrote {out_dir / 'screen.json'}")
     print(f"Wrote {out_dir / 'README.md'}")
 
