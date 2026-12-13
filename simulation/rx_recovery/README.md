@@ -225,7 +225,7 @@ The runner executes 144 ngspice scenarios and records seven simultaneous ADC1/AD
 - Three charge-injection stress multipliers: 1×, 2× and 5×.
 - Both charge-injection polarities.
 
-For each sample delay (0.5, 1, 2, 5, 10, 20 and 50µs after switch enable), the script records ADC1/ADC2 held voltages, absolute baseline error from 1.65V, channel mismatch, protected-node voltage, clamp current, and TX peak current. A sample is marked baseline-ready only when both channels are within half an ideal 12-bit LSB (0.402832mV at 3.3V).
+For each sample delay (0.5, 1, 2, 5, 10, 20, 50, 100, 200 and 500µs after switch enable), the script records ADC1/ADC2 held voltages, absolute baseline error from 1.65V, channel mismatch, protected-node voltage, clamp current, and TX peak current. A sample is marked baseline-ready only when both channels are within half an ideal 12-bit LSB (0.402832mV at 3.3V).
 
 ### Model elements and limitations
 
@@ -245,3 +245,10 @@ The 10kΩ and clamp assumptions limit current into the RX clamp in this behavior
 The 144-case run is valuable because it tests the *connected signal path* and checks whether the sampled baseline returns inside the half-LSB envelope under declared assumptions. It must not be merged numerically with the earlier separate 720-case or 72-case envelopes: those models contain overlapping source/capacitance effects and adding their worst cases could double-count them.
 
 CI runs the integrated SPICE sweep after the analytical RX unit and source-impedance checks. Its results should be recorded here only after the exact commit succeeds.
+
+
+### Extended recovery observation window
+
+The first integrated run was a diagnostic screen over 0.5–50µs and returned 0/144 scenarios within half an LSB. That result was not classified as an AFE pass. To resolve the tail, the runner now samples out to 500µs and keeps the isolation switch enabled for the full measurement window. The transient stop time is extended to 650µs while retaining a 10ns maximum time step so the 20ns charge-injection pulse is still resolved.
+
+The extended run reports, for each sample delay, the best and worst absolute ADC baseline error across all 144 scenarios and the count of scenarios within half an LSB. The first stable sample delay is recorded per scenario where one exists. This wider range is for characterizing the modelled RC tail, not a real device delay recommendation.
