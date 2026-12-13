@@ -34,10 +34,11 @@ ADC_PAIR_PERIOD_US = 25.0 / ADC_CLOCK_HZ * 1e6
 ANALYSIS_WINDOW_COUNT = 4
 CONFIRMATION_WINDOW_COUNT = 1
 TOTAL_WINDOW_COUNT = ANALYSIS_WINDOW_COUNT + CONFIRMATION_WINDOW_COUNT
+WINDOW_SEQUENCE_SPAN_US = (TOTAL_WINDOW_COUNT - 1) * ADC_PAIR_PERIOD_US + ADC_SAMPLE_US
 VREF_V = 3.3
 BIAS_V = 1.65
 HALF_LSB_V = VREF_V / (2 ** 13)
-SAMPLE_DELAYS_US = (0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0)
+SAMPLE_DELAYS_US = (0.5, 3.0, 6.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0)
 HOLDOFF_US = (0.0, 2.0, 5.0, 10.0)
 NODE_CAPS = ("100p", "1n", "10n")
 Q_STRESSES = (1.0, 2.0, 5.0)
@@ -369,6 +370,11 @@ def main() -> None:
     args = parser.parse_args()
     tx_template = args.tx_template.read_text(encoding="utf-8")
     rows_out: list[dict[str, float | str]] = []
+    if any(
+        (right - left) <= WINDOW_SEQUENCE_SPAN_US
+        for left, right in zip(SAMPLE_DELAYS_US, SAMPLE_DELAYS_US[1:])
+    ):
+        raise ValueError("candidate RX window groups overlap in time")
     case_count = 0
     diagnostic_count = 0
     window_count = 0
