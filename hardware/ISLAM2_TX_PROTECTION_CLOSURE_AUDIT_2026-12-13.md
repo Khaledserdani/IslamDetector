@@ -197,6 +197,12 @@ Before any timer output can be enabled:
 
 Do not set any write-once lock bit until the configuration has been read back and checked. Once locked, a configuration error may require system reset and cannot be corrected by ordinary register writes.
 
+### Primary ST references for this addendum
+
+- ST ES0430 Rev 10, November 2026: https://www.st.com.cn/resource/en/errata_sheet/es0430-stm32g471xx473xx474xx483xx484xx-device-errata-stmicroelectronics.pdf — Table 2 (device/revision codes), Table 3 (revision applicability), sections 2.9.1 and 2.11.1–2.11.3.
+- ST RM0440 Rev 9: https://www.st.com/resource/en/reference_manual/dm00355726-stm32g4-series-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf — section 28.3.17 (fault input selection, polarity, filtering, fault states), HRTIM_FLTINR2 (FLTSD ordering), HRTIM_FLTINR1/R2 channel locks, and HRTIM_FLTR register (global enable lock).
+- ST DS12288 Rev 6: https://www.st.com/resource/en/datasheet/stm32g474re.pdf — Table 60 (HRTIM fault response timing limits; characterization, not production-tested).
+
 ### Current engineering disposition
 
 - Internal COMP1 → FLT4 is **not accepted** on an unknown silicon revision; Rev Z/Y carry the no-workaround comparator offset erratum.
