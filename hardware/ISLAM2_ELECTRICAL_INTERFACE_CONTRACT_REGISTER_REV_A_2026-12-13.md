@@ -108,7 +108,7 @@ The final calculation must use signed worst-case corners and polarity, not an RS
 The following are not selected parts:
 - INA310A-Q1: current-sense/comparator candidate only; no guaranteed maximum comparator delay has been established for the required conditions.
 - INA300: not suitable for the fast primary trip path because its minimum selectable response window is too slow for the current pulse-protection objective.
-- TLV3201: common-mode condition for its best offset specification does not match the low-side shunt node without an additional proven level-shift/bias design.
+- TLV3201: its ±4mV maximum offset condition is VCM=VCC/2. INA296A2 output-reference shifting can theoretically center the trip crossing at VCC/2 (candidate example: 0.660V REF1/REF2), but TLV3201 hysteresis is 1.2mV typical only and has no maximum in the cited table.
 - LTC6752: speed alone does not close offset-to-current error.
 - INA293A1 plus discrete comparator: front-end delay, overload recovery and end-to-end worst-case delay remain open.
 - LTC6993-1: pulse limiter research candidate only; timing network and failure behaviour remain open.
