@@ -180,10 +180,19 @@ def build_rx_appendix(
             f"afe_bw_diag_{idx}",
         ))
 
-    # For each candidate start delay, take 4 contiguous analysis pairs and
-    # then a fifth confirmation pair at the ADC-pair cadence (25 ADC cycles).
+    # Reuse the diagnostic pair as window 1 at each candidate start. This
+    # avoids putting two sample capacitors on each ADC pin at the same instant.
+    # Windows 2..5 are then acquired at the 25-cycle ADC pair cadence.
     for start_idx, start_delay in enumerate(SAMPLE_DELAYS_US):
-        for window_idx in range(TOTAL_WINDOW_COUNT):
+        diagnostic = diagnostic_measurements[start_idx]
+        window_measurements.append((
+            start_delay,
+            1,
+            start_delay,
+            diagnostic[1],
+            diagnostic[2],
+        ))
+        for window_idx in range(1, TOTAL_WINDOW_COUNT):
             actual_delay = start_delay + window_idx * ADC_PAIR_PERIOD_US
             t_sample = t_enable_us + actual_delay
             t_measure = t_sample + ADC_SAMPLE_US - 0.001
