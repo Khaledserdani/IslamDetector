@@ -49,6 +49,9 @@ for row in candidates:
     # Use the worst-case late trip threshold from the analytical tolerance sweep.
     trip = float(row["trip_high_A"])
     shunt = float(row["shunt_ohm"])
+    gain = float(row["gain_vv"])
+    divider = float(row["divider_ratio"])
+    comparator_trip_v = trip * shunt * gain * divider
     for delay_us in DELAYS_US:
         delay_rc = delay_us * 1e-6 / math.log(2)
         c_delay = delay_rc / R_DELAY
@@ -57,7 +60,9 @@ for row in candidates:
 .param LCOIL={L}
 .param RCOIL={RCOIL}
 .param RSHUNT={shunt}
-.param ITRIP={trip}
+.param GAIN={gain}
+.param DIVIDER={divider}
+.param VCOMP_TRIP={comparator_trip_v}
 .param RCLAMP={RCLAMP}
 V_BAT VBAT 0 {{VBAT}}
 R_COIL VBAT N_TX {{RCOIL}}
@@ -69,8 +74,12 @@ D_FLY DRAIN N_FLY D_FAST
 R_FLY N_FLY VBAT {{RCLAMP}}
 .model D_FAST D(Is=1n Rs=0.1 N=1.5 Cjo=50p Tt=75n Bv=1200 Ibv=1m)
 .model SW_TX SW(Ron={RSW_ON} Roff=1Meg Vt=2.5 Vh=0.1)
-* Behavioural comparator and latch: once current exceeds ITRIP, fault remains set.
-B_LATCH_DRV LATCH_DRV 0 V = (I(L_COIL) > {{ITRIP}} || V(LATCH) > 2.5) ? 5 : 0
+* Explicit idealized shunt-differential -> amplifier -> divider -> comparator path.
+* Comparator threshold is mapped from the conservative analytical late-trip current.
+B_AMP VAMP 0 V = V(N_SW) * {{GAIN}}
+B_DIV VCOMP 0 V = V(VAMP) * {{DIVIDER}}
+* Behavioural latch: once the sensed comparator input crosses VCOMP_TRIP, fault remains set.
+B_LATCH_DRV LATCH_DRV 0 V = (V(VCOMP) > {{VCOMP_TRIP}} || V(LATCH) > 2.5) ? 5 : 0
 R_LATCH LATCH_DRV LATCH {R_LATCH}
 C_LATCH LATCH 0 {C_LATCH} IC=0
 * RC is calibrated so the 50% gate threshold adds the requested total delay.
@@ -78,7 +87,8 @@ R_DELAY LATCH_DRV DELAY {R_DELAY}
 C_DELAY DELAY 0 {c_delay} IC=0
 .tran 20n 250u 0 20n UIC
 .meas tran I_PEAK MAX I(L_COIL)
-.meas tran T_TRIP WHEN I(L_COIL)={trip} RISE=1
+.meas tran T_TRIP WHEN V(VCOMP)={comparator_trip_v} RISE=1
+.meas tran VCOMP_PEAK MAX V(VCOMP)
 .meas tran T_LATCH WHEN V(LATCH)=2.5 RISE=1
 .meas tran T_GATE WHEN V(DELAY)=2.5 RISE=1
 .meas tran VSHUNT_PEAK MAX V(N_SW)
@@ -106,6 +116,9 @@ C_DELAY DELAY 0 {c_delay} IC=0
                 "variant": row["variant"],
                 "shunt_ohm": shunt,
                 "trip_threshold_high_A": trip,
+                "amplifier_gain_vv": gain,
+                "divider_ratio": divider,
+                "mapped_comparator_trip_v": comparator_trip_v,
                 "requested_total_delay_us": delay_us,
                 "ngspice_peak_current_A": i_peak,
                 "ngspice_trip_time_us": t_trip * 1e6,
@@ -114,7 +127,7 @@ C_DELAY DELAY 0 {c_delay} IC=0
                 "measured_trip_to_gate_delay_us": measured_delay_us,
                 "delay_error_us": delay_error_us,
                 "below_5A_ceiling": "YES" if i_peak <= 5.0 else "NO",
-                "model_boundary": "behavioural comparator/latch + RC delay; not vendor macro-model"
+                "model_boundary": "ideal shunt-to-gain-to-divider comparator/latch + RC delay; not vendor macro-model"
             })
 
 output_csv.parent.mkdir(parents=True, exist_ok=True)
