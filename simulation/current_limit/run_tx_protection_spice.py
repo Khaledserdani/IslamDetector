@@ -62,7 +62,7 @@ for row in candidates:
 V_BAT VBAT 0 {{VBAT}}
 R_COIL VBAT N_TX {{RCOIL}}
 L_COIL N_TX DRAIN {{LCOIL}}
-B_GATE GATE 0 V=if(V(DELAY)>2.5,0,5)
+B_GATE GATE 0 V = V(DELAY) > 2.5 ? 0 : 5
 S_TX DRAIN N_SW GATE 0 SW_TX
 R_SHUNT N_SW 0 {{RSHUNT}}
 D_FLY DRAIN N_FLY D_FAST
@@ -70,7 +70,7 @@ R_FLY N_FLY VBAT {{RCLAMP}}
 .model D_FAST D(Is=1n Rs=0.1 N=1.5 Cjo=50p Tt=75n Bv=1200 Ibv=1m)
 .model SW_TX SW(Ron={RSW_ON} Roff=1Meg Vt=2.5 Vh=0.1)
 * Behavioural comparator and latch: once current exceeds ITRIP, fault remains set.
-B_LATCH_DRV LATCH_DRV 0 V=if(I(L_COIL)>{{ITRIP}} || V(LATCH)>2.5,5,0)
+B_LATCH_DRV LATCH_DRV 0 V = (I(L_COIL) > {{ITRIP}} || V(LATCH) > 2.5) ? 5 : 0
 R_LATCH LATCH_DRV LATCH {R_LATCH}
 C_LATCH LATCH 0 {C_LATCH} IC=0
 * RC is calibrated so the 50% gate threshold adds the requested total delay.
