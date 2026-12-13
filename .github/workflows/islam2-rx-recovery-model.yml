@@ -184,12 +184,26 @@ jobs:
               raise SystemExit("RX clamp current exceeded 25mA model limit")
           if max_prot_error > 0.05:
               raise SystemExit("RX protected node exceeded clamp range by >50mV")
+          delay_rows = []
+          for delay in sorted({float(row["sample_delay_after_switch_us"]) for row in rows}):
+              subset = [row for row in rows if float(row["sample_delay_after_switch_us"]) == delay]
+              errors = [
+                  max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"])))
+                  for row in subset
+              ]
+              ready_count = sum(float(row["within_half_lsb"]) > 0.5 for row in subset)
+              delay_rows.append((delay, min(errors), max(errors), ready_count))
+              print(f"Delay {delay:g}us: best={min(errors):.6f}mV worst={max(errors):.6f}mV ready={ready_count}/144")
           with open("/tmp/islam2-integrated-rx-summary.md", "w", encoding="utf-8") as handle:
               handle.write("## Integrated TX-to-RX behavioral SPICE screen\\n\\n")
               handle.write("144 switch/capacitance/holdoff/charge cases; 1440 simultaneous ADC1/ADC2 sample pairs passed.\\n\\n")
               handle.write(f"- Maximum ADC1/ADC2 mismatch: {max_delta:.6f}mV\\n")
               handle.write(f"- Maximum RX clamp current: {max_clamp*1e3:.3f}mA\\n")
               handle.write(f"- Scenarios reaching half-LSB baseline within the tested sample delays: {len(first_ready)}/{len(scenarios)}\\n\\n")
-              handle.write("All protection, AFE and switch elements are generic behavioral surrogates. Results are not hardware qualification or approval.\\n")
+              handle.write("\\n### Per-delay baseline recovery\\n\\n")
+              handle.write("| Delay after RX switch enable | Best error | Worst error | Scenarios within 0.5 LSB |\\n|---:|---:|---:|---:|\\n")
+              for delay, best, worst, ready_count in delay_rows:
+                  handle.write(f"| {delay:g} µs | {best:.6f} mV | {worst:.6f} mV | {ready_count}/144 |\\n")
+              handle.write("\\nAll protection, AFE and switch elements are generic behavioral surrogates. Results are not hardware qualification or approval.\\n")
           PY
           cat /tmp/islam2-integrated-rx-summary.md >> "$GITHUB_STEP_SUMMARY"
