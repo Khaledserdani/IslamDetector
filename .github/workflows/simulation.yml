@@ -66,6 +66,8 @@ jobs:
           import math, re
           from pathlib import Path
           log = Path("/tmp/islam2-tx.log").read_text(errors="replace")
+          if re.search(r"(?im)^\\s*(?:Error:|Warning from checkvalid:)", log):
+              raise SystemExit("FAIL: ngspice reported a simulation or vector warning")
           names = ("I_TX_PEAK", "VDS_PEAK", "V_COIL_PEAK", "V_COIL_MIN")
           values = {}
           for name in names:
