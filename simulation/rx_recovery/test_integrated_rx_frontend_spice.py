@@ -78,7 +78,7 @@ class IntegratedRxFrontendTests(unittest.TestCase):
         self.assertIn(".tran 10n 650u 0 10n", deck)
         self.assertIn("D_RX_CLAMP_HI", deck)
         self.assertLess(deck.index("D_RX_CLAMP_HI"), deck.rindex(".end"))
-        self.assertEqual(len(measures), 7)
+        self.assertEqual(len(measures), 10)
 
     def test_parse_measure_supports_scientific_notation(self):
         self.assertAlmostEqual(parse_measure("adc1_sample_0 = 1.650402e+00\n", "adc1_sample_0"), 1.650402)
