@@ -53,10 +53,11 @@ def rl_current_after_delay(threshold_a: float, delay_s: float) -> float:
 
 
 def ina_trip_bounds(shunt_nom: float, gain: int, offset_max: float,
-                    shunt_tol: float, divider_tol: float) -> tuple[float, float, float]:
-    """Trip bounds for divider nominally set to 600 mV at 5 A."""
+                    shunt_tol: float, divider_tol: float,
+                    setpoint: float) -> tuple[float, float, float]:
+    """Trip bounds for divider nominally set to 600 mV at the requested trip setpoint."""
     vout_at_ceiling = I_TARGET * shunt_nom * gain
-    vout_at_setpoint = NOMINAL_TRIP_SETPOINT * shunt_nom * gain
+    vout_at_setpoint = setpoint * shunt_nom * gain
     ratio_nom = VCMP_NOM / vout_at_setpoint
     if vout_at_ceiling > VSUPPLY - VOUT_HEADROOM:
         return ratio_nom, math.nan, math.nan
@@ -90,7 +91,7 @@ def main() -> None:
             "architecture": "STM32G474 DAC3/COMP1 direct (legacy baseline)",
             "variant": "internal DAC/COMP", "shunt_ohm": shunt, "gain_vv": 1,
             "divider_ratio": "", "trip_low_A": max(0.0, I_TARGET - legacy_delta),
-            "trip_high_A": I_TARGET + legacy_delta, "trip_nominal_A": I_TARGET,
+            "trip_high_A": I_TARGET + legacy_delta, "trip_nominal_A": args.trip_setpoint,
             "peak_after_1p2us_A": "", "peak_after_1p35us_A": "",
             "peak_after_1p5us_A": "", "valid_5V_output_headroom": "not_applicable",
             "notes": "13.03mV DAC+COMP-only error budget; excludes other errors and comparator delay"
@@ -155,7 +156,7 @@ def main() -> None:
         "- Comparator threshold over -40°C to +125°C: 580–620 mV.",
         "- TI states 1 µs total propagation delay; used as a reference, not treated as a guaranteed worst-case maximum.", "",
         "## Assumptions",
-        f"- Nominal comparator trip setpoint: {args.trip_setpoint:.3f} A, intentionally below the {I_TARGET:.1f} A ceiling.",\n        f"- Shunt tolerance: ±{args.shunt_tol*100:.3f}% (engineering placeholder, not a selected part).",
+        f"- Nominal comparator trip setpoint: {args.trip_setpoint:.3f} A, intentionally below the {I_TARGET:.1f} A ceiling.",\n        f"- Nominal comparator trip setpoint: {args.trip_setpoint:.3f} A, intentionally below the {I_TARGET:.1f} A ceiling.",\n        f"- Shunt tolerance: ±{args.shunt_tol*100:.3f}% (engineering placeholder, not a selected part).",
         f"- Divider-ratio tolerance: ±{args.divider_ratio_tol*100:.3f}% (engineering placeholder).",
         "- Comparator threshold is bounded by datasheet min/max; typical 8 mV hysteresis at 25°C is not treated as a guaranteed bound.",
         "- 5.0 V supply and 0.2 V output headroom screen amplifier-output feasibility.",
