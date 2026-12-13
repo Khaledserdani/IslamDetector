@@ -33,7 +33,7 @@ Under the script's stated assumptions (4.60 A nominal comparator setpoint, ±1% 
 
 The other INA310A gain/shunt combinations were rejected by the 4.8 V output-headroom screen. This is a screening calculation, not a final selection. The legacy 13.03 mV DAC+COMP-only error budget remains too broad to claim a precise 5 A trip point.
 
-## Behavioural ngspice cutoff results
+## Behavioural ngspice cutoff results — earlier model
 
 The five screened configurations were run at three assumed total delays (1.20, 1.35 and 1.50 µs), for 15 cases total.
 
@@ -55,27 +55,28 @@ The five screened configurations were run at three assumed total delays (1.20, 1
 | INA310A1, 20 mΩ | 1.35 | 4.904191 |
 | INA310A1, 20 mΩ | 1.50 | 4.913322 |
 
-CI reported all 15 cases at or below 5 A. The observed behavioural-model peak range was 4.894666–4.924081 A.
+This earlier model used an idealized inductor-current comparator. It has been superseded by the shunt-path model described below; retain these numbers only as historical baseline results.
 
 ## Critical interpretation boundary
 
-The current behavioural deck is deliberately simplified:
-- The comparator decision is represented by an ideal behavioural current-threshold expression using the inductor current directly.
-- It does not model the INA310A analogue amplifier transfer, actual shunt differential voltage sensing, external divider loading, comparator input bias/threshold dynamics, open-drain output rise time, comparator propagation dependence on overdrive, or the vendor's internal latch implementation.
-- Although a shunt resistor is present in the power path, this deck does not use its differential voltage as the comparator's sensed input. Therefore the 15-case result validates the behavioural cutoff harness and its assumed delay response, not the complete INA310A + shunt circuit.
-- The RC delay is a surrogate for the downstream shutdown path. Gate-driver propagation, MOSFET gate charge, Miller plateau, MOSFET turn-off, commutation, and real parasitics are not modelled.
-- The model uses the first-order coil RL values and idealized switch/clamp elements; no measured coil/cable data or bench correlation exists.
+The model is deliberately simplified:
+- The shunt is represented as an ideal low-side resistor; there is no Kelvin routing, shunt inductance, parasitic coupling, common-mode transient, or PCB ground-return model.
+- The amplifier and comparator are behavioural ideal blocks, not a TI INA310A-Q1 vendor macro-model. Amplifier bandwidth, input offset dynamics, output swing/recovery, comparator hysteresis/overdrive propagation, input bias, open-drain pull-up, and internal latch implementation are not modelled.
+- The comparator threshold in the behavioural deck is mapped from the analytical worst-case late-trip current. The individual tolerance contributors are not independently randomized or swept inside ngspice; the analytical comparison supplies the selected bound.
+- The RC delay is a surrogate for the downstream shutdown path. HRTIM fault logic, gate-driver propagation, MOSFET gate charge, Miller plateau, MOSFET turn-off, commutation, and real parasitics are not modelled.
+- The model uses first-order coil RL values and idealized switch/clamp elements; no measured coil/cable data or bench correlation exists.
 
-Consequently, the statement “all 15 model cases stayed below 5 A” must not be interpreted as a guaranteed real-world 5 A ceiling.
+Consequently, “all model cases stayed below 5 A” is a result under stated model assumptions, not a guaranteed real-world 5 A ceiling.
 
 ## Required next engineering work
 
-1. Add an explicit measured current-threshold crossing time to the behavioural deck and assert the actual threshold-to-gate-off delay for every case.
-2. Replace the ideal current comparator input with a shunt-differential sensing chain, amplifier gain/offset, divider, comparator threshold/hysteresis and open-drain pull-up model.
-3. Add the real HRTIM fault state and a separately parameterized gate-driver/MOSFET shutdown stage.
-4. Add tolerance sweeps for shunt resistance/TCR/inductance, supply, gain, threshold, parasitics and temperature.
-5. Obtain and test a vendor electrothermal TVS model for ngspice compatibility; do not infer thermal life from the current generic TVS model.
-6. Correlate the complete model against measurements after hardware is assembled.
+1. Add a non-ideal shunt/Kelvin model with parasitic inductance, TCR, tolerance and realistic return path.
+2. Replace ideal amplifier/comparator blocks with vendor models where available, or bounded transfer models derived from datasheets and verified against limits.
+3. Model comparator hysteresis, threshold, propagation vs overdrive, output topology/pull-up, and recovery.
+4. Add the actual STM32G474 HRTIM fault routing/latch/re-arm state and a separately parameterized gate-driver/MOSFET shutdown stage.
+5. Add tolerance sweeps for supply, gain, threshold, temperature, parasitics and coil variation.
+6. Obtain and test a vendor electrothermal TVS model for ngspice compatibility; do not infer thermal life from the current generic TVS model.
+7. Correlate the complete model against measurements after hardware is assembled.
 
 ## Project constraints
 
@@ -84,7 +85,6 @@ Consequently, the statement “all 15 model cases stayed below 5 A” must not b
 - No final schematic, PCB, or BOM has been released.
 - KiCad has not yet been used to create a project schematic or PCB.
 - PR #45 remains a draft and must not be merged without explicit user approval.
-
 
 ## Follow-up: measured threshold-to-gate delay (CI run 49110107082)
 
@@ -96,6 +96,30 @@ The behavioural runner was extended to measure the actual current-threshold cros
 - Requested delays: 1.20, 1.35 and 1.50 µs.
 - Measured trip-to-gate delays across all 15 cases: approximately 1.193–1.509 µs.
 - Maximum absolute delay error observed: approximately 0.0088 µs.
-- Peak current range remained 4.894666–4.924081 A in this behavioural setup.
+- Peak current range remained 4.894666–4.924081 A in that behavioural setup.
 
-This closes the timing-measurement gap in the *behavioural harness only*. It does not remove the model-boundary limitations above: the sensed input still uses ideal inductor current rather than the shunt differential voltage, and the downstream RC is not a physical HRTIM/driver/MOSFET chain. Therefore this remains a model verification result, not a real circuit guarantee.
+This closes the timing-measurement gap in the behavioural harness only. It does not qualify a physical HRTIM/driver/MOSFET chain.
+
+## Follow-up: explicit shunt-sensing path (CI run 49110295691)
+
+The source was then changed so the comparator no longer observes the inductor current directly. The behavioural netlist now routes current through a low-side shunt and forms the sense signal explicitly:
+
+`I(L_COIL) → R_SHUNT → V(N_SW) → B_AMP (GAIN) → B_DIV (DIVIDER) → VCOMP → B_LATCH_DRV`
+
+- Tested commit: `41a49be3a681c87ad7767966320e1b554f26c220`
+- GitHub Actions: [49110295691](https://github.com/Khaledserdani/IslamDetector/actions/runs/49110295691)
+- Job `analytical-references`: success; all 12 steps completed.
+- Elmer FEM job: skipped.
+- All 15 behavioural cases passed.
+- Peak current range: 4.894666–4.924081 A.
+- Measured trip-to-gate delay range: approximately 1.193–1.509 µs.
+- Maximum absolute delay error: approximately 0.0088 µs.
+- The model records `T_TRIP`, `T_LATCH`, and `T_GATE`; the trip-to-gate assertion limit is 0.04 µs.
+
+Important limits of this improvement:
+- The shunt is an ideal low-side element and the sense chain remains ideal behavioural gain/divider/comparator/latch blocks.
+- The comparator trip voltage is mapped from the analytical `trip_high_A` bound using nominal shunt, gain and divider values. This is a conservative threshold mapping for the selected analytical row, not an independent SPICE sweep of each physical tolerance contributor.
+- It does not prove a real INA310A-Q1 implementation, true differential Kelvin sensing, HRTIM routing, hardware latch/re-arm, or physical gate-driver/MOSFET turn-off.
+- Therefore the 5 A ceiling remains unqualified in hardware.
+
+Latest recorded source revision: `41a49be3a681c87ad7767966320e1b554f26c220`. No component is selected, no purchase is authorized, no KiCad schematic/PCB has been created, and PR #45 remains unmerged.
