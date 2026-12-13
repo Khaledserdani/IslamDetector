@@ -1,6 +1,6 @@
 import unittest
 
-from screen_ina296a_tlv320x import Plant, ScreenInputs, calculate
+from screen_ina296a_tlv320x import Plant, ScreenInputs, calculate, normalized_gain_shunt_sweep
 
 
 class ScreenTest(unittest.TestCase):
@@ -20,6 +20,31 @@ class ScreenTest(unittest.TestCase):
         t_trip = plant.time_to_current_s(4.6)
         self.assertAlmostEqual(t_trip * 1e6, 71.045623, places=5)
         self.assertGreater(plant.current_a(t_trip + 2.4e-6), 4.6)
+
+    def test_ina296_gain_shunt_trade_study_keeps_equal_comparator_sensitivity(self):
+        rows = normalized_gain_shunt_sweep(ScreenInputs(), Plant())
+        self.assertEqual(len(rows), 5)
+        sensitivities = [row["output_sensitivity_v_per_a"] for row in rows]
+        self.assertTrue(all(abs(value - sensitivities[0]) < 1e-12 for value in sensitivities))
+        for row in rows:
+            self.assertAlmostEqual(row["output_at_trip_v"], 2.5, places=12)
+            self.assertAlmostEqual(row["output_at_ceiling_v"], 2.6739130434782608, places=12)
+            self.assertAlmostEqual(row["time_to_100mV_comparator_overdrive_us"], 3.8486828618786473, places=8)
+
+    def test_ina296a3_reduces_shunt_loss_vs_a2_with_modest_error_penalty(self):
+        rows = {row["variant"]: row for row in normalized_gain_shunt_sweep(ScreenInputs(), Plant())}
+        a2 = rows["INA296A2"]
+        a3 = rows["INA296A3"]
+        self.assertAlmostEqual(a3["shunt_ohm_analytical"], 8.695652173913043e-3, places=12)
+        self.assertAlmostEqual(a3["shunt_power_at_ceiling_w"], 0.21739130434782608, places=12)
+        self.assertAlmostEqual(a2["shunt_power_at_ceiling_w"], 0.5434782608695653, places=12)
+        self.assertLess(a3["shunt_power_at_ceiling_w"], a2["shunt_power_at_ceiling_w"] / 2)
+
+    def test_ina296_nonlinearity_typical_term_is_not_in_partial_max_error(self):
+        result = calculate(ScreenInputs(), Plant())
+        typical = result["static_error_sensitivity"]["INA296A2_nonlinearity_typical_equivalent_current_a_NOT_A_MAX"]
+        self.assertAlmostEqual(typical, 4.6 * 0.00001, places=12)
+        self.assertTrue(result["closure_result"].startswith("INCOMPLETE"))
 
     def test_tlv3211_maximum_offset_and_hysteresis_are_in_budget(self):
         result = calculate(ScreenInputs(), Plant())
