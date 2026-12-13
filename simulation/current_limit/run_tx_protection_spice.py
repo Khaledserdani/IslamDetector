@@ -33,7 +33,7 @@ RSHUNT = 0.015
 R_LATCH = 100.0
 C_LATCH = 1e-9
 R_DELAY = 10_000.0
-DELAYS_US = (1.20, 1.35, 1.50)
+DELAYS_US = (1.20, 1.35, 1.50, 1.60, 1.80, 2.00, 2.50)
 rows_out = []
 
 def measure(log: str, name: str) -> float:
