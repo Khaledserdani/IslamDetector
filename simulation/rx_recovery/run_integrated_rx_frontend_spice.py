@@ -189,7 +189,7 @@ def build_deck(
     deck = replace_exactly_once(
         tx_template,
         ".tran 20n 150u 0 20n",
-        ".tran 20n 650u 0 20n",
+        ".tran 10n 650u 0 10n",
     )
     appendix, measurements = build_rx_appendix(
         switch_name, switch, node_cap, holdoff_us, q_stress, q_polarity
