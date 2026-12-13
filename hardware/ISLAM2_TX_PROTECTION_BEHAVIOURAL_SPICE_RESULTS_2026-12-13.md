@@ -173,3 +173,36 @@ Interpretation:
 - The RC stage is tuned to the requested delay; it is not a characterized HRTIM/driver/MOSFET chain. The ideal amplifier/comparator/latch, ideal low-side shunt, and simplified coil/switch/clamp remain.
 - The separate first-order analytical table above is a different calculation; its values should not be conflated with this ngspice output.
 - Do not approve a candidate or set the real protection threshold based on this behavioural pass. The next design step is to bound actual worst-case sensing and shutdown delay, then include non-ideal shunt, amplifier/comparator, open-drain pull-up, HRTIM, gate driver, MOSFET and parasitic effects.
+
+
+## Follow-up: HRTIM route and firmware fail-closed audit
+
+A source audit was performed after the expanded delay sweep to prevent the external INA310A candidate route from being confused with the earlier on-chip comparator route.
+
+### Two distinct candidate routes — do not conflate
+
+1. **External INA310A-Q1 comparator → STM32G474 PA12 / HRTIM1_FLT1**  
+   The pin-route audit records PA12 as HRTIM1_FLT1 (AF13, LQFP64 pin 46), with a candidate active-high fault polarity and open-drain pull-up. This is only a datasheet-level candidate. PA12 conflicts with other alternate functions (USB_DP/FDCAN1_TX) and requires a full package/board pin audit. Pull-up rise time, comparator output behavior during power sequencing, wire-break behavior, and latch/reset truth table are not yet verified.
+
+2. **STM32G474 internal COMP1 → HRTIM Fault 4**  
+   This is a separate internal comparator path from the earlier STM32 baseline. It does not use the INA310A external output or PA12. Do not combine FLT1 and FLT4 as if they were one configured route; select and validate one architecture before pinout/schematic release.
+
+### Firmware status discovered
+
+The current `firmware/stm32g474/Core/Src/pi_safety_core.c` is a host-testable state machine, not a released HRTIM peripheral implementation:
+- It checks a boolean `hardware_fault_inactive` interlock before arming.
+- It has explicit hardware-overcurrent and interlock fault bits, fault latching, flyback handling, and explicit re-arm conditions.
+- It does not yet configure COMP1, PA12 GPIO/AF, HRTIM FLT1/FLT4 source/polarity/filter/fault action, comparator latch, or a physical gate output.
+- `PI_SAFETY_TEST_ALLOW_TX_PROFILE` defaults to 0. In that production default, `profile_safe()` returns false, so the release state machine remains TX-locked until a deliberately reviewed hardware/profile integration change is made. The test-only macro must not be enabled in release firmware.
+
+This is a useful fail-closed boundary, not a missing safety check to bypass. No macro change is made here.
+
+### Route closure requirements
+
+- Resolve FLT1 versus FLT4 architecture and record the exact MCU/package/pin.
+- Audit PA12 use across USB, FDCAN, debug, boot and connectors before assigning it.
+- Implement and review the actual HRTIM hardware fault configuration and verify output-off behavior at reset, startup, brownout, comparator power loss, open wire, and latched fault.
+- Measure the complete comparator-output → MCU fault input → HRTIM output → driver → MOSFET gate/current chain.
+- Keep the production TX profile locked until hardware configuration, independent max-on-time protection, and fault-injection tests are in place.
+
+No firmware hardware configuration was changed by this audit. No physical components, final pinout, schematic, PCB, or BOM are approved.
