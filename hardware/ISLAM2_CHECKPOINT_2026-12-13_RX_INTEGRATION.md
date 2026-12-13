@@ -1,48 +1,65 @@
 # ISLAM 2 — Engineering checkpoint
 Date: 2026-12-13
 Branch: `engineering/islam2-tx-spice-ci-validation`
-Code revision under test: `16ec9227fec7c5b90767b4f1dac85fc42f756af4`\nCheckpoint commit: `c031d6eaf04bc01eec374e320601838dd14909e7`
+Current branch head: `82cd2d8bd0b06223150e0fcfb08efa50547d4f53`
+Integrated RX model tested head: `3c2ec844f92e7e5db5c27a6322da9b837cca3aa0`
 PR: [#45](https://github.com/Khaledserdani/IslamDetector/pull/45) — open, draft, not merged.
 
 ## Work recorded
 
-- Added an integrated behavioral ngspice model connecting the single Mono-PI TX/RX coil path through an RX series limiter, symmetric clamp surrogate, isolation switch, AFE bandwidth surrogate, two buffer paths, and simultaneous ADC1/ADC2 sample-and-hold models.
-- Added a 144-case sensitivity sweep spanning switch candidate, RX node capacitance, post-TX switch holdoff, charge-injection stress and polarity.
-- Expanded sampling from 7 delays (0.5–50 us) to 10 delays (0.5–500 us), retaining a 10 ns transient maximum step to resolve the 20 ns charge-injection pulse.
-- Added per-delay baseline-error reporting and grouping by RX node capacitance.
-- Corrected scenario readiness accounting: the CSV contains ten sample rows per scenario, so readiness must be counted once per unique scenario, not once per row.
-- Fixed ngspice deck syntax and current-probe implementation; the RX clamp is now represented by a diode pair and a zero-volt series current probe.
-- Corrected the clamp diode reverse saturation-current assumption from 1 mA to 1 pA in the behavioral model and added a regression assertion for that value.
-- Added/updated the RX recovery README and CI workflow to install ngspice and validate the 1440 sample-pair cardinality.
+- Preserved the single Mono-PI coil architecture and connected the TX deck into an RX path consisting of a series limiter, symmetric diode clamp surrogate, isolation switch, AFE node/bandwidth surrogate, buffer paths and ADC1/ADC2 sample-and-hold models.
+- Added 144 integrated scenarios spanning candidate switch, external RX node capacitance, post-TX holdoff, charge-injection stress and polarity.
+- Added a diagnostic grid at nine non-overlapping RX start points: 0.5, 3, 6, 10, 20, 50, 100, 200 and 500µs.
+- Added sustained acquisition checks at every candidate start: four consecutive analysis pairs, followed by a fifth confirmation pair. Each pair cadence is 0.480769µs at the assumed 52MHz and 12.5+12.5 conversion cycles.
+- The first pair in each group reuses the matching diagnostic pair, avoiding an artificial duplicate ADC sample-capacitor load. Nine diagnostics per scenario and nine five-window groups are recorded in separate CSV observation rows.
+- Candidate start points are separated by more than the 2.163µs five-window sequence span, so hypothetical groups do not overlap in time.
+- Corrected ngspice diode clamp syntax, series current-probe usage and reverse leakage assumption (from 1mA to a 1pA behavioural value).
+- Added per-sample probes for TX coil current/differential voltage, protected RX node and AFE input/buffer node.
+- Added automated CI for the integrated TX→RX deck with ngspice installation.
 
-## Evidence and boundaries
+## Latest verified result
 
-A previous extended-window run, before the latest reverse-leakage correction, showed 12/144 unique scenarios reaching the half-LSB baseline criterion, all first reaching it at 200 us. That result is diagnostic only and must not be treated as the corrected model's final result.
+GitHub Actions [run 49120886924](https://github.com/Khaledserdani/IslamDetector/actions/runs/49120886924) succeeded on tested head `3c2ec844f92e7e5db5c27a6322da9b837cca3aa0`:
+- 28/28 Python tests.
+- 720 standalone flyback/AFE/ADC timing cases.
+- 72 switch charge-injection cases.
+- 112 STM32G474 ADC source-impedance checks.
+- 144 integrated ngspice scenarios.
+- 1,296 diagnostic sample pairs and 6,480 five-window observations.
 
-The corrected model at code revision `16ec9227fec7c5b90767b4f1dac85fc42f756af4` had not completed validation when this checkpoint was first written. The checkpoint commit `c031d6eaf04bc01eec374e320601838dd14909e7` then triggered a fresh CI set; at the latest check the runs were:
-- Push scientific simulation run `49117941523` — pending.
-- Pull-request scientific simulation run `49117945215` — pending.
-- Portable STM32 safety-core run `49117945226` — in progress.
-- ISLAM FREE AGENT integration run `49117945162` — pending.
-- ISLAM 2 RX recovery timing model run `49117945163` — pending.
+Sustained readiness at the stated candidate start points:
+- Single-sample baseline-ready scenarios: 12/144.
+- Four consecutive analysis windows ready: **0/1,296 candidate start groups**.
+- Four analysis windows plus fifth confirmation ready: **0/1,296 candidate start groups**.
+- Pair cadence: 0.480769µs.
+- Half-LSB threshold used: 0.402832mV.
+- TX model peak: 4.8916A under the idealized original TX deck.
+- RX clamp peak: 16.026mA in the behavioural clamp surrogate.
+
+The isolated single-sample crossing did not persist across four windows. Therefore 200µs is not an approved RX delay; it is not even sufficient for the sustained-window requirement. Across the tested nine candidate start points, the integrated model did not produce one valid four-window sequence or one valid five-window sequence. The exact output is recorded in `simulation/rx_recovery/README.md`.
 
 ## Explicitly not complete / not approved
 
-- No physical hardware has been purchased; inventory remains zero.
-- No physical RX recovery, ADC1/ADC2 dual-mode or DMA test has been performed.
-- No production analog topology, clamp, switch, amplifier, resistor, shunt or MOSFET is approved.
-- The AFE and switch remain behavioral approximations, not vendor macromodels.
-- The model does not prove target detection, depth, soil response or field performance.
-- Production TX remains locked by default. Do not bypass the lock.
-- No KiCad schematic/PCB or final BOM has been completed.
-- PR #45 remains draft and unmerged. Do not merge without explicit user approval.
-- Do not produce or install the final APK until the software integration and verification requirements are met.
+- Physical component inventory remains zero; no coil or electronics has been purchased or assembled.
+- No physical RX recovery or oscilloscope measurement exists.
+- ADC1/ADC2 simultaneous mode, CDR/MDMA/DMA and HRTIM triggering have not been tested on STM32 silicon.
+- Both ADC model paths share the same ideal buffered source; zero modeled channel mismatch is by construction, not a matching qualification.
+- TX switch/TVS, RX clamp/switch and AFE remain generic or behavioural models, not complete vendor-model or hardware qualification.
+- The integrated model does not prove target detection, depth, soil response, or field performance.
+- No approved analog topology, switch, amplifier, clamp, resistor, shunt or MOSFET.
+- No KiCad schematic/PCB or final BOM.
+- Production TX lock remains fail-closed. Do not bypass it.
+- Final APK remains blocked until actual software integration and verification are complete.
+- PR #45 remains draft and unmerged. Do not merge without the user's explicit approval.
 
 ## Next actions
 
-1. Recheck the CI runs above against the exact head SHA; capture the corrected 144-case recovery results and any failures.
-2. Inspect and improve the RX analog recovery model using realistic amplifier overload recovery, input protection, switch charge injection/leakage, coil ring-down, bias and ADC input loading.
-3. Implement fail-closed timeouts for flyback, RX recovery, high-gain settling and ADC DMA in the portable safety core.
-4. Implement and verify the actual STM32G474 ADC1/ADC2 simultaneous trigger, data packing and DMA ownership; keep this distinct from SPICE evidence.
-5. Continue TX protection nonideal modeling and preserve the production TX lock until hardware fault routing and fault-injection coverage are complete.
-6. Only after RX/TX protection and ADC evidence are closed, proceed to integrated hardware schematic, qualified component selection and BOM.
+1. Correct the readiness denominator display in the integrated runner from the old 1,440 start-point count to the correct 1,296 groups, then verify CI on the resulting head.
+2. Improve the RX recovery model: distinguish residual coil tail from AFE baseline storage/charge injection; assess the needed active AFE reset/bias-discharge path and coil damping while preserving TX protection.
+3. Replace the passive AFE placeholder with a bounded op-amp model. TI publishes an OPA365 PSpice model (SBOC133A.ZIP), but it has not yet been retrieved or qualified in ngspice. Do not imply that OPA365 is selected.
+4. Implement fail-closed timeouts in the portable safety core for flyback, RX recovery, high-gain settling and ADC DMA; verify them with host tests.
+5. Implement and verify real STM32G474 ADC1/ADC2 dual regular simultaneous triggering, CDR packing and DMA ownership separately from SPICE.
+6. Continue nonideal TX protection, real comparator/HRTIM fault routing, independent maximum-on-time shutdown and fault-injection before any production TX unlock.
+7. Only after those are closed, proceed to integrated schematic, qualified parts and BOM.
+
+No final hardware, purchase, or firmware enablement decision is made by this checkpoint.
