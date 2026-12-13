@@ -5,6 +5,7 @@ on:
     branches: [ hardware/islam-nextgen-final-platform ]
     paths:
       - 'simulation/rx_recovery/**'
+      - 'hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir'
       - '.github/workflows/islam2-rx-recovery-model.yml'
   pull_request:
     branches: [ main ]
