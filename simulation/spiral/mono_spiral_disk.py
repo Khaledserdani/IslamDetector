@@ -17,19 +17,19 @@ MU0 = 4.0 * math.pi * 1e-7
 
 @dataclass(frozen=True)
 class Coil:
-    """Nominal simulation fixture, not a measured coil characterization.
+    """Active 1.00 mm wire / 1.50 mm pitch simulation fixture.
 
-    Resistance is the geometry-based 20 C copper estimate. The 175.8 uH
-    inductance is a provisional current-sheet planar-spiral estimate, not a
-    measured value. A modified-Wheeler estimate for the same nominal geometry
-    is about 149 uH; the spread and the large scale difference from the
-    published micro-inductor validation domain require independent checking.
+    Resistance is the geometry-based 20 C copper estimate. The 163.53 uH
+    inductance is the provisional Mohan current-sheet estimate; modified
+    Wheeler gives about 143.58 uH. Neither is a measured terminal value.
+    The active-geometry Greenhouse/path-specific estimate must be rerun and
+    compared before power-stage values are frozen.
     """
-    resistance_ohm: float = 1.0641
-    inductance_h: float = 175.8e-6
+    resistance_ohm: float = 0.37898
+    inductance_h: float = 163.53e-6
     outer_side_m: float = 0.350
     turns: int = 13
-    pitch_m: float = 0.0012
+    pitch_m: float = 0.0015
 
 
 @dataclass(frozen=True)

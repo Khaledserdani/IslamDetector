@@ -1,3 +1,5 @@
+> **Historical baseline only:** numerical values in this audit describe the earlier 0.60 mm / 1.20 mm winding. The active design baseline is 1.00 mm bare copper / 1.50 mm pitch; the old inductance result is not transferable.
+
 # تدقيق عددي أولي مستقل لمحاثة Mono Spiral — 2026-11-19
 
 الحالة: **نتيجة تشخيصية أولية، وليست قيمة اعتماد أو قياساً فيزيائياً**. أُجري الحساب مستقلاً للتحقق من دفتر الحدود وصيغ Greenhouse/Rosa–Grover قبل كتابة محرك الإنتاج. لم تُغيّر أي قيمة Coil افتراضية.
