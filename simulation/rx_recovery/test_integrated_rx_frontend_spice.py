@@ -21,8 +21,8 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             * 2  # charge polarity
         )
         self.assertEqual(count, 144)
-        self.assertEqual(count * len(SAMPLE_DELAYS_US), 1008)
-        self.assertEqual(len(SAMPLE_DELAYS_US), 7)
+        self.assertEqual(count * len(SAMPLE_DELAYS_US), 1440)
+        self.assertEqual(len(SAMPLE_DELAYS_US), 10)
         self.assertAlmostEqual(ADC_SAMPLE_US, 12.5 / 52.0, places=9)
 
     def test_half_lsb_threshold(self):
@@ -37,8 +37,8 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             2.0,
             1.0,
         )
-        self.assertEqual(len(measurements), 7)
-        for idx in range(7):
+        self.assertEqual(len(measurements), 10)
+        for idx in range(10):
             self.assertIn(f"V_ADC1_CTRL_{idx}", appendix)
             self.assertIn(f"V_ADC2_CTRL_{idx}", appendix)
             self.assertIn(f".meas tran ADC1_SAMPLE_{idx}", appendix)
@@ -75,7 +75,7 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             1.0,
             1.0,
         )
-        self.assertIn(".tran 10n 160u 0 10n", deck)
+        self.assertIn(".tran 20n 650u 0 20n", deck)
         self.assertIn("D_RX_CLAMP_HI", deck)
         self.assertLess(deck.index("D_RX_CLAMP_HI"), deck.rindex(".end"))
         self.assertEqual(len(measures), 7)
