@@ -206,3 +206,42 @@ CI [run 49114538942](https://github.com/Khaledserdani/IslamDetector/actions/runs
 - 112 ADC fast-channel source-impedance cases.
 
 The 680Ω constraint is a first-order source-impedance screen, not full transient settling proof. The actual amplifier, filter, protection network, and PCB must be included in the final acquisition analysis. High-impedance switch-node cases remain upstream of an ADC buffer, not direct ADC drive.
+
+
+## Integrated TX-to-RX front-end model (new)
+
+The new runner `run_integrated_rx_frontend_spice.py` extends the actual repository deck `hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir` with a single-coil receive path:
+
+`TX coil differential` → `10kΩ series current limiter` → `1.65V ± 0.35V behavioral clamp` → `receive isolation switch` → `AFE input capacitance + bias` → `first-order AFE bandwidth surrogate` → `two unity-gain buffer paths` → `ADC1/ADC2 sample switches + 5pF hold capacitors`.
+
+The RX path is deliberately connected across the same coil used by TX (Mono-PI), not an invented second receive coil. ADC1 and ADC2 are sampled from a common buffered AFE node using equal trigger times and a 12.5-cycle sample pulse at 52MHz.
+
+### Sensitivity dimensions
+
+The runner executes 144 ngspice scenarios and records seven simultaneous ADC1/ADC2 sample pairs per scenario (1008 pairs total):
+- Two switch candidates, with their screened max RON, typical ON/OFF capacitance and typical charge-injection values.
+- Three external AFE-node capacitances: 100pF, 1nF and 10nF.
+- Four switch-enable holdoffs after TX gate-off: 0, 2, 5 and 10µs.
+- Three charge-injection stress multipliers: 1×, 2× and 5×.
+- Both charge-injection polarities.
+
+For each sample delay (0.5, 1, 2, 5, 10, 20 and 50µs after switch enable), the script records ADC1/ADC2 held voltages, absolute baseline error from 1.65V, channel mismatch, protected-node voltage, clamp current, and TX peak current. A sample is marked baseline-ready only when both channels are within half an ideal 12-bit LSB (0.402832mV at 3.3V).
+
+### Model elements and limitations
+
+This is the first connection of the TX deck to RX protection, switch and ADC sampling; it is **not** a final circuit:
+- The original TX switch and TVS stack remain generic ideal/behavioral placeholders.
+- The 10kΩ receive series resistor and symmetric ±0.35V clamp with 1Ω dynamic resistance are design assumptions for screening; neither is approved.
+- The switch uses a behavioral Ron/Roff model; ON/OFF capacitances are explicit lumped capacitors; charge injection is represented as a 20ns current pulse using typical datasheet anchors and 1×/2×/5× stress.
+- The AFE is a passive first-order RC bandwidth surrogate followed by ideal unity-gain buffers; no OPA365 or other op-amp macromodel, overload recovery, input bias-current, slew-rate, noise, offset, output-current or stability behavior is represented.
+- ADC1/ADC2 are behavioral sample switches and 5pF hold capacitors; this does not model the STM32G474 ADC internal switch exactly, the digital dual-ADC CDR/DMA implementation, reference noise, quantization, INL/DNL or silicon behavior.
+- The model measures a zero-target baseline recovery event; it does not prove metal-target sensitivity, depth performance, soil response or detection range.
+- The TX pulse remains a 77.8µs analytical template point, not a production pulse profile or a safety limiter.
+
+### Safety interpretation
+
+The 10kΩ and clamp assumptions limit current into the RX clamp in this behavioral deck; the simulated current/voltage are not evidence that a physical clamp or resistor can survive the energy or repetitive pulse rate. Clamp thermal dissipation, pulse ratings, voltage sharing, parasitics, fault states, AFE pin injection-current limits, startup and unpowered behavior remain open. Production TX must stay locked.
+
+The 144-case run is valuable because it tests the *connected signal path* and checks whether the sampled baseline returns inside the half-LSB envelope under declared assumptions. It must not be merged numerically with the earlier separate 720-case or 72-case envelopes: those models contain overlapping source/capacitance effects and adding their worst cases could double-count them.
+
+CI runs the integrated SPICE sweep after the analytical RX unit and source-impedance checks. Its results should be recorded here only after the exact commit succeeds.
