@@ -334,3 +334,35 @@ This sustained-window test replaces the earlier single-crossing-only readiness i
 No stable-window count is assumed in advance. Zero passes are a legitimate diagnostic result and must not be converted into a fixed delay or bypassed. The ADC1/ADC2 signal is still the same ideal buffered source in both channels; the model is checking cadence and baseline persistence, not two-channel matching.
 
 The updated script and tests have been committed, but this section's run-specific readiness counts should only be added after the exact current head completes CI.
+
+
+## Sustained-window CI result — run 49120886924
+
+GitHub Actions [run 49120886924](https://github.com/Khaledserdani/IslamDetector/actions/runs/49120886924) passed on tested code head `3c2ec844f92e7e5db5c27a6322da9b837cca3aa0`:
+- 28/28 Python unit tests.
+- 720 standalone flyback/AFE/ADC timing cases.
+- 72 standalone switch charge-injection cases.
+- 112 STM32G474 fast-channel source-impedance cases.
+- 144 integrated ngspice scenarios with 1,296 diagnostic sample pairs and 6,480 observations in five-window groups (5,184 incremental pairs beyond the reused diagnostic first pairs).
+
+### Sustained readiness result
+
+- Half-LSB threshold: 0.402832mV (3.3V, 12-bit ideal ADC, half LSB).
+- Single-sample ready scenarios: 12/144.
+- Four consecutive analysis-window ready start points: **0/1,296**.
+- Five consecutive windows including confirmation ready start points: **0/1,296**.
+- ADC pair cadence: 0.480769µs (25 cycles at the assumed 52MHz).
+- TX model peak: 4.8916A, from the existing idealized TX switch/clamp reference template only.
+- RX clamp peak current: 16.026mA in the generic behavioral clamp model.
+
+The nine candidate start times were 0.5, 3, 6, 10, 20, 50, 100, 200 and 500µs, deliberately separated by more than the duration of a five-pair sequence so alternative candidate groups did not overlap. The diagnostic grid had 12/144 scenarios with one sample within half-LSB, but none of the 1,296 candidate groups maintained all four analysis samples within the threshold; none also met the fifth confirmation sample.
+
+Thus the earlier isolated crossing at 200µs is **not** a usable RX-ready condition. The correct current decision is that RX recovery is not closed and no fixed recovery delay is approved. The next engineering improvement must address the underlying residual and baseline shift (coil damping/ring-down, protected input path, AFE reset/bias recovery and real amplifier behavior), then rerun the sustained four/five-window test.
+
+### Interpretation boundaries
+
+- The ADC1 and ADC2 paths share one ideal buffer source in this model, so 0mV channel mismatch is by construction and is not proof of actual dual ADC performance.
+- The clamp, switch and AFE are behavioural surrogates, not vendor macromodels. The TX model keeps its generic ideal switch and TVS elements.
+- The sweep covers only the stated nine start points and does not prove no later stable interval exists. A later start must still pass four and five consecutive windows before any firmware timing choice can be made.
+- No physical hardware is in inventory; no bench measurement, STM32 dual-mode/DMA test, schematic/PCB/BOM or field detection test has been completed.
+- Production TX remains locked. PR #45 remains draft and unmerged.
