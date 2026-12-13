@@ -157,7 +157,7 @@ It is a first-order RL and datasheet-sensitivity calculator, not ngspice, a vend
 
 ## 8. Decision
 
-Advance INA296A2 + external comparator as the **leading two-stage candidate for further analysis**, with TLV3201 and TLV3511 retained as comparator alternatives. Do not freeze a BOM, use the 0.660 V/2.500 V references as final resistor design, select a setpoint, or turn on TX.
+Advance INA296A2 + external comparator as the **leading two-stage candidate for further analysis**, with TLV3201, TLV3511 and TLV3211 retained as comparator alternatives. Do not freeze a BOM, use the 0.660 V/2.500 V references as final resistor design, select a setpoint, or turn on TX.
 
 **Release status: NOT FOR FABRICATION / NOT FOR ENERGIZING TX.**
 
@@ -166,5 +166,63 @@ Advance INA296A2 + external comparator as the **leading two-stage candidate for 
 - TI INA296A/B datasheet SBOSA04D: https://www.ti.com/lit/ds/symlink/ina296b.pdf
 - TI TLV3201/TLV3202 datasheet SBOS561C: https://www.ti.com/lit/ds/symlink/tlv3201.pdf
 - TI TLV3511/TLV3512 datasheet SNOSDJ9B (revised November 2025): https://www.ti.com/lit/ds/symlink/tlv3511.pdf
+- TI TLV3211/TLV3221 datasheet SNOSDK9C (revised September 2026): https://www.ti.com/lit/ds/symlink/tlv3211.pdf
 - TI INA240 datasheet SBOS662C: https://www.ti.com/lit/ds/symlink/ina240.pdf
 - TI TLV3601 product page: https://www.ti.com/product/TLV3601
+
+
+## 10. New comparator alternative — TI TLV3211 / TLV3221 Rev C (September 2026)
+
+Official datasheet: SNOSDK9C, revised September 2026:
+https://www.ti.com/lit/ds/symlink/tlv3211.pdf
+
+This newer family is important because it publishes both a maximum hysteresis window and a known startup output state:
+
+| Parameter | TI table value | Test condition | Design interpretation |
+|---|---:|---|---|
+| Input offset | ±6mV MAX (±1mV is TYP) | VS=5V, VCM=VS/2, −40°C to125°C | Use ±6mV; do not mistake the feature-page ±1mV shorthand for the table maximum |
+| Hysteresis | 1.8mV TYP; 4mV MAX | VS=5V, VCM=VS/2, −40°C to125°C for max row | Unlike TLV3201, a maximum hysteresis window is published |
+| tPHL | 50ns MAX | 100mV overdrive, −40°C to125°C | Guaranteed maximum only after the input reaches 100mV overdrive |
+| tPLH (push-pull) | 50ns MAX | 100mV overdrive, −40°C to125°C | Same overdrive limitation |
+| tPHL/tPLH at 20mV | 56ns TYP / 54ns TYP | 25°C standard table | No maximum is specified at 20mV |
+| POR | 1.65V typical threshold; output LOW during POR for up to32µs after crossing | Power-up | Useful deterministic startup state; system latch and gate bias must still be fail-safe |
+
+### Error conversion at the current analytical scale
+
+For (R_S=20mΩ) and gain20, signal sensitivity is0.400V/A:
+- TLV3211 ±6mV maximum input offset = ±15mA equivalent.
+- TLV3211 4mV maximum hysteresis window = 10mA equivalent full-window contribution (conservative; actual switching threshold depends on direction/state).
+- INA296A2 listed partial offset/gain/nonlinearity terms = about2.542mA.
+- Combined listed partial terms plus the full comparator hysteresis window ≈27.542mA.
+
+This still excludes reference-source tolerance/noise, shunt tolerance/TCR/self-heating, transient recovery, current-sense dynamic delay, latch and gate path delays. It is not a complete trip-current bound.
+
+### Dynamic ramp implication — the main concern
+
+The published TLV3211 50ns maximum is specified only at100mV overdrive. In the ideal current-ramp model (12V,171.42µH,0.3817Ω, 20mΩ shunt, gain20):
+- comparator signal slope near4.60A ≈23.904mV/µs;
+- time to build100mV overdrive after nominal threshold crossing ≈4.183µs;
+- simplified current at 100mV overdrive plus50ns comparator delay ≈4.852A;
+- after applying only the approximately27.542mA partial late-side static terms, the illustrated corner is ≈4.879A.
+
+The model does not include guaranteed maximum INA296A2 settling/recovery (not published for this waveform), both reference networks, real shunt parasitics, latch, permission gate, gate driver, MOSFET turn-off or clamp current. Therefore the true current ceiling margin is unknown. The result is useful because it shows that a low comparator propagation number does not eliminate the ramp-to-overdrive delay.
+
+### Startup and output logic
+
+TLV3211 (push-pull) / TLV3221 (open-drain) POR holds output LOW during the startup POR interval. This can be mapped to an active fault/inhibit state, but only after verifying:
+- comparator polarity and output logic truth table;
+- how the output behaves when comparator supply is absent or brownout occurs;
+- external pull-down/pull-up and the dominant-off latch logic;
+- no automatic re-arm after POR ends or the comparator input returns normal.
+
+POR does not replace a sticky fault latch or an independent pulse limiter.
+
+### Updated candidate disposition
+
+- TLV3211/TLV3221 advances as a **comparator alternative with a specified maximum hysteresis window and a known POR state**.
+- TLV3201 remains a lower-offset candidate but its cited hysteresis entry is typical-only and it does not offer the same POR behavior.
+- TLV3511 remains an alternative with 3.5mV maximum hysteresis and POR-low, but its 7ns maximum timing row is only specified at50mV overdrive and25°C.
+- No comparator is selected. Do not use the 40ns/50ns headline as the full shutdown timing budget.
+- The front-end remains incomplete because INA296A2 settling maximum for the relevant ramp is unknown.
+- TX remains disabled; no setpoint, shunt, references, BOM or schematic values are approved.
+
