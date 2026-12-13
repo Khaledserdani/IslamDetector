@@ -132,3 +132,76 @@ No route is approved until exact COMP input pin/channel configuration, fault pol
 - ST RM0440 Rev 9, Table 228: HRTIM fault channel source mapping (PA12/COMP2 for FLT1; PB11/COMP1 for FLT4).
 - ST RM0440 Rev 9, HRTIM fault section: fault configuration locks, timer fault enables, and output fault-state configuration.
 - Official documents: https://www.st.com/resource/en/datasheet/stm32g474re.pdf and https://www.st.com/resource/en/reference_manual/dm00355726-stm32g4-series-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf
+
+
+## Addendum — ES0430 Rev 10 and HRTIM fault-path closure review
+
+Reviewed the official ST ES0430 Rev 10 (November 2026) and RM0440 Rev 9 on 2026-12-13. The official revision table includes STM32G474RE and identifies silicon revisions through DBGMCU_IDCODE.REV_ID: Rev Z = 0x2001, Rev Y = 0x2002, Rev X = 0x2003.
+
+### COMP silicon erratum — material impact on the internal current-trip candidate
+
+ES0430 section 2.9.1 states that the comparator is not fully tested in production for Rev Z and Rev Y. For these revisions, the substitute comparator offset specification is -20 mV minimum, -15 mV / +2 mV typical, and +3 mV maximum over the full VDDA and temperature range. The erratum has no workaround. The ES0430 summary marks this limitation N for Rev Z and Rev Y, and not applicable for Rev X.
+
+The PR description's 2026-12-12 baseline candidate is:
+- 20 mΩ Kelvin shunt;
+- INA293A1 gain 20;
+- Rtop 10.0 kΩ / Rbottom 12.1 kΩ divider;
+- PB1 / COMP1_INP with DAC3_CH1 / COMP1_INM;
+- COMP1 → HRTIM Fault 4.
+
+For that provisional gain/divider/shunt combination, the small-signal slope at the COMP input is approximately:
+0.020 Ω × 20 V/V × (12.1 kΩ / 22.1 kΩ) = 0.2190 V/A.
+Thus the 20 mV erratum endpoint corresponds to approximately 91 mA of equivalent current-input error; the +3 mV endpoint corresponds to approximately 13.7 mA. These are sensitivity conversions only. The actual trip-direction effect depends on comparator polarity, signal routing, DAC error, common-mode behaviour, and all other error terms. They are not a new trip threshold or a complete error budget.
+
+**Disposition:** the existing 13.03 mV legacy COMP/DAC threshold assumption in `compare_tx_current_limit.py` must not be reused as a valid Rev Z/Y internal-COMP error bound. The internal COMP1 → FLT4 route is blocked until the actual MCU revision is known and the full asymmetric erratum, DAC/reference limits, threshold polarity, and dynamic behaviour are recalculated. No assumption is made that the eventual MCU will be Rev X.
+
+### Distinguish the two current-sense architectures
+
+The repository currently contains two different candidate architectures which must not be conflated:
+1. PR #10 description: INA293A1 + internal STM32 COMP1 → HRTIM FLT4.
+2. Current-sense screening document: TI INA310A-Q1 integrated amplifier/comparator → external HRTIM digital fault input.
+
+The external INA310A comparator decision does not use the STM32 internal COMP comparator for its current threshold and therefore avoids this particular internal-COMP offset erratum in the trip-decision element. It does **not** remove the need to close INA310A threshold/offset/overdrive limits, external fault-pin electrical levels, HRTIM input filter/polarity, propagation delay, gate-driver/MOSFET turn-off, and independent timeout. Neither architecture is selected.
+
+### HRTIM silicon limitations to encode in the target firmware review
+
+ES0430 Rev 10 lists these HRTIM limitations for Rev Z, Rev Y, and Rev X:
+- **2.11.1 — partial workaround:** in up-down counting with ROM[1:0] = 2, an unwanted update event can also occur at counter reset when TxREPU, TxRSTU, or RSYNCU settings propagate the event. This can create an unintended output set/reset on update. The documented workarounds are to temporarily disable updates around the expected reset using MUDIS/TxUDIS, or avoid the affected update-enable combinations and use software update through MSWU/TxSWU.
+- **2.11.2 — workaround available:** in burst mode plus up-down counting, starting burst idle at the crest or during down-counting can cause the timer to resume down-counting from the crest. The documented workaround is to arrange the burst trigger so burst idle starts during the up-counting phase.
+- **2.11.3 — workaround available:** with GTCMP1 or GTCMP3 enabled, a compare-register update exactly two HRTIM clocks before a compare match and within the specified comparison window can produce an incorrect PWM output level when CKPSC < 6. The documented workarounds include the compare-flag clear/write/read/read/check sequence, avoiding the critical two-cycle update window, constraining new compare values, or setting CKPSC above five.
+
+The exact HRTIM counter mode, ROM, burst mode, GTCMP bits, CKPSC, update sources, and compare-write sequence must be fixed and reviewed in the actual STM32G474 target firmware before any PWM/one-pulse implementation is accepted. Portable host C tests do not exercise these silicon-specific timing cases.
+
+### HRTIM fault-input configuration rules from RM0440
+
+RM0440 Rev 9 confirms:
+- FLTxSRC selects either the digital input or the corresponding internal built-in comparator source; FLTxP sets active-low or active-high polarity.
+- FLTxF = 0000 bypasses the digital filter and makes the fault path asynchronous to fHRTIM. Any non-zero filter setting uses a sample counter and adds latency; short transitions can be rejected before N valid samples. At fHRTIM = 170 MHz, documented filter settings span from tens of nanoseconds to several microseconds (up to 3.01 µs for one of the slowest settings). This added time must be included in shutdown timing if filtering is enabled.
+- FLTSD[1:0] in HRTIM_FLTINR2 selects the fault-filter sampling-clock divisor and **must be written before any FLTxE enable bit**.
+- The global FLTLCK write-once bit locks FLT1EN..FLT6EN until system reset. Each FLTxE must be enabled deliberately; a disabled channel is ignored.
+- Each channel's FLTxLCK is write-once and locks that channel's enable, polarity, source, filter, and blanking configuration until reset.
+- Each timer output's FAULTx[1:0] defines the fault level: 00 means no fault response; 01 active level; 10 inactive level; 11 tri-state, requiring an external pull. POLx and the external gate-driver input polarity must be considered together so the physical MOSFET gate is driven off in the fault state.
+- A fault places the output in the configured FAULT state; software OEN/ODIS transitions participate in leaving/re-entering states. The firmware must preserve a sticky software lockout and require an explicit re-arm after the source is inactive and all self-checks pass. It must not auto-restart TX simply because the comparator signal disappears.
+
+For the fast over-current path, a filtered FLTxF setting must not be used by default without a proven noise reason and an explicit worst-case filter-delay budget. The unfiltered asynchronous path is the faster candidate, but still requires fault-pulse/noise immunity, polarity, pull-up, reset-state and hardware bench validation. Do not enable blanking on the over-current channel unless a separate analysis proves that no unsafe current interval can be hidden.
+
+### Fail-closed firmware initialization requirements
+
+Before any timer output can be enabled:
+1. Keep TX output disabled and the external gate-driver disable asserted by hardware-default bias.
+2. Configure FLTSD before any FLTxE enable, select the intended source/polarity/filter, and verify register read-back.
+3. Configure the timer output FAULT state to the electrically inactive gate state; verify the output polarity and external driver polarity as a complete chain.
+4. Enable the selected fault channel and timer-unit fault routing; read back all relevant enable and lock state.
+5. Perform a fault-injection self-test which confirms that a fault forces the physical gate command inactive and that the latch/lockout prevents automatic restart.
+6. Only then may a separately authorized arm sequence release TX. Loss of power, reset, open sensor connection, invalid read-back, or failed self-test must leave TX disabled.
+
+Do not set any write-once lock bit until the configuration has been read back and checked. Once locked, a configuration error may require system reset and cannot be corrected by ordinary register writes.
+
+### Current engineering disposition
+
+- Internal COMP1 → FLT4 is **not accepted** on an unknown silicon revision; Rev Z/Y carry the no-workaround comparator offset erratum.
+- External INA310A comparator → external HRTIM FLT input remains an unselected candidate, subject to its own complete threshold/timing/electrical closure and exact pin allocation (including PA12 USB_DP multiplexing if FLT1 is chosen).
+- No HRTIM output/fault firmware has yet been qualified on STM32G474RE silicon. The target HAL/CMSIS/HRTIM/COMP/DAC/ADC/DMA firmware project is still absent.
+- No schematic/PCB/KiCad/Gerbers, selected safety BOM, physical inventory, or bench measurements exist.
+- TX remains disabled by default. No component, current setpoint, pulse width, fault route, or hardware safety pass is approved.
+- PR #10 remains Draft, open, and unmerged.
