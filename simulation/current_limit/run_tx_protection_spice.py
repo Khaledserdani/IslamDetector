@@ -78,6 +78,7 @@ R_DELAY LATCH_DRV DELAY {R_DELAY}
 C_DELAY DELAY 0 {c_delay} IC=0
 .tran 20n 250u 0 20n UIC
 .meas tran I_PEAK MAX I(L_COIL)
+.meas tran T_TRIP WHEN I(L_COIL)={trip} RISE=1
 .meas tran T_LATCH WHEN V(LATCH)=2.5 RISE=1
 .meas tran T_GATE WHEN V(DELAY)=2.5 RISE=1
 .meas tran VSHUNT_PEAK MAX V(N_SW)
@@ -94,16 +95,24 @@ C_DELAY DELAY 0 {c_delay} IC=0
             if proc.returncode != 0 or re.search(r"(?im)^\s*(?:Error:|Warning from checkvalid:)", log):
                 raise SystemExit(f"ngspice failure for {row['variant']} / {shunt} ohm / {delay_us} us:\n{log}\n{proc.stderr}")
             i_peak = measure(log, "i_peak")
+            t_trip = measure(log, "t_trip")
             t_gate = measure(log, "t_gate")
             t_latch = measure(log, "t_latch")
+            measured_delay_us = (t_gate - t_trip) * 1e6
+            delay_error_us = measured_delay_us - delay_us
+            if abs(delay_error_us) > 0.04:
+                raise SystemExit(f"Measured trip-to-gate delay {measured_delay_us:.4f} us differs from requested {delay_us:.4f} us for {row[\"variant\"]} / {shunt} ohm.")
             rows_out.append({
                 "variant": row["variant"],
                 "shunt_ohm": shunt,
                 "trip_threshold_high_A": trip,
                 "requested_total_delay_us": delay_us,
                 "ngspice_peak_current_A": i_peak,
+                "ngspice_trip_time_us": t_trip * 1e6,
                 "ngspice_latch_time_us": t_latch * 1e6,
                 "ngspice_gate_off_time_us": t_gate * 1e6,
+                "measured_trip_to_gate_delay_us": measured_delay_us,
+                "delay_error_us": delay_error_us,
                 "below_5A_ceiling": "YES" if i_peak <= 5.0 else "NO",
                 "model_boundary": "behavioural comparator/latch + RC delay; not vendor macro-model"
             })
