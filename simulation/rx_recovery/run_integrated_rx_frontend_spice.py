@@ -255,7 +255,7 @@ def build_deck(
         ".tran 10n 650u 0 10n",
     )
     appendix, diagnostic_measurements, window_measurements = build_rx_appendix(
-        switch, node_cap, holdoff_us, q_stress, q_polarity
+        switch_name, switch, node_cap, holdoff_us, q_stress, q_polarity
     )
     end = deck.rfind(".end")
     if end < 0:
@@ -425,6 +425,8 @@ def main() -> None:
             "first_single_sample_ready_delay_us": first_single_ready,
             "first_four_analysis_windows_ready_start_us": first_four_ready,
             "first_five_windows_ready_start_us": first_five_ready,
+            "four_analysis_windows_ready_at_this_start": "",
+            "five_windows_ready_at_this_start": "",
             **metrics,
             "half_lsb_threshold_mv": HALF_LSB_V * 1000.0,
             "model_status": "integrated behavioral sensitivity; not vendor-model or hardware qualification",
