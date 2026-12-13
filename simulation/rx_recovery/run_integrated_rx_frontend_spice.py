@@ -76,7 +76,7 @@ def build_rx_appendix(
     holdoff_us: float,
     q_stress: float,
     q_polarity: float,
-) -> tuple[str, list[tuple[float, str, str]]]:
+) -> tuple[str, list[tuple[float, str, str, str, str, str, str]]]:
     t_enable_us = TX_OFF_US + holdoff_us
     qinj_c = float(switch["qinj_c"]) * q_stress * q_polarity
     q_current_a = qinj_c / (Q_PULSE_US * 1e-6)
@@ -129,7 +129,7 @@ def build_rx_appendix(
         "C_ADC_PIN2 ADC2_IN RX_BIAS 5p",
         f".model SW_ADC SW(Ron={ADC_SAMPLE_SWITCH_R_OHM} Roff=1G Vt=2.5 Vh=0.1)",
     ]
-    measurements: list[tuple[float, str, str]] = []
+    measurements: list[tuple[float, str, str, str, str, str, str]] = []
     sample_width = spice_us(ADC_SAMPLE_US)
     for idx, delay in enumerate(SAMPLE_DELAYS_US):
         t_sample = t_enable_us + delay
@@ -144,7 +144,23 @@ def build_rx_appendix(
                 f"R_{hold} {hold} RX_BIAS 1G",
                 f".meas tran ADC{adc}_SAMPLE_{idx} FIND V({hold}) AT={spice_us(t_measure)}",
             ])
-        measurements.append((delay, f"adc1_sample_{idx}", f"adc2_sample_{idx}"))
+        lines.extend([
+            f".meas tran TX_CURRENT_AT_{idx} FIND I(L_TX) AT={spice_us(t_measure)}",
+            f".meas tran COIL_DIFF_AT_{idx} FIND V(COIL_DIFF) AT={spice_us(t_measure)}",
+            f".meas tran RX_PROTECTED_AT_{idx} FIND V(RX_PROTECTED) AT={spice_us(t_measure)}",
+            f".meas tran AFE_INPUT_AT_{idx} FIND V(AFE_IN) AT={spice_us(t_measure)}",
+            f".meas tran AFE_BW_AT_{idx} FIND V(AFE_BW) AT={spice_us(t_measure)}",
+        ])
+        measurements.append((
+            delay,
+            f"adc1_sample_{idx}",
+            f"adc2_sample_{idx}",
+            f"tx_current_at_{idx}",
+            f"coil_diff_at_{idx}",
+            f"rx_protected_at_{idx}",
+            f"afe_input_at_{idx}",
+            f"afe_bw_at_{idx}",
+        ))
     lines.extend([
         ".meas tran RX_PROTECTED_MAX MAX V(RX_PROTECTED)",
         ".meas tran RX_PROTECTED_MIN MIN V(RX_PROTECTED)",
@@ -201,7 +217,7 @@ def build_deck(
     return deck, measurements
 
 
-def run_case(deck: str, measurements: list[tuple[float, str, str]]) -> tuple[list[dict[str, float]], dict[str, float]]:
+def run_case(deck: str, measurements: list[tuple[float, str, str, str, str, str, str, str]]) -> tuple[list[dict[str, float]], dict[str, float]]:
     with tempfile.TemporaryDirectory(prefix="islam2-rx-integrated-") as tmp:
         tmp_path = Path(tmp)
         cir = tmp_path / "integrated_rx.cir"
@@ -217,11 +233,16 @@ def run_case(deck: str, measurements: list[tuple[float, str, str]]) -> tuple[lis
         if process.returncode != 0 or re.search(r"(?im)^\s*(?:Error:|Warning from checkvalid:)", log):
             raise RuntimeError(f"ngspice failed; log tail:\n{log[-5000:]}\n{process.stderr}")
         rows = []
-        for idx, (delay, m1, m2) in enumerate(measurements):
+        for idx, (delay, m1, m2, m_tx, m_coil, m_protected, m_afe_in, m_afe_bw) in enumerate(measurements):
             v1 = parse_measure(log, m1)
             v2 = parse_measure(log, m2)
             e1 = v1 - BIAS_V
             e2 = v2 - BIAS_V
+            tx_current = parse_measure(log, m_tx)
+            coil_diff = parse_measure(log, m_coil)
+            protected_v = parse_measure(log, m_protected)
+            afe_input_v = parse_measure(log, m_afe_in)
+            afe_bw_v = parse_measure(log, m_afe_bw)
             rows.append({
                 "sample_index": float(idx + 1),
                 "sample_delay_after_switch_us": delay,
@@ -230,6 +251,11 @@ def run_case(deck: str, measurements: list[tuple[float, str, str]]) -> tuple[lis
                 "adc1_baseline_error_mv": e1 * 1000.0,
                 "adc2_baseline_error_mv": e2 * 1000.0,
                 "adc_pair_difference_mv": abs(v1 - v2) * 1000.0,
+                "tx_coil_current_at_sample_a": tx_current,
+                "coil_differential_voltage_at_sample_v": coil_diff,
+                "rx_protected_voltage_at_sample_v": protected_v,
+                "afe_input_voltage_at_sample_v": afe_input_v,
+                "afe_buffer_input_voltage_at_sample_v": afe_bw_v,
                 "within_half_lsb": 1.0 if max(abs(e1), abs(e2)) <= HALF_LSB_V else 0.0,
             })
         metrics = {
