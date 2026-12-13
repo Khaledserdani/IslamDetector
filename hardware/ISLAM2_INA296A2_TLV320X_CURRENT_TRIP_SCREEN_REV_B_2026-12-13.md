@@ -96,7 +96,7 @@ The gain term uses:
 - ±1 ppm/°C maximum gain drift over 100°C;
 - total first-order screen 0.02%, or 0.920 mA at 4.60 A.
 
-The stated non-linearity term contributes approximately 0.046 mA. These terms rely on the cited table's stated linear output conditions and do not include switching-node transients.
+The datasheet's ±0.001% non-linearity entry is TYP, not MAX; its approximately0.046mA equivalent is shown only as a typical reference and excluded from the partial guaranteed-maximum sum. These terms rely on the cited table's stated linear output conditions and do not include switching-node transients.
 
 ### Comparator alternatives
 
@@ -106,7 +106,7 @@ The stated non-linearity term contributes approximately 0.046 mA. These terms re
 | TLV3511 | ±6 mV offset max over −40°C to +125°C at (V_{CM}=V_S/2); hysteresis max 3.5 mV over temperature; POR holds output LOW until its positive POR threshold | ±15 mA offset + up to 8.75 mA from the published maximum hysteresis window | Propagation row gives 7 ns max only at 50 mV overdrive and 25°C; no maximum across the full temperature range is provided by that table. |
 | TLV3601 | Product page lists 2.5 ns propagation and ±5 mV max offset | ±12.5 mA offset | 2.5 ns headline does not close all overdrive/temperature and threshold/hysteresis requirements; not selected. |
 
-For TLV3201, the sum of the listed published maximum terms only is approximately ±12.542 mA (INA296 offset/drift/CMRR + gain + nonlinearity + comparator offset). This number expressly excludes comparator hysteresis maximum, reference errors, shunt tolerance/TCR, dynamic effects and the downstream shutdown chain. It is **not** the true trip-current worst-case interval.
+For TLV3201, the sum of the listed published maximum terms only is approximately ±12.496 mA (INA296 offset/drift/CMRR + gain + comparator offset; typical nonlinearity is excluded). This number expressly excludes comparator hysteresis maximum, reference errors, shunt tolerance/TCR, dynamic effects and the downstream shutdown chain. It is **not** the true trip-current worst-case interval.
 
 For TLV3511, offset plus the specified maximum hysteresis window alone is approximately 23.75 mA at this scaling. Its POR may simplify safe startup-state design, but it does not cure its incomplete full-temperature propagation maximum.
 
@@ -192,8 +192,8 @@ This newer family is important because it publishes both a maximum hysteresis wi
 For (R_S=20mΩ) and gain20, signal sensitivity is0.400V/A:
 - TLV3211 ±6mV maximum input offset = ±15mA equivalent.
 - TLV3211 4mV maximum hysteresis window = 10mA equivalent full-window contribution (conservative; actual switching threshold depends on direction/state).
-- INA296A2 listed partial offset/gain/nonlinearity terms = about2.542mA.
-- Combined listed partial terms plus the full comparator hysteresis window ≈27.542mA.
+- INA296A2 listed partial offset and gain maximum terms = about2.496mA; the0.046mA nonlinearity equivalent is typical-only and excluded.
+- Combined listed partial maximum terms plus the full comparator hysteresis window ≈27.496mA.
 
 This still excludes reference-source tolerance/noise, shunt tolerance/TCR/self-heating, transient recovery, current-sense dynamic delay, latch and gate path delays. It is not a complete trip-current bound.
 
@@ -203,7 +203,7 @@ The published TLV3211 50ns maximum is specified only at100mV overdrive. In the i
 - comparator signal slope near4.60A ≈23.904mV/µs;
 - time to build100mV overdrive after nominal threshold crossing ≈4.183µs;
 - simplified current at 100mV overdrive plus50ns comparator delay ≈4.852A;
-- after applying only the approximately27.542mA partial late-side static terms, the illustrated corner is ≈4.879A.
+- after applying only the approximately27.496mA partial late-side static terms, the illustrated corner is ≈4.8790A.
 
 The model does not include guaranteed maximum INA296A2 settling/recovery (not published for this waveform), both reference networks, real shunt parasitics, latch, permission gate, gate driver, MOSFET turn-off or clamp current. Therefore the true current ceiling margin is unknown. The result is useful because it shows that a low comparator propagation number does not eliminate the ramp-to-overdrive delay.
 
