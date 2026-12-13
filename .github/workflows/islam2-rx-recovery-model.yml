@@ -207,9 +207,13 @@ jobs:
               for delay in sorted({float(row["sample_delay_after_switch_us"]) for row in rows}):
                   subset = [row for row in rows if row["node_capacitance"] == node_cap and float(row["sample_delay_after_switch_us"]) == delay]
                   errors = [max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"]))) for row in subset]
+                  coil_tail = max(abs(float(row["coil_differential_voltage_at_sample_v"])) for row in subset)
+                  protected_error = max(abs(float(row["rx_protected_voltage_at_sample_v"]) - 1.65) for row in subset)
+                  afe_input_error = max(abs(float(row["afe_input_voltage_at_sample_v"]) - 1.65) for row in subset)
+                  afe_buffer_error = max(abs(float(row["afe_buffer_input_voltage_at_sample_v"]) - 1.65) for row in subset)
                   ready_count = sum(float(row["within_half_lsb"]) > 0.5 for row in subset)
-                  grouped_rows.append((node_cap, delay, min(errors), max(errors), ready_count))
-                  print(f"Node C={node_cap} delay={delay:g}us: best={min(errors):.6f}mV worst={max(errors):.6f}mV ready={ready_count}/48")
+                  grouped_rows.append((node_cap, delay, min(errors), max(errors), ready_count, coil_tail, protected_error, afe_input_error, afe_buffer_error))
+                  print(f"Node C={node_cap} delay={delay:g}us: best={min(errors):.6f}mV worst={max(errors):.6f}mV ready={ready_count}/48 coil={coil_tail*1e3:.3f}mV protected={protected_error*1e3:.3f}mV afe_in={afe_input_error*1e3:.3f}mV afe_bw={afe_buffer_error*1e3:.3f}mV")
           with open("/tmp/islam2-integrated-rx-summary.md", "w", encoding="utf-8") as handle:
               handle.write("## Integrated TX-to-RX behavioral SPICE screen\\n\\n")
               handle.write("144 switch/capacitance/holdoff/charge cases; 1440 simultaneous ADC1/ADC2 sample pairs passed.\\n\\n")
@@ -221,9 +225,9 @@ jobs:
               for delay, best, worst, ready_count in delay_rows:
                   handle.write(f"| {delay:g} µs | {best:.6f} mV | {worst:.6f} mV | {ready_count}/144 |\\n")
               handle.write("\\n### Recovery by RX node capacitance\\n\\n")
-              handle.write("| Node capacitance | Delay | Best error | Worst error | Within 0.5 LSB |\\n|---:|---:|---:|---:|---:|\\n")
-              for node_cap, delay, best, worst, ready_count in grouped_rows:
-                  handle.write(f"| {node_cap} | {delay:g} µs | {best:.6f} mV | {worst:.6f} mV | {ready_count}/48 |\\n")
+              handle.write("| Node C | Delay | ADC worst error | Ready | Coil tail | Protected error | AFE input error | AFE buffer error |\\n|---:|---:|---:|---:|---:|---:|---:|---:|\\n")
+              for node_cap, delay, best, worst, ready_count, coil_tail, protected_error, afe_input_error, afe_buffer_error in grouped_rows:
+                  handle.write(f"| {node_cap} | {delay:g} µs | {worst:.6f} mV | {ready_count}/48 | {coil_tail*1e3:.3f} mV | {protected_error*1e3:.3f} mV | {afe_input_error*1e3:.3f} mV | {afe_buffer_error*1e3:.3f} mV |\\n")
               handle.write("\\nAll protection, AFE and switch elements are generic behavioral surrogates. Results are not hardware qualification or approval.\\n")
           PY
           cat /tmp/islam2-integrated-rx-summary.md >> "$GITHUB_STEP_SUMMARY"
