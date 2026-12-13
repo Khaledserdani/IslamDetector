@@ -36,21 +36,8 @@ jobs:
           git -c http.extraheader="AUTHORIZATION: basic $auth_header" fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           git checkout --detach FETCH_HEAD
 
-      - name: Compile portable C safety core with strict warnings
+      - name: Run portable C safety core and production-lock tests
         run: |
           set -euo pipefail
           gcc --version
-          gcc -std=c99 -Wall -Wextra -Werror -pedantic \
-            -DPI_SAFETY_TEST_ALLOW_TX_PROFILE=1 \
-            firmware/stm32g474/Core/Src/pi_safety_core.c \
-            firmware/stm32g474/tests/host/test_pi_safety_core.c \
-            -Ifirmware/stm32g474/Core/Inc \
-            -o /tmp/pi_safety_core_test
-          /tmp/pi_safety_core_test
-
-          gcc -std=c99 -Wall -Wextra -Werror -pedantic \
-            firmware/stm32g474/Core/Src/pi_safety_core.c \
-            firmware/stm32g474/tests/host/test_tx_locked_by_default.c \
-            -Ifirmware/stm32g474/Core/Inc \
-            -o /tmp/tx_locked_by_default_test
-          /tmp/tx_locked_by_default_test
+          bash firmware/stm32g474/tests/host/run_host_tests.sh
