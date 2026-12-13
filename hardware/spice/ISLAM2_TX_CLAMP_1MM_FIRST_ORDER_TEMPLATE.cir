@@ -38,7 +38,8 @@ E_COIL_DIFF COIL_DIFF 0 DRAIN VCOIL 1
 
 * Flyback resistor + fast diode branch: conducts from DRAIN back to VCOIL.
 D_FLY DRAIN N_FLY D_FAST
-R_FLY N_FLY VCOIL {RCLAMP}
+V_RFLY_SENSE N_FLY R_FLY_TOP 0
+R_FLY R_FLY_TOP VCOIL {RCLAMP}
 .model D_FAST D(Is=1n Rs=0.1 N=1.5 Cjo=50p Tt=75n Bv=1200 Ibv=1m)
 
 * Three bidirectional TVS elements in series across the coil.
@@ -67,12 +68,12 @@ D_K K MID DZ41
 * Model-only clamp stress metrics; sign convention is positive dissipated energy.
 .meas tran E_TVS_STACK INTEG par('V(DRAIN,VCOIL)*I(V_TVS_SENSE)') FROM=0 TO=150u
 .meas tran P_TVS_STACK_PEAK MAX par('V(DRAIN,VCOIL)*I(V_TVS_SENSE)') FROM=0 TO=150u
-.meas tran E_RCLAMP INTEG par('V(N_FLY,VCOIL)*I(R_FLY)') FROM=0 TO=150u
+.meas tran E_RCLAMP INTEG par('V(R_FLY_TOP,VCOIL)*I(V_RFLY_SENSE)') FROM=0 TO=150u
 .meas tran P_RCLAMP_PEAK MAX par('V(N_FLY,VCOIL)*I(R_FLY)') FROM=0 TO=150u
 .meas tran V_TVS1_PEAK MAX V(DRAIN,TVS_1) FROM=0 TO=150u
 .meas tran V_TVS2_PEAK MAX V(TVS_1,TVS_2) FROM=0 TO=150u
 .meas tran V_TVS3_PEAK MAX V(TVS_2,VCOIL) FROM=0 TO=150u
-.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) V(COIL_DIFF) I(L_TX) I(V_TVS_SENSE)
+.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) V(COIL_DIFF) I(L_TX) I(V_TVS_SENSE) I(V_RFLY_SENSE)
 
 
 .end
