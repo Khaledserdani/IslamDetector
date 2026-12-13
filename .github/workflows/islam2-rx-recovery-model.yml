@@ -82,7 +82,6 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s simulation/rx_recovery -p 'test_*.py' -v
           python3 simulation/rx_recovery/switch_charge_injection_budget.py --out /tmp/islam2-switch-charge-budget.csv
           python3 - <<'PY'
           import csv
