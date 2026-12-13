@@ -63,7 +63,7 @@ REQUIRED_FILES = (
     AGENT_DIR / "review_pending.py",
     AGENT_DIR / "test_review_pending.py",
     AGENT_DIR / "test_orchestrator.py",
-    ROOT / "docs" / "agent" / "ISLAM_LOCAL_ORCHESTRATOR_AR.md",
+    ROOT / "docs" / "agent" / "ISLAM_UNIFIED_INTEGRATION_REGISTER_AR.md",
 )
 
 
