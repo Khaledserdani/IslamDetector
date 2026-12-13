@@ -6,8 +6,8 @@ Protection, switch, AFE and buffer elements are explicit behavioural
 surrogates, not vendor macromodels or approved hardware.
 
 For each of 144 sensitivity scenarios the run takes:
-- ten diagnostic single ADC1/ADC2 sample pairs (0.5us..500us after RX enable);
-- ten groups of five consecutive pairs, with four automatic analysis windows
+- nine diagnostic single ADC1/ADC2 sample pairs (0.5us..500us after RX enable);
+- nine groups of five consecutive pairs, with four automatic analysis windows
   followed by a fifth confirmation observation.
 
 Readiness is evaluated per group: all four analysis pairs must be within half
@@ -26,7 +26,6 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-TX_OFF_US = 10.0 + 77.8
 ADC_CLOCK_HZ = 52e6
 ADC_SAMPLE_CYCLES = 12.5
 ADC_SAMPLE_US = ADC_SAMPLE_CYCLES / ADC_CLOCK_HZ * 1e6
@@ -80,6 +79,27 @@ def replace_exactly_once(text: str, old: str, new: str) -> str:
     return text.replace(old, new, 1)
 
 
+
+def extract_tx_off_us(tx_template: str) -> float:
+    """Derive TX turn-off from the gate pulse in the same SPICE template."""
+    pulse_match = re.search(
+        r"(?im)^\\.param\\s+T_PULSE\\s*=\\s*([0-9]+(?:\\.[0-9]+)?)u\\s*$",
+        tx_template,
+    )
+    gate_match = re.search(
+        r"(?im)^V_GATE\\s+GATE\\s+0\\s+PULSE\\(\\s*0\\s+\\S+\\s+"
+        r"([0-9]+(?:\\.[0-9]+)?)u\\b[^\\n]*\\{T_PULSE\\}",
+        tx_template,
+    )
+    if not pulse_match or not gate_match:
+        raise ValueError("TX template must define T_PULSE and a matching V_GATE PULSE delay")
+    pulse_us = float(pulse_match.group(1))
+    gate_delay_us = float(gate_match.group(1))
+    if pulse_us <= 0.0 or gate_delay_us < 0.0:
+        raise ValueError("TX pulse width and gate delay must be positive/non-negative")
+    return gate_delay_us + pulse_us
+
+
 def build_rx_appendix(
     switch_name: str,
     switch: dict[str, float | str],
@@ -87,12 +107,13 @@ def build_rx_appendix(
     holdoff_us: float,
     q_stress: float,
     q_polarity: float,
+    tx_off_us: float,
 ) -> tuple[
     str,
     list[tuple[float, str, str, str, str, str, str, str]],
     list[tuple[float, int, float, str, str]],
 ]:
-    t_enable_us = TX_OFF_US + holdoff_us
+    t_enable_us = tx_off_us + holdoff_us
     qinj_c = float(switch["qinj_c"]) * q_stress * q_polarity
     q_current_a = qinj_c / (Q_PULSE_US * 1e-6)
     lines = [
@@ -265,7 +286,8 @@ def build_deck(
         ".tran 10n 650u 0 10n",
     )
     appendix, diagnostic_measurements, window_measurements = build_rx_appendix(
-        switch_name, switch, node_cap, holdoff_us, q_stress, q_polarity
+        switch_name, switch, node_cap, holdoff_us, q_stress, q_polarity,
+        extract_tx_off_us(tx_template),
     )
     end = deck.rfind(".end")
     if end < 0:

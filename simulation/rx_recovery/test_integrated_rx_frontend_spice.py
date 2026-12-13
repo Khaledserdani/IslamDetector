@@ -12,6 +12,7 @@ from run_integrated_rx_frontend_spice import (
     WINDOW_SEQUENCE_SPAN_US,
     build_deck,
     build_rx_appendix,
+    extract_tx_off_us,
     parse_measure,
 )
 
@@ -53,6 +54,7 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             2.0,
             2.0,
             1.0,
+            84.2,
         )
         self.assertEqual(len(diagnostics), 9)
         self.assertEqual(len(diagnostics[0]), 8)
@@ -93,6 +95,7 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             0.0,
             5.0,
             -1.0,
+            84.2,
         )
         self.assertIn(".param Q_RX_INJECT_A=-0.000375", appendix)
 
@@ -113,10 +116,19 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             1.0,
         )
         self.assertIn(".tran 10n 650u 0 10n", deck)
+        self.assertIn(".param T_RX_ENABLE=92.800000000u", deck)
         self.assertIn("D_RX_CLAMP_HI", deck)
         self.assertLess(deck.index("D_RX_CLAMP_HI"), deck.rindex(".end"))
         self.assertEqual(len(diagnostics), 9)
         self.assertEqual(len(windows), 45)
+
+
+    def test_tx_turnoff_is_derived_from_gate_delay_and_pulse_width(self):
+        template = (
+            ".param T_PULSE=74.2u\\n"
+            "V_GATE GATE 0 PULSE(0 10 10u 10n 10n {T_PULSE} 1m)\\n"
+        )
+        self.assertAlmostEqual(extract_tx_off_us(template), 84.2, places=9)
 
     def test_parse_measure_supports_scientific_notation(self):
         self.assertAlmostEqual(
