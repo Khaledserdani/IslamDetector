@@ -141,10 +141,12 @@ int main(void) {
     in.flyback_complete = true;
     assert(pi_core_flyback_finished(&c, &in));
     assert(c.state == PI_STATE_FAULT_LATCHED);
+    assert(c.tx_force_off_request);
     assert(!pi_core_clear_fault(&c, &in, false, true));
     assert(!pi_core_clear_fault(&c, &in, true, false));
     assert(pi_core_clear_fault(&c, &in, true, true));
     assert(c.state == PI_STATE_SELF_TEST);
+    assert(!c.tx_force_off_request);
 
     pi_core_init(&c); in = safe_inputs(); in.afe_high_gain_disabled = false;
     assert(pi_core_begin_self_test(&c));
@@ -161,6 +163,7 @@ int main(void) {
     pi_core_init(&c); pi_core_watchdog_reset(&c);
     assert(c.state == PI_STATE_FAULT_LATCHED);
     assert((c.latched_faults & PI_FAULT_WATCHDOG) != 0u);
+    assert(c.tx_force_off_request && c.tx_max_on_us == 0u);
 
     pi_core_init(&c); in = safe_inputs(); p = valid_profile();
     assert(pi_core_begin_self_test(&c));
