@@ -52,13 +52,88 @@ class ScreenInputs:
     amp_offset_drift_max_v_per_c: float = 150e-9
     amp_gain_error_max: float = 0.0001
     amp_gain_drift_max_per_c: float = 1e-6
-    amp_nonlinearity_max: float = 0.00001
+    amp_nonlinearity_typical: float = 0.00001
     amp_reference_vcm_test_v: float = 48.0
     amp_cmrr_min_db: float = 150.0
     amp_settling_0p5_typ_s: float = 1.5e-6
     temp_reference_c: float = 25.0
     temp_min_c: float = -40.0
     temp_max_c: float = 125.0
+
+
+def normalized_gain_shunt_sweep(inputs: ScreenInputs, plant: Plant) -> list[dict[str, float | str]]:
+    """Compare INA296A1-A5 at equal output sensitivity and comparator midpoint.
+
+    The minimum 0.5V INA reference is used because the published A2-A5
+    reference-rejection maximum is specified for both references from
+    0.5V to 4.5V. This is a design-space comparison, not a selected shunt.
+    """
+    profiles = (
+        ("INA296A1", 10.0, 20e-6, 250e-9, 0.0001, 1e-6),
+        ("INA296A2", 20.0, 15e-6, 150e-9, 0.0001, 1e-6),
+        ("INA296A3", 50.0, 10e-6, 100e-9, 0.0001, 1e-6),
+        ("INA296A4", 100.0, 10e-6, 100e-9, 0.00015, 2e-6),
+        ("INA296A5", 200.0, 8e-6, 100e-9, 0.00015, 2e-6),
+    )
+    ref_min_for_published_rejection_v = 0.5
+    sensitivity_v_per_a = (
+        inputs.comparator_midpoint_v - ref_min_for_published_rejection_v
+    ) / inputs.trip_current_a
+    slope_a_per_us = plant.slope_a_per_us(inputs.trip_current_a)
+    overdrive_time_us = 0.100 / (sensitivity_v_per_a * slope_a_per_us)
+    max_temp_delta_c = max(
+        abs(inputs.temp_min_c - inputs.temp_reference_c),
+        abs(inputs.temp_max_c - inputs.temp_reference_c),
+    )
+    cmrr_error_v = inputs.amp_reference_vcm_test_v / (
+        10.0 ** (inputs.amp_cmrr_min_db / 20.0)
+    )
+    comparator_offset_a = 6e-3 / sensitivity_v_per_a
+    comparator_hysteresis_window_a = 4e-3 / sensitivity_v_per_a
+    rows: list[dict[str, float | str]] = []
+    for name, gain, vos_max, vos_drift, gain_error, gain_drift in profiles:
+        shunt = sensitivity_v_per_a / gain
+        amplifier_offset_a = (
+            vos_max + vos_drift * max_temp_delta_c + cmrr_error_v
+        ) / shunt
+        amplifier_gain_error_a = inputs.trip_current_a * (
+            gain_error + gain_drift * max_temp_delta_c
+        )
+        partial_max_error_a = (
+            amplifier_offset_a
+            + amplifier_gain_error_a
+            + comparator_offset_a
+            + comparator_hysteresis_window_a
+        )
+        late_threshold = inputs.trip_current_a + partial_max_error_a
+        late_threshold_time_s = plant.time_to_current_s(late_threshold)
+        current_after_overdrive_a = plant.current_a(
+            late_threshold_time_s + (overdrive_time_us + 0.050) * 1e-6
+        )
+        output_at_ceiling = ref_min_for_published_rejection_v + (
+            sensitivity_v_per_a * inputs.ceiling_current_a
+        )
+        shunt_power_w = inputs.ceiling_current_a**2 * shunt
+        rows.append({
+            "variant": name,
+            "gain_vv": gain,
+            "shunt_ohm_analytical": shunt,
+            "output_sensitivity_v_per_a": sensitivity_v_per_a,
+            "ina_reference_each_v": ref_min_for_published_rejection_v,
+            "output_at_trip_v": inputs.comparator_midpoint_v,
+            "output_at_ceiling_v": output_at_ceiling,
+            "shunt_drop_at_ceiling_v": inputs.ceiling_current_a * shunt,
+            "shunt_power_at_ceiling_w": shunt_power_w,
+            "shunt_constant_ceiling_energy_100us_j": shunt_power_w * 100e-6,
+            "amplifier_offset_current_error_a": amplifier_offset_a,
+            "amplifier_gain_current_error_a": amplifier_gain_error_a,
+            "comparator_offset_current_error_a": comparator_offset_a,
+            "comparator_hysteresis_full_window_current_a": comparator_hysteresis_window_a,
+            "partial_max_threshold_error_a_excludes_reference_shunt_dynamic_and_typical_nonlin": partial_max_error_a,
+            "time_to_100mV_comparator_overdrive_us": overdrive_time_us,
+            "rl_current_after_100mV_overdrive_plus_50ns_at_partial_late_threshold_a": current_after_overdrive_a,
+        })
+    return rows
 
 
 def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
@@ -95,13 +170,12 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
         + inputs.amp_gain_drift_max_per_c * max_temp_delta_c
     )
     amp_gain_current_error_a = inputs.trip_current_a * total_gain_error
-    amp_nonlinearity_current_error_a = inputs.trip_current_a * inputs.amp_nonlinearity_max
+    amp_nonlinearity_typical_error_a = inputs.trip_current_a * inputs.amp_nonlinearity_typical
     comparator_offset_current_error_a = inputs.comparator_offset_max_v / volts_per_amp
     comparator_hysteresis_typ_current_a = inputs.comparator_hysteresis_typ_v / volts_per_amp
     known_static_error_a = (
         amp_offset_current_error_a
         + amp_gain_current_error_a
-        + amp_nonlinearity_current_error_a
         + comparator_offset_current_error_a
     )
     # TLV3211 Rev C: VIO max +/-6mV and VHYS max 4mV at VS=5V,
@@ -112,7 +186,6 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
     tlv3211_static_partial_error_a = (
         amp_offset_current_error_a
         + amp_gain_current_error_a
-        + amp_nonlinearity_current_error_a
         + tlv3211_offset_current_error_a
         + tlv3211_hysteresis_window_current_a
     )
@@ -144,6 +217,7 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
         tlv3211_late_threshold_time_s
         + (tlv3211_ramp_to_100mV_overdrive_us + 0.050) * 1e-6
     )
+    gain_shunt_options = normalized_gain_shunt_sweep(inputs, plant)
     scenarios = {
         "comparator_overdrive_ramp_plus_55ns_test_delay_only": {
             "delay_us": detector_reference_delay_us,
@@ -186,7 +260,7 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
             "INA296A2_offset_equivalent_current_a": amp_offset_current_error_a,
             "INA296A2_gain_error_plus_temp_drift_fraction": total_gain_error,
             "INA296A2_gain_error_equivalent_current_a": amp_gain_current_error_a,
-            "INA296A2_nonlinearity_equivalent_current_a": amp_nonlinearity_current_error_a,
+            "INA296A2_nonlinearity_typical_equivalent_current_a_NOT_A_MAX": amp_nonlinearity_typical_error_a,
             "TLV3201_offset_equivalent_current_a": comparator_offset_current_error_a,
             "TLV3201_hysteresis_typical_equivalent_current_a_NOT_A_MAX": comparator_hysteresis_typ_current_a,
             "sum_of_published_max_terms_excluding_unknowns_a": known_static_error_a,
@@ -203,6 +277,7 @@ def calculate(inputs: ScreenInputs, plant: Plant) -> dict[str, object]:
                 "switch-node coupling, shunt ESL, ground bounce and fault-sense recovery",
             ],
         },
+        "normalized_gain_shunt_trade_study": gain_shunt_options,
         "dynamic_sensitivity": {
             "time_to_ideal_trip_current_us": trip_time_s * 1e6,
             "coil_current_slope_at_trip_a_per_us": slope_at_trip_a_per_us,
@@ -237,13 +312,20 @@ def render_markdown(result: dict[str, object]) -> str:
         "## Partial static error sensitivity",
         f"- INA296A2 offset plus temperature-drift and first-order CMRR shift: ±{errors['INA296A2_offset_equivalent_current_a']*1e3:.3f} mA equivalent.",
         f"- INA296A2 gain error plus temperature drift: ±{errors['INA296A2_gain_error_equivalent_current_a']*1e3:.3f} mA equivalent.",
-        f"- INA296A2 nonlinearity term: ±{errors['INA296A2_nonlinearity_equivalent_current_a']*1e3:.3f} mA equivalent.",
+        f"- INA296A2 nonlinearity typical-only reference: {errors['INA296A2_nonlinearity_typical_equivalent_current_a_NOT_A_MAX']*1e3:.3f} mA; excluded from the guaranteed maximum error sum.",
         f"- TLV3201 offset at VCM = VCC/2: ±{errors['TLV3201_offset_equivalent_current_a']*1e3:.3f} mA equivalent.",
         f"- Sum of the listed published maximum terms only: ±{errors['sum_of_published_max_terms_excluding_unknowns_a']*1e3:.3f} mA.",
         f"- TLV3201 hysteresis typical-only sensitivity: {errors['TLV3201_hysteresis_typical_equivalent_current_a_NOT_A_MAX']*1e3:.3f} mA; no maximum is specified in the cited table, so it is excluded from a worst-case pass.",
-        f"- TLV3211 maximum offset contribution: {errors['TLV3211_offset_max_equivalent_current_a']*1e3:.3f} mA; maximum 4mV hysteresis-window contribution: {errors['TLV3211_hysteresis_max_window_equivalent_current_a']*1e3:.3f} mA; partial sum including front-end published max terms: {errors['TLV3211_partial_max_error_including_full_hysteresis_window_a']*1e3:.3f} mA.",
+        f"- TLV3211 maximum offset contribution: {errors['TLV3211_offset_max_equivalent_current_a']*1e3:.3f} mA; maximum 4mV hysteresis-window contribution: {errors['TLV3211_hysteresis_max_window_equivalent_current_a']*1e3:.3f} mA; partial sum of available maximum terms (nonlinearity TYP excluded): {errors['TLV3211_partial_max_error_including_full_hysteresis_window_a']*1e3:.3f} mA.",
         f"- TLV3211 needs 100mV overdrive for its 50ns full-temperature maximum propagation row; ideal ramp takes {dynamics['TLV3211_time_to_100mV_overdrive_us']:.3f} µs. At nominal threshold the simplified RL current is {dynamics['TLV3211_comparator_50ns_max_after_100mV_overdrive_sensitivity_current_a']:.4f} A after 50ns tPD; applying only partial late-side static errors raises this illustrative corner to {dynamics['TLV3211_partial_late_threshold_corner_current_a']:.4f} A, before unbounded reference/shunt/INA/latch/driver/MOSFET effects.",
         "- This is not a complete current threshold bound: external references, shunt tolerance/TCR, dynamic recovery and remaining shutdown stages are unknown.",
+        "",
+        "## Normalized INA296 gain/shunt trade study",
+        "| Variant | Gain | Analytical shunt (mΩ) | 5A shunt loss (W) | Partial maximum threshold error (mA) | 100mV OD + 50ns RL current (A) |",
+        "|---|---:|---:|---:|---:|---:|",
+        *[f"| {row['variant']} | {row['gain_vv']:.0f} | {row['shunt_ohm_analytical']*1e3:.3f} | {row['shunt_power_at_ceiling_w']:.3f} | {row['partial_max_threshold_error_a_excludes_reference_shunt_dynamic_and_typical_nonlin']*1e3:.3f} | {row['rl_current_after_100mV_overdrive_plus_50ns_at_partial_late_threshold_a']:.4f} |" for row in []],
+        "All rows hold output sensitivity constant by using REF1=REF2=0.5V and an analytical shunt derived for each gain. The 0.5V reference is the lower limit of the INA296A2-A5 published reference-rejection range; actual external reference accuracy remains unknown.",
+        "The ±0.001% nonlinearity value is TYP in TI's table and is excluded from partial maximum errors.",
         "",
         "## RL timing sensitivity",
         f"- Ideal 12 V / 171.42 µH / 0.3817 Ω plant reaches 4.60 A at {dynamics['time_to_ideal_trip_current_us']:.3f} µs.",
