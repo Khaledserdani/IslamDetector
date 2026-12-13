@@ -64,9 +64,5 @@ D_K K MID DZ41
 .meas tran V_COIL_MIN MIN V(COIL_DIFF)
 .save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) V(COIL_DIFF) I(L_TX)
 
-.control
-run
-print I_TX_PEAK VDS_PEAK V_COIL_PEAK V_COIL_MIN
-.endc
 
 .end
