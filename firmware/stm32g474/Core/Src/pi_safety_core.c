@@ -15,8 +15,14 @@ static uint32_t input_faults(const pi_safety_inputs_t *in) {
     if (!in || !in->head_identified || !in->coil_rl_valid) f|=PI_FAULT_HEAD;
     if (!in || !in->battery_and_rails_ok) f|=PI_FAULT_POWER;
     if (!in || !in->temperatures_ok) f|=PI_FAULT_TEMPERATURE;
-    if (!in || !in->afe_low_gain_monitor_ready || !in->afe_high_gain_disabled) f|=PI_FAULT_AFE_STATE;
+    if (!in || !in->afe_low_gain_monitor_ready) f|=PI_FAULT_AFE_STATE;
     if (!in || !in->hardware_fault_inactive) f|=PI_FAULT_HW_INTERLOCK;
+    return f;
+}
+static uint32_t tx_entry_faults(const pi_safety_inputs_t *in) {
+    uint32_t f=input_faults(in);
+    if (!in || !in->afe_high_gain_disabled || in->afe_high_gain_ready)
+        f|=PI_FAULT_AFE_STATE;
     return f;
 }
 static bool profile_safe(const pi_tx_profile_t *p) {
@@ -40,12 +46,12 @@ bool pi_core_begin_self_test(pi_core_t *c) {
 }
 bool pi_core_self_test_passed(pi_core_t *c, const pi_safety_inputs_t *in) {
     if (!c || c->state!=PI_STATE_SELF_TEST) return false;
-    uint32_t f=input_faults(in); if (f) { pi_core_latch_fault(c,f); return false; }
+    uint32_t f=tx_entry_faults(in); if (f) { pi_core_latch_fault(c,f); return false; }
     c->state=PI_STATE_READY; return true;
 }
 bool pi_core_request_tx(pi_core_t *c, const pi_safety_inputs_t *in, const pi_tx_profile_t *p) {
     if (!c || c->state!=PI_STATE_READY) return false;
-    uint32_t f=input_faults(in); if (!profile_safe(p)) f|=PI_FAULT_PROFILE;
+    uint32_t f=tx_entry_faults(in); if (!profile_safe(p)) f|=PI_FAULT_PROFILE;
     if (f) { pi_core_latch_fault(c,f); return false; }
     c->tx_arm_request=true; c->high_gain_enable_request=false; c->state=PI_STATE_TX_ARMED; return true;
 }
@@ -68,14 +74,21 @@ bool pi_core_flyback_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
 }
 bool pi_core_recovery_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
     if (!c || c->state!=PI_STATE_RX_RECOVERY || !in || !in->afe_recovery_complete) return false;
-    uint32_t faults = input_faults(in);
-    if (faults != 0u) { pi_core_latch_fault(c, faults); return false; }
+    uint32_t f=input_faults(in);
+    if (!in->afe_high_gain_disabled || in->afe_high_gain_ready) f|=PI_FAULT_AFE_STATE;
+    if (f != 0u) { pi_core_latch_fault(c,f); return false; }
     c->high_gain_enable_request=true; c->state=PI_STATE_SAMPLING; return true;
+}
+bool pi_core_sampling_ready(pi_core_t *c, const pi_safety_inputs_t *in) {
+    if (!c || c->state!=PI_STATE_SAMPLING || !in) return false;
+    uint32_t f=input_faults(in);
+    if (in->afe_high_gain_disabled || !in->afe_high_gain_ready) f|=PI_FAULT_AFE_STATE;
+    if (f != 0u) { pi_core_latch_fault(c,f); return false; }
+    return true;
 }
 bool pi_core_samples_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
     if (!c || c->state!=PI_STATE_SAMPLING || !in || !in->adc_dma_complete) return false;
-    uint32_t faults = input_faults(in);
-    if (faults != 0u) { pi_core_latch_fault(c, faults); return false; }
+    if (!pi_core_sampling_ready(c,in)) return false;
     c->high_gain_enable_request=false; c->state=PI_STATE_READY; c->completed_pulses++; return true;
 }
 void pi_core_latch_fault(pi_core_t *c, uint32_t mask) {
@@ -85,7 +98,7 @@ void pi_core_latch_fault(pi_core_t *c, uint32_t mask) {
 }
 bool pi_core_clear_fault(pi_core_t *c, const pi_safety_inputs_t *in, bool ack, bool hw_rearmed) {
     if (!c || c->state!=PI_STATE_FAULT_LATCHED || !in || !ack || !hw_rearmed ||
-        input_faults(in)!=0u || !in->flyback_complete) return false;
+        tx_entry_faults(in)!=0u || !in->flyback_complete) return false;
     c->latched_faults=0u; c->state=PI_STATE_SELF_TEST; return true;
 }
 void pi_core_watchdog_reset(pi_core_t *c) {
