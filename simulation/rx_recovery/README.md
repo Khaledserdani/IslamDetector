@@ -134,3 +134,22 @@ GitHub Actions [run 49113399730](https://github.com/Khaledserdani/IslamDetector/
 Run source commit: `41679e90a93546ad056f274b48741fb706c69ddf`.
 
 These numbers are reproducible model outputs, not measured or qualified device timing. The report keeps the analog recovery and flyback equivalent-resistance assumptions explicit.
+
+
+## Switch charge-injection extension
+
+A second independent model, `switch_charge_injection_budget.py`, screens the reset transient created when an analog switch changes state:
+[
+\Delta V=\frac{|Q_{inj}|}{C_{node}},\qquad
+\tau=R_{source}C_{node},\qquad
+t_{settle}=\tau\ln\left(\frac{\Delta V}{V_{halfLSB}}\right)
+]
+when the initial step exceeds half an LSB. Otherwise the calculated wait is zero.
+
+The sweep uses vendor-typical anchors of 1pC / 36pF for TS5A3166-Q1 and 1.5pC / 17pF for TMUX1101; node resistance (100Ω–100kΩ), external node capacitance (100pF–10nF), and 1×/2×/5× charge stress are assumptions. At 3.3V, half an LSB for 12 bits is 0.4028mV.
+
+This independent 72-case screen produces initial voltage steps of about 0.100–64.103mV and calculated settling times of 0–620.909µs. The long end occurs for a high-resistance, high-capacitance node; it is a warning about that assumed RC combination, not a prediction for the final board.
+
+**Important:** this extension shows that the earlier 0.1–2µs RX-path-settling sensitivity values are only a provisional placeholder. Once the real switch location, output impedance, filter capacitance and amplifier drive are chosen, replace them with a single integrated analog model. Do not add the two model outputs blindly, because node capacitance/resistance may already be represented in the chosen path-settling term.
+
+The model remains based on typical charge-injection values (not maximum limits), and its RC equation ignores switch signal-dependent charge injection, off-state feedthrough, amplifier loop stability, nonlinear clamp recovery and the ADC sampling capacitor's switched loading.
