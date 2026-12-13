@@ -98,3 +98,25 @@ This is a transparent calculation, not an established configuration. The 12.5-cy
    https://www.st.com/content/st_com/en/technical-documents/an5346-stm32g4-adc-use-tips-and-recommendations-stmicroelectronics.html
 
 **Decision:** keep the architectural allocation ADC1/ADC2 for synchronized RX and ADC3 for separately triggered TX monitoring. Do not write production peripheral register code until the analog source impedance, recovery-ready condition, HRTIM trigger phase and error handling are specified.
+
+
+## ADC source-impedance constraint from DS12288 Rev 6
+
+A further package/channel-level check closed an important missing condition. PA0/ADC1_IN1 and PA1/ADC2_IN2 are both in the fast-channel group because ST defines ADCx_IN1 through ADCx_IN5 as fast channels (Table 67 footnote 3).
+
+For 12-bit fast channels, ST Table 67 lists maximum external input resistance (R_{AIN}) at the 60MHz reference:
+- 6.5 sample cycles: 330Ω.
+- 12.5 sample cycles: 680Ω.
+- 24.5 sample cycles: 1.5kΩ.
+- 47.5 sample cycles: 2.2kΩ.
+- 92.5 sample cycles: 4.7kΩ.
+
+The selected timing scenario uses 12.5 cycles at 52MHz, which is 0.240385µs. The published Table 67 value at 60MHz is 0.208333µs; comparing to the 60MHz resistance limit while clocking at 52MHz is a conservative first screen, not a full analog settling proof. For this scenario the **total external source resistance seen by each ADC input** must fit within 680Ω under ST's stated table conditions.
+
+Subtracting only each candidate switch's maximum ON resistance leaves:
+- TS5A3166-Q1: 680−1.5 = 678.5Ω for amplifier output impedance + series resistor + interconnect.
+- TMUX1101: 680−9.8 = 670.2Ω for those remaining terms.
+
+These are budget ceilings, not target resistor recommendations. The AFE output stage must drive the 5pF internal sample-and-hold capacitor and PCB/pad capacitance, while meeting the accuracy and settling requirements. ST AN5346 explicitly says source impedance and buffer speed must be considered when choosing sample time.
+
+The new `simulation/rx_recovery/adc_source_impedance_budget.py` checks 112 combinations of sample cycle, switch and external series resistor. Its CI should pass before this screen is called complete. The 100Ω–100kΩ switch-node sweep in the separate charge-injection model is not an ADC-drive recommendation: high-impedance switch nodes must be buffered before directly driving the ADC, or the ADC sampling time/source network must be redesigned and rechecked.
