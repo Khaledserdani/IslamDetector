@@ -37,6 +37,9 @@ class ScreenTest(unittest.TestCase):
         current = dynamics["TLV3211_comparator_50ns_max_after_100mV_overdrive_sensitivity_current_a"]
         self.assertGreater(current, 4.84)
         self.assertLess(current, 4.87)
+        partial_corner = dynamics["TLV3211_partial_late_threshold_corner_current_a"]
+        self.assertGreater(partial_corner, 4.87)
+        self.assertLess(partial_corner, 4.90)
 
     def test_unknown_terms_block_closure(self):
         result = calculate(ScreenInputs(), Plant())
