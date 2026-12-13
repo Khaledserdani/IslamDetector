@@ -189,3 +189,20 @@ Official evidence:
 - ST AN5346 explains that higher source impedance requires longer sample time and that OPAMP slew/bandwidth affects sample acquisition: https://www.st.com/resource/en/application_note/an5346-generalpurpose-dma-gpdma-on-stm32-microcontrollers-stmicroelectronics.pdf
 
 This source-impedance screen is a limit check, not an analog circuit simulation. It does not replace transient ADC acquisition analysis with the selected OPAMP, switch, external series resistor and PCB capacitance.
+
+
+## ADC source-impedance audit — CI run 49114538942
+
+The latest workflow added an independent 112-case screen against ST DS12288 Rev 6 Table 67:
+- PA0/ADC1_IN1 and PA1/ADC2_IN2 are fast channels (ST defines ADCx_IN1–IN5 as fast).
+- At 12-bit / 12.5 sample cycles, the published maximum external input resistance is 680Ω at the table's 60MHz reference.
+- At the configured model clock of 52MHz, the sampling phase is 0.240385µs.
+- Remaining budget after switch RON maximum: 678.5Ω for TS5A3166-Q1, 670.2Ω for TMUX1101, before amplifier output impedance, series resistor and layout.
+
+CI [run 49114538942](https://github.com/Khaledserdani/IslamDetector/actions/runs/49114538942) passed:
+- 21/21 unit tests.
+- 720 flyback/AFE/ADC timing cases.
+- 72 switch charge-injection/RC cases.
+- 112 ADC fast-channel source-impedance cases.
+
+The 680Ω constraint is a first-order source-impedance screen, not full transient settling proof. The actual amplifier, filter, protection network, and PCB must be included in the final acquisition analysis. High-impedance switch-node cases remain upstream of an ADC buffer, not direct ADC drive.
