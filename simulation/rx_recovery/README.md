@@ -252,3 +252,58 @@ CI runs the integrated SPICE sweep after the analytical RX unit and source-imped
 The first integrated run was a diagnostic screen over 0.5–50µs and returned 0/144 scenarios within half an LSB. That result was not classified as an AFE pass. To resolve the tail, the runner now samples out to 500µs and keeps the isolation switch enabled for the full measurement window. The transient stop time is extended to 650µs while retaining a 10ns maximum time step so the 20ns charge-injection pulse is still resolved.
 
 The extended run reports, for each sample delay, the best and worst absolute ADC baseline error across all 144 scenarios and the count of scenarios within half an LSB. The first stable sample delay is recorded per scenario where one exists. This wider range is for characterizing the modelled RC tail, not a real device delay recommendation.
+
+
+## Integrated TX-to-RX results — corrected clamp model and tail probes (CI run 49118454045)
+
+The integrated runner now includes per-sample diagnostics for TX coil current, coil differential voltage, protected RX node, AFE switch node and AFE filter/buffer input. The RX clamp diode model's reverse saturation current was also corrected from an unrealistic 1mA to a 1pA behavioral assumption. This change did **not** materially improve the settling result, so the earlier long tail was not caused by that diode-leakage setting.
+
+GitHub Actions [run 49118454045](https://github.com/Khaledserdani/IslamDetector/actions/runs/49118454045) on tested PR head `3160af40637d5a5a7309031d593ec4e13d961df5` passed:
+- 28/28 Python unit tests.
+- 720 standalone flyback/AFE/ADC sensitivity cases.
+- 72 standalone switch charge-injection cases.
+- 112 ADC input source-resistance cases.
+- 144 integrated ngspice scenarios / 1440 single-pair sample observations.
+
+### Key integrated model outputs
+
+- TX template peak current: 4.8916A (idealized TX switch/clamp template only).
+- RX clamp peak current: 16.026mA.
+- Maximum protected-node excursion outside the nominal 1.30–2.00V clamp window: 22.187mV.
+- ADC1/ADC2 mismatch: 0mV, but the model deliberately drives both ADC paths from the **same ideal buffered node**. This zero difference is therefore by construction; it is not evidence of real channel matching or silicon dual-mode performance.
+- 12/144 scenarios had at least one sample within 0.5 LSB (0.402832mV), and every one of those first crossings occurred at 200µs after switch enable.
+- No scenario was within 0.5 LSB at 500µs.
+
+The worst absolute ADC baseline error across all scenarios at each post-switch sample point was:
+
+| Delay | Worst baseline error | Scenarios within 0.5 LSB |
+|---:|---:|---:|
+| 0.5µs | 368.502mV | 0/144 |
+| 1µs | 368.767mV | 0/144 |
+| 2µs | 368.644mV | 0/144 |
+| 5µs | 363.040mV | 0/144 |
+| 10µs | 357.252mV | 0/144 |
+| 20µs | 354.739mV | 0/144 |
+| 50µs | 267.226mV | 0/144 |
+| 100µs | 163.143mV | 0/144 |
+| 200µs | 59.695mV | 12/144 |
+| 500µs | 9.008mV | 0/144 |
+
+At 500µs, the maximum measured absolute coil differential tail was about 60.11mV. The worst ADC baseline errors at that point by assumed external RX node capacitance were:
+- 100pF: 9.008mV worst, 0/48 ready.
+- 1nF: 1.775mV worst, 0/48 ready.
+- 10nF: 3.051mV worst, 0/48 ready.
+
+These outputs show the combined path does not yet provide a stable baseline in the selected diagnostic range. The 200µs crossing is a **single-point threshold crossing**, not proof that the level remains inside the threshold for the four analysis windows plus separate user-confirmation window. It may be a transient crossing rather than a stable recovery state.
+
+### Correct interpretation and next model change
+
+1. Do not turn 200µs into a firmware delay. It is only the first single-sample crossing in a subset of the model scenarios.
+2. Extend the receive-window model to test four consecutive paired windows (and the fifth confirmation observation) at the actual planned cadence. Readiness must be sustained across the complete window, not satisfied by one sample.
+3. Characterize the remaining coil tail from TX current and differential voltage at each window. The 60mV tail at 500µs indicates the TX/RX coil and clamp/de-energization behavior still dominate the early RX recovery envelope.
+4. Revisit the physical clamp and damping path only after replacing the generic TX switch and TVS stack with qualified device models. Do not lower the TX current or change the clamp by assumption.
+5. Keep the production TX lock in place until the actual hardware fault path, HRTIM shutdown, independent pulse cutoff and fault-injection results are implemented.
+
+### Additional evidence limitation
+
+The TX coil current / differential tail is reported from the generic Mono-PI deck (171.42µH, 0.3817Ω, generic TVS stack and ideal switch). The RX clamp, isolation switch, AFE bandwidth stage and buffers remain behavioural surrogates. The current run therefore validates that the test harness is connected and can reveal a long residual, but it does not validate the real clamp's dissipation, the real OPA365 recovery, real switch injection, real ADC settling, soil response or target sensitivity. No components are approved, no board exists, and inventory remains zero.
