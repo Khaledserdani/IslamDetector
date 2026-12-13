@@ -82,19 +82,29 @@ def replace_exactly_once(text: str, old: str, new: str) -> str:
 
 def extract_tx_off_us(tx_template: str) -> float:
     """Derive TX turn-off from the gate pulse in the same SPICE template."""
-    pulse_match = re.search(
-        r"(?im)^\.param\s+T_PULSE\s*=\s*([0-9]+(?:\.[0-9]+)?)u\s*$",
-        tx_template,
+    lines = [line.strip() for line in tx_template.splitlines()]
+    pulse_line = next((line for line in lines if line.startswith(".param T_PULSE=")), None)
+    gate_line = next(
+        (line for line in lines if line.startswith("V_GATE ") and "PULSE(" in line),
+        None,
     )
-    gate_match = re.search(
-        r"(?im)^V_GATE\s+GATE\s+0\s+PULSE\(\s*0\s+\S+\s+"
-        r"([0-9]+(?:\.[0-9]+)?)u\b[^\n]*\{T_PULSE\}",
-        tx_template,
-    )
-    if not pulse_match or not gate_match:
+    if pulse_line is None or gate_line is None:
         raise ValueError("TX template must define T_PULSE and a matching V_GATE PULSE delay")
-    pulse_us = float(pulse_match.group(1))
-    gate_delay_us = float(gate_match.group(1))
+
+    pulse_value = pulse_line.split("=", 1)[1].strip()
+    pulse_fields = gate_line.split("PULSE(", 1)[1].split(")", 1)[0].split()
+    if not pulse_value.endswith("u") or len(pulse_fields) < 6 or pulse_fields[5] != "{T_PULSE}":
+        raise ValueError("TX template pulse must use microseconds and reference {T_PULSE}")
+
+    try:
+        pulse_us = float(pulse_value[:-1])
+        gate_delay_token = pulse_fields[2]
+        if not gate_delay_token.endswith("u"):
+            raise ValueError("V_GATE delay must be specified in microseconds")
+        gate_delay_us = float(gate_delay_token[:-1])
+    except (ValueError, IndexError) as exc:
+        raise ValueError("TX template contains an invalid gate delay or pulse width") from exc
+
     if pulse_us <= 0.0 or gate_delay_us < 0.0:
         raise ValueError("TX pulse width and gate delay must be positive/non-negative")
     return gate_delay_us + pulse_us
