@@ -98,7 +98,13 @@ def build_rx_appendix(
         "E_RX_RAW RX_RAW RX_BIAS DRAIN VCOIL 1",
         "R_RX_LIMIT RX_RAW RX_PROTECTED {RX_SERIES}",
         "* Symmetric behavioral clamp at 1.65V +/- 0.35V, dynamic resistance 1 ohm.",
-        "B_RX_CLAMP RX_PROTECTED RX_BIAS I = if(V(RX_PROTECTED,RX_BIAS)>{RX_CLAMP},(V(RX_PROTECTED,RX_BIAS)-{RX_CLAMP})/{RX_CLAMP_R},if(V(RX_PROTECTED,RX_BIAS)<-{RX_CLAMP},(V(RX_PROTECTED,RX_BIAS)+{RX_CLAMP})/{RX_CLAMP_R},0))",
+        "V_RX_CLAMP_HI RX_CLAMP_HI RX_BIAS {RX_CLAMP}",
+        "V_RX_CLAMP_LO RX_CLAMP_LO RX_BIAS -{RX_CLAMP}",
+        "V_RX_CLAMP_HI_SENSE RX_PROTECTED RX_CLAMP_HI_D 0",
+        "D_RX_CLAMP_HI RX_CLAMP_HI_D RX_CLAMP_HI D_RX_CLAMP",
+        "V_RX_CLAMP_LO_SENSE RX_CLAMP_LO_D RX_PROTECTED 0",
+        "D_RX_CLAMP_LO RX_CLAMP_LO RX_CLAMP_LO_D D_RX_CLAMP",
+        ".model D_RX_CLAMP D(Is=1m N=0.01 Rs={RX_CLAMP_R} Cjo=1p Tt=0)",
         "V_RX_SWITCH_CTRL RX_SWITCH_CTRL 0 PULSE(0 5 {T_RX_ENABLE} 1n 1n 60u 1m)",
         "S_RX_ISOLATE RX_PROTECTED AFE_IN RX_SWITCH_CTRL 0 SW_RX",
         ".model SW_RX SW(Ron={RX_SWITCH_RON} Roff=1G Vt=2.5 Vh=0.1)",
@@ -142,7 +148,8 @@ def build_rx_appendix(
         ".meas tran RX_PROTECTED_MIN MIN V(RX_PROTECTED)",
         ".meas tran AFE_INPUT_MAX MAX V(AFE_IN)",
         ".meas tran AFE_INPUT_MIN MIN V(AFE_IN)",
-        ".meas tran RX_CLAMP_CURRENT_PEAK MAX par('abs(I(B_RX_CLAMP))')",
+        ".meas tran RX_CLAMP_HI_CURRENT_PEAK MAX par('abs(I(V_RX_CLAMP_HI_SENSE))')",
+        ".meas tran RX_CLAMP_LO_CURRENT_PEAK MAX par('abs(I(V_RX_CLAMP_LO_SENSE))')",
         ".meas tran RX_LIMIT_CURRENT_PEAK MAX par('abs(I(R_RX_LIMIT))')",
         ".meas tran TX_CURRENT_PEAK MAX I(L_TX)",
         ".meas tran RX_AFE_BW_MAX MAX V(AFE_BW)",
@@ -228,12 +235,17 @@ def run_case(deck: str, measurements: list[tuple[float, str, str]]) -> tuple[lis
             "rx_protected_min_v": parse_measure(log, "rx_protected_min"),
             "afe_input_max_v": parse_measure(log, "afe_input_max"),
             "afe_input_min_v": parse_measure(log, "afe_input_min"),
-            "rx_clamp_current_peak_a": parse_measure(log, "rx_clamp_current_peak"),
+            "rx_clamp_hi_current_peak_a": parse_measure(log, "rx_clamp_hi_current_peak"),
+            "rx_clamp_lo_current_peak_a": parse_measure(log, "rx_clamp_lo_current_peak"),
             "rx_limit_current_peak_a": parse_measure(log, "rx_limit_current_peak"),
             "tx_current_peak_a": parse_measure(log, "tx_current_peak"),
             "rx_afe_bw_max_v": parse_measure(log, "rx_afe_bw_max"),
             "rx_afe_bw_min_v": parse_measure(log, "rx_afe_bw_min"),
         }
+        metrics["rx_clamp_current_peak_a"] = max(
+            metrics["rx_clamp_hi_current_peak_a"],
+            metrics["rx_clamp_lo_current_peak_a"],
+        )
         return rows, metrics
 
 
