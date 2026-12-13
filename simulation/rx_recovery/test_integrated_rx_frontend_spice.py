@@ -125,8 +125,8 @@ class IntegratedRxFrontendTests(unittest.TestCase):
 
     def test_tx_turnoff_is_derived_from_gate_delay_and_pulse_width(self):
         template = (
-            ".param T_PULSE=74.2u\\n"
-            "V_GATE GATE 0 PULSE(0 10 10u 10n 10n {T_PULSE} 1m)\\n"
+            ".param T_PULSE=74.2u\n"
+            "V_GATE GATE 0 PULSE(0 10 10u 10n 10n {T_PULSE} 1m)\n"
         )
         self.assertAlmostEqual(extract_tx_off_us(template), 84.2, places=9)
 
