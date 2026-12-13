@@ -84,3 +84,18 @@ Consequently, the statement “all 15 model cases stayed below 5 A” must not b
 - No final schematic, PCB, or BOM has been released.
 - KiCad has not yet been used to create a project schematic or PCB.
 - PR #45 remains a draft and must not be merged without explicit user approval.
+
+
+## Follow-up: measured threshold-to-gate delay (CI run 49110107082)
+
+The behavioural runner was extended to measure the actual current-threshold crossing (`T_TRIP`) and gate-off threshold (`T_GATE`) independently, then assert that their difference is within 0.04 µs of the requested delay.
+
+- Exact tested commit: `51b0a3d01e01d9f94ca47a0c2f14d198cecb2d6f`
+- GitHub Actions: [49110107082](https://github.com/Khaledserdani/IslamDetector/actions/runs/49110107082)
+- Result: all 15 cases passed; the analytical sweep and behavioural sweep both completed successfully.
+- Requested delays: 1.20, 1.35 and 1.50 µs.
+- Measured trip-to-gate delays across all 15 cases: approximately 1.193–1.509 µs.
+- Maximum absolute delay error observed: approximately 0.0088 µs.
+- Peak current range remained 4.894666–4.924081 A in this behavioural setup.
+
+This closes the timing-measurement gap in the *behavioural harness only*. It does not remove the model-boundary limitations above: the sensed input still uses ideal inductor current rather than the shunt differential voltage, and the downstream RC is not a physical HRTIM/driver/MOSFET chain. Therefore this remains a model verification result, not a real circuit guarantee.
