@@ -1,6 +1,12 @@
 name: Scientific simulation references for ISLAM LAB
 
 on:
+  push:
+    branches: [ engineering/islam2-tx-spice-ci-validation ]
+    paths:
+      - '.github/workflows/simulation.yml'
+      - 'simulation/**'
+      - 'hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir'
   pull_request:
     branches: [ main ]
     paths:
