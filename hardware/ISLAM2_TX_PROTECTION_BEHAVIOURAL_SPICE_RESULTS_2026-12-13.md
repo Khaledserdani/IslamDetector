@@ -151,3 +151,25 @@ Interpretation:
 - This is not a guarantee: the RL values are estimates, the comparator delay lacks a guaranteed maximum in the cited datasheet rows, and downstream HRTIM/driver/MOSFET turn-off delay has not been bounded.
 - A robust design must derive a defensible worst-case total shutdown delay and include coil inductance/resistance variation, supply tolerance, shunt tolerance/TCR/inductance, amplifier/comparator limits, output pull-up/load, driver delay, MOSFET turn-off and commutation.
 - Do not select the 10 mΩ/A1 combination based only on this result. The current-limit architecture and shunt value remain open pending the expanded model and bench validation.
+
+
+## Follow-up: expanded ngspice shutdown-delay sweep (CI run 49112252689)
+
+The behavioural runner's requested total-delay set was expanded from three points to seven:
+`1.20, 1.35, 1.50, 1.60, 1.80, 2.00, 2.50 µs`.
+Five analytically screened amplifier/shunt rows were each evaluated at all seven delays (35 cases).
+
+- Source commit: `346b1b0d1d003dd3067a5a7789e4d91ddd7ffd8b`
+- GitHub Actions run: [49112252689](https://github.com/Khaledserdani/IslamDetector/actions/runs/49112252689), run number 1000
+- Job `analytical-references`: success; all 12 steps completed.
+- Elmer FEM job: skipped.
+- All 35 behavioural cases passed the model's delay assertion (absolute error ≤0.04 µs) and reported `below_5A_ceiling=YES`.
+- Peak-current range across all 35 cases: 4.894666–4.984753 A.
+- At the 2.50 µs request, the largest observed peak was 4.984753 A (INA310A1-Q1, 10 mΩ); measured trip-to-gate delay was 2.5059 µs.
+- Across all cases, measured trip-to-gate delay ranged approximately 1.193–2.5088 µs.
+
+Interpretation:
+- This is a successful expanded behavioural-model sweep, not proof of a real 5 A ceiling. The largest modeled current at 2.5 µs is only about 15.2 mA below 5 A, so the margin is extremely small even before unmodelled physical effects.
+- The RC stage is tuned to the requested delay; it is not a characterized HRTIM/driver/MOSFET chain. The ideal amplifier/comparator/latch, ideal low-side shunt, and simplified coil/switch/clamp remain.
+- The separate first-order analytical table above is a different calculation; its values should not be conflated with this ngspice output.
+- Do not approve a candidate or set the real protection threshold based on this behavioural pass. The next design step is to bound actual worst-case sensing and shutdown delay, then include non-ideal shunt, amplifier/comparator, open-drain pull-up, HRTIM, gate driver, MOSFET and parasitic effects.
