@@ -117,6 +117,18 @@ jobs:
           echo "Results are printed in the workflow log; generic clamp and ideal switch assumptions remain." >> "$GITHUB_STEP_SUMMARY"
           cat /tmp/islam2-tx-sweep.csv
 
+      - name: Run automated TX current-limit comparison lab
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/current_limit/compare_tx_current_limit.py --self-test --out-dir /tmp/islam2-current-limit-lab
+          echo "## ISLAM 2 TX current-limit comparison lab" >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-current-limit-lab/README.md >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Comparison CSV" >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-current-limit-lab/tx_current_limit_comparison.csv >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-current-limit-lab/tx_current_limit_comparison.csv
+
       - name: Record analytical outputs
         working-directory: source
         run: |
