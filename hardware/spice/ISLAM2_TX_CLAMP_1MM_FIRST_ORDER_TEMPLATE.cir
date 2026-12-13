@@ -33,6 +33,9 @@ S_TX D_SW 0 GATE 0 SW_TX
 * Coil and cable capacitance placeholder, directly across the coil.
 C_COIL_PAR DRAIN VCOIL {C_COIL}
 
+* Explicit differential probe; ngspice does not accept V(node1,node2) here.
+E_COIL_DIFF COIL_DIFF 0 DRAIN VCOIL 1
+
 * Flyback resistor + fast diode branch: conducts from DRAIN back to VCOIL.
 D_FLY DRAIN N_FLY D_FAST
 R_FLY N_FLY VCOIL {RCLAMP}
@@ -57,8 +60,8 @@ D_K K MID DZ41
 .tran 20n 150u 0 20n
 .meas tran I_TX_PEAK MAX I(L_TX)
 .meas tran VDS_PEAK MAX V(D_SW)
-.meas tran V_COIL_PEAK MAX V(DRAIN,VCOIL)
-.meas tran V_COIL_MIN MIN V(DRAIN,VCOIL)
+.meas tran V_COIL_PEAK MAX V(COIL_DIFF)
+.meas tran V_COIL_MIN MIN V(COIL_DIFF)
 .save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) I(L_TX)
 
 .control
