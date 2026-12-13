@@ -6,7 +6,7 @@ parameterized receive path. The analog clamp, switch, RC input and unity-gain
 buffer are behavioral surrogates, not vendor macromodels or a selected circuit.
 
 For each hardware-screening scenario, one ngspice run samples ADC1/ADC2
-simultaneously at seven post-enable delays. A sample is "baseline-ready" only
+simultaneously at ten post-enable delays. A sample is "baseline-ready" only
 when both ADC hold values are within half an ideal 12-bit LSB of 1.65 V.
 """
 from __future__ import annotations
