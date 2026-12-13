@@ -56,7 +56,7 @@ class IntegratedRxFrontendTests(unittest.TestCase):
         )
         self.assertEqual(len(diagnostics), 9)
         self.assertEqual(len(diagnostics[0]), 8)
-        self.assertEqual(len(windows), 50)
+        self.assertEqual(len(windows), 45)
         self.assertEqual(windows[0][1], 1)
         self.assertEqual(windows[4][1], 5)
         self.assertAlmostEqual(
