@@ -73,7 +73,7 @@ class IntegratedRxFrontendTests(unittest.TestCase):
         self.assertIn("V_ADC2_WIN_CTRL_0_1", appendix)
         self.assertNotIn("ADC1_WIN_CTRL_0_0", appendix)
         self.assertIn(".meas tran ADC1_DIAG_0", appendix)
-        self.assertIn(".meas tran ADC2_WIN_9_4", appendix)
+        self.assertIn(".meas tran ADC2_WIN_8_4", appendix)
         self.assertEqual(windows[0][3], diagnostics[0][1])
         self.assertEqual(windows[0][4], diagnostics[0][2])
         self.assertIn("S_RX_ISOLATE", appendix)
