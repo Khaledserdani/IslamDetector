@@ -1,0 +1,86 @@
+# ISLAM 2 — TX over-current protection behavioural SPICE results (2026-12-13)
+
+Status: CI model validation passed on the recorded source revision. This is not hardware qualification, not a vendor macro-model validation, and not approval of a component or circuit.
+
+## Exact source and run
+
+- Repository: `Khaledserdani/IslamDetector`
+- Branch: `engineering/islam2-tx-spice-ci-validation`
+- Tested commit: `a13f927c7265114912ea2f368ae000fee37521af`
+- GitHub Actions run: [49109667601](https://github.com/Khaledserdani/IslamDetector/actions/runs/49109667601), run number 989
+- Job: `analytical-references` — success
+- The Elmer FEM job was skipped; it is not part of this validation.
+
+## Completed CI checks
+
+All steps in `analytical-references` passed:
+1. PI pulse source and winding dimensional consistency.
+2. DD32 analytical TX sweep.
+3. ngspice installation and analytical RLC/TX RL references.
+4. Current 1 mm Mono PI TX transient template.
+5. 45-case TX clamp sensitivity sweep.
+6. TX current-limit analytical comparison self-test.
+7. 15-case behavioural ngspice TX protection cutoff sweep.
+
+## Analytical current-limit comparison
+
+The comparison generated 18 rows: the legacy STM32G474 DAC3/COMP1 direct-shunt baseline plus INA310A-Q1 A1–A5 candidates across 10, 15 and 20 mΩ shunts.
+
+Under the script's stated assumptions (4.60 A nominal comparator setpoint, ±1% shunt, ±0.1% divider ratio, ±0.15% gain error, 580–620 mV comparator threshold, and 5 V supply with 0.2 V output headroom), five INA310A configurations passed the output-headroom screen:
+- 10 mΩ: A1 and A2.
+- 15 mΩ: A1 and A2.
+- 20 mΩ: A1 only.
+
+The other INA310A gain/shunt combinations were rejected by the 4.8 V output-headroom screen. This is a screening calculation, not a final selection. The legacy 13.03 mV DAC+COMP-only error budget remains too broad to claim a precise 5 A trip point.
+
+## Behavioural ngspice cutoff results
+
+The five screened configurations were run at three assumed total delays (1.20, 1.35 and 1.50 µs), for 15 cases total.
+
+| Configuration | Delay (µs) | Peak current (A) |
+|---|---:|---:|
+| INA310A1, 10 mΩ | 1.20 | 4.906880 |
+| INA310A1, 10 mΩ | 1.35 | 4.914909 |
+| INA310A1, 10 mΩ | 1.50 | 4.924081 |
+| INA310A2, 10 mΩ | 1.20 | 4.899995 |
+| INA310A2, 10 mΩ | 1.35 | 4.908027 |
+| INA310A2, 10 mΩ | 1.50 | 4.917202 |
+| INA310A1, 15 mΩ | 1.20 | 4.899246 |
+| INA310A1, 15 mΩ | 1.35 | 4.907257 |
+| INA310A1, 15 mΩ | 1.50 | 4.916410 |
+| INA310A2, 15 mΩ | 1.20 | 4.894666 |
+| INA310A2, 15 mΩ | 1.35 | 4.902680 |
+| INA310A2, 15 mΩ | 1.50 | 4.911834 |
+| INA310A1, 20 mΩ | 1.20 | 4.896198 |
+| INA310A1, 20 mΩ | 1.35 | 4.904191 |
+| INA310A1, 20 mΩ | 1.50 | 4.913322 |
+
+CI reported all 15 cases at or below 5 A. The observed behavioural-model peak range was 4.894666–4.924081 A.
+
+## Critical interpretation boundary
+
+The current behavioural deck is deliberately simplified:
+- The comparator decision is represented by an ideal behavioural current-threshold expression using the inductor current directly.
+- It does not model the INA310A analogue amplifier transfer, actual shunt differential voltage sensing, external divider loading, comparator input bias/threshold dynamics, open-drain output rise time, comparator propagation dependence on overdrive, or the vendor's internal latch implementation.
+- Although a shunt resistor is present in the power path, this deck does not use its differential voltage as the comparator's sensed input. Therefore the 15-case result validates the behavioural cutoff harness and its assumed delay response, not the complete INA310A + shunt circuit.
+- The RC delay is a surrogate for the downstream shutdown path. Gate-driver propagation, MOSFET gate charge, Miller plateau, MOSFET turn-off, commutation, and real parasitics are not modelled.
+- The model uses the first-order coil RL values and idealized switch/clamp elements; no measured coil/cable data or bench correlation exists.
+
+Consequently, the statement “all 15 model cases stayed below 5 A” must not be interpreted as a guaranteed real-world 5 A ceiling.
+
+## Required next engineering work
+
+1. Add an explicit measured current-threshold crossing time to the behavioural deck and assert the actual threshold-to-gate-off delay for every case.
+2. Replace the ideal current comparator input with a shunt-differential sensing chain, amplifier gain/offset, divider, comparator threshold/hysteresis and open-drain pull-up model.
+3. Add the real HRTIM fault state and a separately parameterized gate-driver/MOSFET shutdown stage.
+4. Add tolerance sweeps for shunt resistance/TCR/inductance, supply, gain, threshold, parasitics and temperature.
+5. Obtain and test a vendor electrothermal TVS model for ngspice compatibility; do not infer thermal life from the current generic TVS model.
+6. Correlate the complete model against measurements after hardware is assembled.
+
+## Project constraints
+
+- No hardware components are currently in the project inventory.
+- No MOSFET, TVS, current-sense amplifier, shunt, comparator, or other component is approved for purchase.
+- No final schematic, PCB, or BOM has been released.
+- KiCad has not yet been used to create a project schematic or PCB.
+- PR #45 remains a draft and must not be merged without explicit user approval.
