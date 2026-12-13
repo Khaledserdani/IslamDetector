@@ -206,8 +206,40 @@ Do not set any write-once lock bit until the configuration has been read back an
 ### Current engineering disposition
 
 - Internal COMP1 → FLT4 is **not accepted** on an unknown silicon revision; Rev Z/Y carry the no-workaround comparator offset erratum.
-- External INA310A comparator → external HRTIM FLT input remains an unselected candidate, subject to its own complete threshold/timing/electrical closure and exact pin allocation (including PA12 USB_DP multiplexing if FLT1 is chosen).
+- External INA310A comparator → external HRTIM FLT input is not approved as the sole primary cutoff: its electrical-characteristics table does not provide a guaranteed maximum comparator delay for our required conditions. It remains a sensing/threshold candidate only; external pin allocation, threshold, latch, timing and electrical closure remain open.
 - No HRTIM output/fault firmware has yet been qualified on STM32G474RE silicon. The target HAL/CMSIS/HRTIM/COMP/DAC/ADC/DMA firmware project is still absent.
 - No schematic/PCB/KiCad/Gerbers, selected safety BOM, physical inventory, or bench measurements exist.
 - TX remains disabled by default. No component, current setpoint, pulse width, fault route, or hardware safety pass is approved.
 - PR #10 remains Draft, open, and unmerged.
+
+
+## Professional simplification decision — 2026-12-13
+
+The single-source engineering workflow and revised TX safety architecture are documented in:
+`hardware/ISLAM2_PROFESSIONAL_WORKFLOW_AND_PROTECTION_SIMPLIFICATION_AR_2026-12-13.md`.
+
+Key decisions:
+- EasyEDA Pro Online is the sole planned EDA route for schematic/PCB/DRC/BOM/Gerber; do not start a parallel KiCad design. The EDA project must be exported and versioned in GitHub.
+- HRTIM is a pulse timing source, not the only over-current cutoff.
+- TX gate permission is to be dominated by an external hardware over-current latch, an independent maximum-pulse window, and default-off power/driver logic. This is a functional requirement, not yet a schematic.
+- INA310A-Q1 is not approved as the sole primary cutoff because no guaranteed maximum comparator propagation delay was identified in its electrical-characteristics limits for this application.
+- INA300 is excluded from the fast cutoff path because its selectable alert response begins at 10 µs.
+- TLV3201 / LTC6752 and INA293A1-front-end combinations remain candidates only; common-mode and offset limits, amplifier delay, and output fail-safe behaviour are not closed.
+- LTC6993-1 is a one-shot research candidate only; timing-element open/short failure must be analyzed and it cannot be assumed fail-safe by itself.
+- NUCLEO-G474RE AT3/AT4 are the future Rev X development-board identifiers in the ST table; AT2 maps to Rev Y. No procurement is approved and silicon revision must be verified by DBGMCU_IDCODE on receipt.
+- HRTIM errata 2.11.1–2.11.3 remain applicable even on Rev X; the selected timer mode and register update strategy must still avoid or implement documented workarounds.
+- Mobile-browser suitability of complex EasyEDA PCB editing is unverified. No claim is made that the ST desktop tools run natively on Android.
+- No comparator, timer, shunt, current threshold, pulse width, MOSFET, or PCB is selected. TX remains disabled by default.
+
+### Immediate next design gate
+
+Create only the top-level functional schematic blocks in EasyEDA Pro (no package footprints or purchase values yet), then close each interface contract:
+- power rails and power-good;
+- shunt/Kelvin pair and amplifier common-mode;
+- comparator threshold, latch, output polarity and open-wire behaviour;
+- independent maximum-pulse window and its timer-component fault modes;
+- gate-driver enable, pull-down and MOSFET VGS discharge;
+- STM32 HRTIM PWM/fault telemetry;
+- ESP32-S3 Wi-Fi interface (outside the TX safety path).
+
+Do not release PCB/Gerber or permit TX until the worst-case timing/threshold budget, target firmware, fault-injection and bench gates are closed.
