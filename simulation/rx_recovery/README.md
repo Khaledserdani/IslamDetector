@@ -118,3 +118,19 @@ t_{residual}=\tau\ln\left(\frac{1}{f}\right)
 - ST AN5346 — STM32G4 ADC use tips: https://www.st.com/content/st_com/en/technical-documents/an5346-stm32g4-adc-use-tips-and-recommendations-stmicroelectronics.html
 
 **الحالة الهندسية:** لا مكونات معتمدة، لا شراء، لا KiCad schematic/PCB، والمخزون الفعلي لا يزال صفراً. حماية TX في firmware الإنتاجي لا تزال مقفلة.
+
+
+## CI result — 2026-12-13
+
+GitHub Actions [run 49113399730](https://github.com/Khaledserdani/IslamDetector/actions/runs/49113399730) completed successfully:
+- All 7 unit tests passed.
+- All 720 conditional cases were generated and validated.
+- Flyback decay range: 7.864–70.541µs.
+- First ADC1/ADC2 pair complete: 8.645–85.022µs.
+- Four analysis windows complete: 10.087–86.464µs.
+- Five windows including user confirmation: 10.568–86.945µs.
+- ADC pair period at the assumed 52MHz and 12.5+12.5 cycles: 0.480769µs.
+
+Run source commit: `41679e90a93546ad056f274b48741fb706c69ddf`.
+
+These numbers are reproducible model outputs, not measured or qualified device timing. The report keeps the analog recovery and flyback equivalent-resistance assumptions explicit.
