@@ -311,7 +311,7 @@ The TX coil current / differential tail is reported from the generic Mono-PI dec
 
 ## Sustained four-window plus confirmation test (new model revision)
 
-The sparse diagnostic grid can show a single instant when the ADC baseline crosses half an LSB, but that is not enough for the project requirement. The integrated runner now tests, at each of the ten candidate start delays, a sequence of five ADC1/ADC2 pairs:
+The sparse diagnostic grid can show a single instant when the ADC baseline crosses half an LSB, but that is not enough for the project requirement. The integrated runner now tests, at each of nine non-overlapping candidate start delays (0.5, 3, 6, 10, 20, 50, 100, 200 and 500µs), a sequence of five ADC1/ADC2 pairs:
 
 1. Analysis window 1 at the candidate start delay.
 2. Analysis windows 2–4 at the next three ADC-pair cadence points.
@@ -320,11 +320,11 @@ The sparse diagnostic grid can show a single instant when the ADC baseline cross
 The pair cadence is (25/52\text{ MHz}=0.480769\,\mu s), consisting of 12.5 sample cycles plus 12.5 SAR conversion cycles. Each individual sampling pulse remains 12.5 cycles (0.240385µs). The four-window condition passes only if **all four** automatic analysis pairs are within half an ideal 12-bit LSB of 1.65V. The five-window condition additionally requires the fifth confirmation pair to pass.
 
 To avoid unrealistic double-loading, the first pair of each five-window group reuses the diagnostic pair at the same start time. Therefore every scenario has:
-- 10 diagnostic sample pairs.
-- 50 observations within ten groups of five windows.
-- 40 additional physical sample pairs beyond the diagnostic grid (the first window of each group reuses its corresponding diagnostic pair).
+- 9 diagnostic sample pairs.
+- 45 observations within nine groups of five windows.
+- 36 additional physical sample pairs beyond the diagnostic grid (the first window of each group reuses its corresponding diagnostic pair).
 
-Across 144 scenarios this is 1,440 diagnostic pairs, 7,200 window observations, and 5,760 incremental pairs beyond the diagnostic measurements. The CSV keeps diagnostic and window observations as separate records for analysis, even when they refer to the same first sample.
+Across 144 scenarios this is 1,296 diagnostic pairs, 6,480 window observations, and 5,184 incremental pairs beyond the diagnostic measurements. The CSV keeps diagnostic and window observations as separate records for analysis, even when they refer to the same first sample. The nine candidate start points are spaced by more than the 2.163µs five-window sequence span, so alternative candidate groups do not overlap and load the same ADC input at the same time.
 
 This sustained-window test replaces the earlier single-crossing-only readiness interpretation. CI outputs separate counts for:
 - scenarios with at least one single diagnostic sample within half LSB;
