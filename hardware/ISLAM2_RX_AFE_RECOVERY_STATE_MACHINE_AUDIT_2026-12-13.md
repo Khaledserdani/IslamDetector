@@ -57,3 +57,16 @@ The state sequence is now:
 ## Project boundary
 
 Inventory remains empty. No component, pinout, schematic, PCB, BOM, or purchase is approved. PR #45 remains draft and unmerged.
+
+
+## Final readiness-poll refinement — CI run 49112796528
+
+A further invariant was added: `pi_core_sampling_ready()` returns false unless the core is in `PI_STATE_SAMPLING` **and** its own `high_gain_enable_request` is active. The host test now explicitly asserts that the normal settling wait leaves the state in SAMPLING with no latched fault, and that the enable request is dropped after successful acquisition.
+
+- Final firmware/test commit: `0c237a85fbdd2f29e8758e362aa45e24df68104b`
+- GitHub Actions: [run 49112796528](https://github.com/Khaledserdani/IslamDetector/actions/runs/49112796528), run 54.
+- `host-safety-core`: success.
+- Strict C99 compile with `-Wall -Wextra -Werror -pedantic`: success.
+- State-machine and production TX-lock tests: success.
+
+The report's original run 49112681292 validates the first corrected implementation; run 49112796528 validates the additional request-state invariant and the stronger wait-state assertions.
