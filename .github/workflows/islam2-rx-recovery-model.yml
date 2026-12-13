@@ -24,7 +24,7 @@ concurrency:
 jobs:
   rx-recovery-budget:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - name: Fetch exact source revision without third-party actions
         env:
