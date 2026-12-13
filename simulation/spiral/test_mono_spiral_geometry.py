@@ -54,8 +54,18 @@ class MonoSpiralGeometryTests(unittest.TestCase):
         )
 
     def test_terminal_lead_allowance_is_included_only_when_specified(self):
-        with_leads = MonoSpiral(terminal_lead_allowance_m=0.5)
-        self.assertAlmostEqual(with_leads.total_copper_length_m, 17.9512)
+        # This field is the TOTAL allowance for both terminal tails, not
+        # the length of each tail. Keep the assertion tied to that contract.
+        allowance_m = 0.5
+        with_leads = MonoSpiral(terminal_lead_allowance_m=allowance_m)
+        self.assertAlmostEqual(
+            with_leads.total_copper_length_m,
+            self.coil.copper_path_length_m + allowance_m,
+        )
+        self.assertAlmostEqual(
+            with_leads.total_copper_length_m - self.coil.copper_path_length_m,
+            allowance_m,
+        )
         self.assertGreater(with_leads.copper_resistance_20c_ohm,
                            self.coil.copper_resistance_20c_ohm)
 
