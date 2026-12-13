@@ -70,10 +70,10 @@ R_FLY N_FLY VBAT {{RCLAMP}}
 .model SW_TX SW(Ron={RSW_ON} Roff=1Meg Vt=2.5 Vh=0.1)
 * Behavioural comparator and latch: once current exceeds ITRIP, fault remains set.
 B_LATCH_DRV LATCH_DRV 0 V=if(I(L_COIL)>{{ITRIP}} || V(LATCH)>2.5,5,0)
-R_LATCH LATCH_DRV LATCH {{R_LATCH}}
-C_LATCH LATCH 0 {{C_LATCH}} IC=0
+R_LATCH LATCH_DRV LATCH {R_LATCH}
+C_LATCH LATCH 0 {C_LATCH} IC=0
 * RC is calibrated so the 50% gate threshold adds the requested total delay.
-R_DELAY LATCH_DRV DELAY {{R_DELAY}}
+R_DELAY LATCH_DRV DELAY {R_DELAY}
 C_DELAY DELAY 0 {c_delay} IC=0
 .tran 20n 250u 0 20n
 .meas tran I_PEAK MAX I(L_COIL)
