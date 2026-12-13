@@ -16,10 +16,10 @@ Official TI product page and datasheet:
 
 Published product-level characteristics:
 - Operational common-mode range: -4 V to +110 V; survival range -20 V to +120 V.
-- INA310A variant maximum input offset: ±20 µV.
+- INA310A offset is gain-variant-specific: A1 (gain 20) ±150 µV; A2 (gain 50) ±80 µV; A3 (gain 100) ±50 µV; A4 (gain 200) ±30 µV; A5 (gain 500) ±20 µV at the datasheet's stated electrical-characteristic condition. Maximum offset drift over temperature must also be added for worst-case screening (0.5 µV/°C for A1–A3; 0.25 µV/°C for A4–A5). The ±20 µV figure is only A5, not the gain-20 A1 device.
 - Gain choices include 20, 50, 100, 200, and 500 V/V.
 - Integrated comparator with 0.6 V reference, typical 8 mV comparator hysteresis, open-drain output, and latching capability.
-- Comparator propagation delay is specified as 1 µs on the product page/datasheet summary.
+- TI describes 1 µs total propagation delay; the datasheet's small-signal comparator delay is conditioned on 20 mV overdrive. Treat 1 µs as a reference, not a guaranteed worst-case bound for this exact waveform.
 - Supply range: 2.7 V to 20 V; VSSOP-8 package.
 
 Important implementation detail: the comparator does not simply compare the raw shunt voltage. The INA310 output is attenuated by an external resistor divider into CMP_IN and compared with the internal 0.6 V reference. The divider loading, resistor tolerance, comparator input bias, gain error, and output swing must be included in the threshold error budget. The datasheet recommends a high total divider resistance (greater than 10 kΩ) to reduce loading, while noting that high values increase sensitivity to comparator input bias current.
@@ -78,3 +78,15 @@ This external-comparator-to-HRTIM route is a candidate architecture only. It mus
 ## Current decision
 
 INA310A-Q1 is the leading datasheet candidate for the next engineering comparison, not a final selection. No shunt value, resistor network, comparator, MOSFET, TVS, PCB, or BOM is approved. Project physical inventory remains zero. The existing PR #45 remains draft and unmerged.
+
+
+## Datasheet correction and automated comparison lab — 2026-12-13
+
+A review of TI datasheet SBOSAD3 Table 6-5 found that the maximum RTI offset depends on the gain variant. The earlier shorthand “±20 µV” must not be applied to the gain-20 A1 part. The automated lab now uses the correct A1–A5 values and adds the maximum published offset drift to bound the -40°C to +125°C range.
+
+The lab script is:
+`simulation/current_limit/compare_tx_current_limit.py`
+
+It compares the legacy STM32G474 DAC3/COMP1 direct-shunt error baseline with all INA310A A1–A5 gain variants for 10/15/20 mΩ candidate shunts, screens output headroom at a 5 V supply, computes worst-case threshold bounds using the published 580–620 mV comparator threshold, and estimates first-order RL current rise during a 1 µs comparator reference plus illustrative downstream delays. Shunt tolerance ±1% and divider-ratio tolerance ±0.1% are explicit placeholders, not selected components.
+
+The automated workflow writes CSV and Markdown outputs to the GitHub Actions summary. The script is analytical screening only; it is not a vendor macro-model or hardware safety qualification.
