@@ -21,6 +21,23 @@ class ScreenTest(unittest.TestCase):
         self.assertAlmostEqual(t_trip * 1e6, 71.045623, places=5)
         self.assertGreater(plant.current_a(t_trip + 2.4e-6), 4.6)
 
+    def test_tlv3211_maximum_offset_and_hysteresis_are_in_budget(self):
+        result = calculate(ScreenInputs(), Plant())
+        errors = result["static_error_sensitivity"]
+        self.assertAlmostEqual(errors["TLV3211_offset_max_equivalent_current_a"], 0.015, places=12)
+        self.assertAlmostEqual(errors["TLV3211_hysteresis_max_window_equivalent_current_a"], 0.010, places=12)
+        self.assertGreater(errors["TLV3211_partial_max_error_including_full_hysteresis_window_a"], 0.027)
+        self.assertLess(errors["TLV3211_partial_max_error_including_full_hysteresis_window_a"], 0.028)
+
+    def test_tlv3211_100mV_overdrive_requires_real_ramp_time(self):
+        result = calculate(ScreenInputs(), Plant())
+        dynamics = result["dynamic_sensitivity"]
+        self.assertGreater(dynamics["TLV3211_time_to_100mV_overdrive_us"], 4.0)
+        self.assertLess(dynamics["TLV3211_time_to_100mV_overdrive_us"], 4.3)
+        current = dynamics["TLV3211_comparator_50ns_max_after_100mV_overdrive_sensitivity_current_a"]
+        self.assertGreater(current, 4.84)
+        self.assertLess(current, 4.87)
+
     def test_unknown_terms_block_closure(self):
         result = calculate(ScreenInputs(), Plant())
         self.assertIn("hysteresis maximum is not specified", " ".join(result["static_error_sensitivity"]["excluded_unknowns"]))
