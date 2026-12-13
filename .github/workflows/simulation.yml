@@ -98,15 +98,8 @@ jobs:
           python3 simulation/ngspice/sweep_islam2_tx_clamp.py hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir /tmp/islam2-tx-sweep.csv
           echo "## ISLAM2 TX clamp sensitivity sweep" >> "$GITHUB_STEP_SUMMARY"
           echo "45 model cases: L_LOOP 10-200 nH, RCLAMP 22-100 ohm, pulse 60-90 us." >> "$GITHUB_STEP_SUMMARY"
-          echo "Results are attached as a workflow artifact; generic clamp and ideal switch assumptions remain." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload TX sensitivity results
-        uses: actions/upload-artifact@v4
-        with:
-          name: islam2-tx-clamp-sensitivity
-          path: /tmp/islam2-tx-sweep.csv
-          if-no-files-found: error
-          retention-days: 30
+          echo "Results are printed in the workflow log; generic clamp and ideal switch assumptions remain." >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-tx-sweep.csv
 
       - name: Record analytical outputs
         working-directory: source
