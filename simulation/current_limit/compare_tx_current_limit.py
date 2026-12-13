@@ -29,6 +29,7 @@ SHUNTS = (0.010, 0.015, 0.020)
 SHUNT_TOL = 0.010
 DIVIDER_RATIO_TOL = 0.001
 L_COIL, R_COIL, V_BAT, I_TARGET = 171.42e-6, 0.3817, 12.0, 5.0
+NOMINAL_TRIP_SETPOINT = 4.60
 INA_DELAY_REFERENCE_US = 1.0
 MCU_THRESHOLD_ERROR_V = 13.03e-3
 
@@ -54,9 +55,10 @@ def rl_current_after_delay(threshold_a: float, delay_s: float) -> float:
 def ina_trip_bounds(shunt_nom: float, gain: int, offset_max: float,
                     shunt_tol: float, divider_tol: float) -> tuple[float, float, float]:
     """Trip bounds for divider nominally set to 600 mV at 5 A."""
-    vout_nom = I_TARGET * shunt_nom * gain
-    ratio_nom = VCMP_NOM / vout_nom
-    if vout_nom > VSUPPLY - VOUT_HEADROOM:
+    vout_at_ceiling = I_TARGET * shunt_nom * gain
+    vout_at_setpoint = NOMINAL_TRIP_SETPOINT * shunt_nom * gain
+    ratio_nom = VCMP_NOM / vout_at_setpoint
+    if vout_at_ceiling > VSUPPLY - VOUT_HEADROOM:
         return ratio_nom, math.nan, math.nan
 
     def solve(vcmp: float, gain_factor: float, r_actual: float,
@@ -75,9 +77,10 @@ def main() -> None:
     ap.add_argument("--out-dir", default="artifacts/islam2-current-limit-lab")
     ap.add_argument("--shunt-tol", type=float, default=SHUNT_TOL)
     ap.add_argument("--divider-ratio-tol", type=float, default=DIVIDER_RATIO_TOL)
+    ap.add_argument("--trip-setpoint", type=float, default=NOMINAL_TRIP_SETPOINT, help="nominal comparator trip setpoint below the 5 A ceiling")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
-    if not (0 <= args.shunt_tol < 0.2 and 0 <= args.divider_ratio_tol < 0.1):
+    if not (0 < args.trip_setpoint < I_TARGET and 0 <= args.shunt_tol < 0.2 and 0 <= args.divider_ratio_tol < 0.1):
         raise SystemExit("Invalid tolerance: shunt must be 0..20%, divider ratio 0..10%.")
 
     rows = []
@@ -117,7 +120,7 @@ def main() -> None:
                 "peak_after_1p35us_A": rl_current_after_delay(low, (INA_DELAY_REFERENCE_US + 0.35)*1e-6),
                 "peak_after_1p5us_A": rl_current_after_delay(low, (INA_DELAY_REFERENCE_US + 0.50)*1e-6),
                 "valid_5V_output_headroom": "YES",
-                "notes": f"offset max {offset*1e6:.0f}uV RTI; 0.15% max gain error; 580-620mV threshold; assumed shunt {args.shunt_tol*100:.2f}% and divider ratio {args.divider_ratio_tol*100:.3f}%"
+                "notes": f"offset max {offset*1e6:.0f}uV RTI incl. temp drift; 0.15% max gain error; 580-620mV threshold; assumed shunt {args.shunt_tol*100:.2f}% and divider ratio {args.divider_ratio_tol*100:.3f}%"
             })
 
     out = Path(args.out_dir)
@@ -152,7 +155,7 @@ def main() -> None:
         "- Comparator threshold over -40°C to +125°C: 580–620 mV.",
         "- TI states 1 µs total propagation delay; used as a reference, not treated as a guaranteed worst-case maximum.", "",
         "## Assumptions",
-        f"- Shunt tolerance: ±{args.shunt_tol*100:.3f}% (engineering placeholder, not a selected part).",
+        f"- Nominal comparator trip setpoint: {args.trip_setpoint:.3f} A, intentionally below the {I_TARGET:.1f} A ceiling.",\n        f"- Shunt tolerance: ±{args.shunt_tol*100:.3f}% (engineering placeholder, not a selected part).",
         f"- Divider-ratio tolerance: ±{args.divider_ratio_tol*100:.3f}% (engineering placeholder).",
         "- Comparator threshold is bounded by datasheet min/max; typical 8 mV hysteresis at 25°C is not treated as a guaranteed bound.",
         "- 5.0 V supply and 0.2 V output headroom screen amplifier-output feasibility.",
@@ -160,7 +163,7 @@ def main() -> None:
         "## Interpretation",
         "- trip_low_A / trip_high_A are worst-case threshold bounds under listed assumptions, not statistical confidence intervals.",
         "- A configuration marked NO is screened out because nominal 5 A output exceeds the 5 V - 0.2 V output-headroom condition.",
-        "- Peak-current columns apply first-order RL rise after threshold crossing with total delays of 1.2/1.35/1.5 µs (1 µs TI reference plus assumed 0.2/0.35/0.5 µs downstream).",
+        "- Peak-current columns use the HIGH trip-threshold bound (worst case for over-current) then apply first-order RL rise with total delays of 1.2/1.35/1.5 µs (1 µs TI reference plus assumed 0.2/0.35/0.5 µs downstream).",
         "- Legacy path bounds include only the earlier 13.03 mV DAC+COMP error; not a full STM32 protection budget.",
         "- Excludes switching-node coupling, comparator overdrive dependence, gate-driver/MOSFET nonlinearities, shunt inductance, ground bounce, actual coil parasitics, and thermal effects beyond the stated limits.", "",
         "## CSV", "tx_current_limit_comparison.csv contains all candidate combinations.", "",
