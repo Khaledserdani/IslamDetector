@@ -123,3 +123,31 @@ Important limits of this improvement:
 - Therefore the 5 A ceiling remains unqualified in hardware.
 
 Latest recorded source revision: `41a49be3a681c87ad7767966320e1b554f26c220`. No component is selected, no purchase is authorized, no KiCad schematic/PCB has been created, and PR #45 remains unmerged.
+
+
+## Follow-up: longer-delay analytical margin check from TI datasheet
+
+A further datasheet review identified that the INA310A-Q1 propagation figures must not be treated as guaranteed maximums:
+- TI lists 1 µs as the typical small-signal comparator propagation delay at 20 mV overdrive.
+- TI lists 1.6 µs as the typical slew-rate-limited propagation delay for the stated 0.5 V to 4.5 V output transition condition.
+- The datasheet table does not provide a maximum propagation-delay limit for these rows. The 1.6 µs value is therefore a useful slower reference case, not a guaranteed upper bound.
+- The device's amplifier bandwidth values are typical (900–1300 kHz depending on gain); they are not a substitute for modelling the complete pulse response.
+- TI also specifies 8 mV typical comparator hysteresis at 25°C and open-drain comparator output. Pull-up and load effects must be represented in the next model.
+
+Source: TI INA310x-Q1 datasheet SBOSAD3, electrical characteristics, page 6: https://www.ti.com/lit/ds/symlink/ina310a-q1.pdf
+
+Using the same first-order RL reference (L=171.42 µH, R=0.3817 Ω, V=12 V) and each candidate's analytical worst-case late-trip current, the current was recalculated after longer assumed total delays. These are analytical RL calculations, not new ngspice runs:
+
+| Candidate | 1.6 µs total (A) | 1.8 µs total (A) | 2.0 µs total (A) | 2.5 µs total (A) |
+|---|---:|---:|---:|---:|
+| INA310A1, 10 mΩ | 4.928191 | 4.939995 | 4.951793 | 4.981265 |
+| INA310A2, 10 mΩ | 4.921146 | 4.932952 | 4.944754 | 4.974234 |
+| INA310A1, 15 mΩ | 4.921481 | 4.933288 | 4.945089 | 4.974568 |
+| INA310A2, 15 mΩ | 4.916784 | 4.928593 | 4.940396 | 4.969881 |
+| INA310A1, 20 mΩ | 4.918126 | 4.929934 | 4.941737 | 4.971220 |
+
+Interpretation:
+- All five candidates remain below 5 A in this first-order RL calculation through an assumed 2.5 µs total delay, but the A1/10 mΩ case reaches 4.981265 A and leaves very little margin.
+- This is not a guarantee: the RL values are estimates, the comparator delay lacks a guaranteed maximum in the cited datasheet rows, and downstream HRTIM/driver/MOSFET turn-off delay has not been bounded.
+- A robust design must derive a defensible worst-case total shutdown delay and include coil inductance/resistance variation, supply tolerance, shunt tolerance/TCR/inductance, amplifier/comparator limits, output pull-up/load, driver delay, MOSFET turn-off and commutation.
+- Do not select the 10 mΩ/A1 combination based only on this result. The current-limit architecture and shunt value remain open pending the expanded model and bench validation.
