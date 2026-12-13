@@ -63,8 +63,14 @@ bool pi_core_tx_started(pi_core_t *c) {
 bool pi_core_tx_stopped(pi_core_t *c, uint32_t hw_faults) {
     if (!c || c->state!=PI_STATE_TX_ACTIVE) return false;
     c->tx_arm_request=false; c->high_gain_enable_request=false; c->tx_max_on_us=0u;
-    if (hw_faults!=PI_FAULT_NONE) { c->latched_faults|=hw_faults; c->state=PI_STATE_FAULT_FLYBACK; }
-    else c->state=PI_STATE_FLYBACK;
+    if (hw_faults!=PI_FAULT_NONE) {
+        c->latched_faults|=hw_faults;
+        c->tx_force_off_request=true;
+        c->state=PI_STATE_FAULT_FLYBACK;
+    } else {
+        c->tx_force_off_request=false;
+        c->state=PI_STATE_FLYBACK;
+    }
     return true;
 }
 bool pi_core_flyback_finished(pi_core_t *c, const pi_safety_inputs_t *in) {
@@ -164,7 +170,10 @@ bool pi_core_clear_fault(pi_core_t *c, const pi_safety_inputs_t *in, bool ack, b
 }
 void pi_core_watchdog_reset(pi_core_t *c) {
     if (!c) return;
-    c->latched_faults|=PI_FAULT_WATCHDOG; c->tx_arm_request=false;
+    c->latched_faults|=PI_FAULT_WATCHDOG;
+    c->tx_arm_request=false;
+    c->tx_force_off_request=true;
+    c->tx_max_on_us=0u;
     c->high_gain_enable_request=false;
     c->state=(c->state==PI_STATE_TX_ACTIVE)?PI_STATE_FAULT_FLYBACK:PI_STATE_FAULT_LATCHED;
 }
