@@ -66,6 +66,13 @@ for loop_inductance in ("10n", "25n", "50n", "100n", "200n"):
                     "VDS_PEAK_V": measured(log, "vds_peak"),
                     "V_COIL_PEAK_V": measured(log, "v_coil_peak"),
                     "V_COIL_MIN_V": measured(log, "v_coil_min"),
+                    "E_TVS_STACK_J": measured(log, "e_tvs_stack"),
+                    "P_TVS_STACK_PEAK_W": measured(log, "p_tvs_stack_peak"),
+                    "E_RCLAMP_J": measured(log, "e_rclamp"),
+                    "P_RCLAMP_PEAK_W": measured(log, "p_rclamp_peak"),
+                    "V_TVS1_PEAK_V": measured(log, "v_tvs1_peak"),
+                    "V_TVS2_PEAK_V": measured(log, "v_tvs2_peak"),
+                    "V_TVS3_PEAK_V": measured(log, "v_tvs3_peak"),
                 })
 
 output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -75,11 +82,11 @@ with output_path.open("w", newline="") as stream:
     writer.writerows(rows)
 
 print(f"PASS: completed {len(rows)} ngspice sensitivity cases")
-print("L_LOOP  RCLAMP  T_PULSE  I_PEAK_A  VDS_PEAK_V  VCOIL_MAX_V")
+print("L_LOOP  RCLAMP  T_PULSE  I_PEAK_A  VDS_PEAK_V  E_TVS_uJ  E_RCLAMP_uJ")
 for row in rows:
     print(
         f"{row['L_LOOP']:>6}  {row['RCLAMP_OHM']:>6}  {row['T_PULSE']:>7}  "
         f"{row['I_TX_PEAK_A']:>8.4f}  {row['VDS_PEAK_V']:>10.3f}  "
-        f"{row['V_COIL_PEAK_V']:>11.3f}"
+        f"{row['E_TVS_STACK_J']*1e6:>9.3f}  {row['E_RCLAMP_J']*1e6:>12.3f}"
     )
 print("NOTE: all results are conditional on the idealized switch and generic clamp models.")
