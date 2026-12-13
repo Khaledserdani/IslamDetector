@@ -76,7 +76,7 @@ def build_rx_appendix(
     holdoff_us: float,
     q_stress: float,
     q_polarity: float,
-) -> tuple[str, list[tuple[float, str, str, str, str, str, str]]]:
+) -> tuple[str, list[tuple[float, str, str, str, str, str, str, str]]]:
     t_enable_us = TX_OFF_US + holdoff_us
     qinj_c = float(switch["qinj_c"]) * q_stress * q_polarity
     q_current_a = qinj_c / (Q_PULSE_US * 1e-6)
@@ -129,7 +129,7 @@ def build_rx_appendix(
         "C_ADC_PIN2 ADC2_IN RX_BIAS 5p",
         f".model SW_ADC SW(Ron={ADC_SAMPLE_SWITCH_R_OHM} Roff=1G Vt=2.5 Vh=0.1)",
     ]
-    measurements: list[tuple[float, str, str, str, str, str, str]] = []
+    measurements: list[tuple[float, str, str, str, str, str, str, str]] = []
     sample_width = spice_us(ADC_SAMPLE_US)
     for idx, delay in enumerate(SAMPLE_DELAYS_US):
         t_sample = t_enable_us + delay
@@ -200,7 +200,7 @@ def build_deck(
     holdoff_us: float,
     q_stress: float,
     q_polarity: float,
-) -> tuple[str, list[tuple[float, str, str]]]:
+) -> tuple[str, list[tuple[float, str, str, str, str, str, str, str]]]:
     # The TX template has a 10us gate delay and a 77.8us pulse width.
     deck = replace_exactly_once(
         tx_template,
