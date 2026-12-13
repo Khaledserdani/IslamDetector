@@ -106,7 +106,7 @@ def build_rx_appendix(
         "D_RX_CLAMP_HI RX_CLAMP_HI_D RX_CLAMP_HI D_RX_CLAMP",
         "V_RX_CLAMP_LO_SENSE RX_CLAMP_LO_D RX_PROTECTED 0",
         "D_RX_CLAMP_LO RX_CLAMP_LO RX_CLAMP_LO_D D_RX_CLAMP",
-        ".model D_RX_CLAMP D(Is=1m N=0.01 Rs={RX_CLAMP_R} Cjo=1p Tt=0)",
+        ".model D_RX_CLAMP D(Is=1p N=0.01 Rs={RX_CLAMP_R} Cjo=1p Tt=0)",
         "V_RX_SWITCH_CTRL RX_SWITCH_CTRL 0 PULSE(0 5 {T_RX_ENABLE} 1n 1n 550u 1m)",
         "S_RX_ISOLATE RX_PROTECTED AFE_IN RX_SWITCH_CTRL 0 SW_RX",
         ".model SW_RX SW(Ron={RX_SWITCH_RON} Roff=1G Vt=2.5 Vh=0.1)",
