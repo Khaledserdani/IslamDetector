@@ -102,3 +102,28 @@ jobs:
               handle.write(f"- RC settling to half LSB: {min(waits):.3f}–{max(waits):.3f} µs\\n")
           PY
           cat /tmp/islam2-switch-charge-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run STM32G474 ADC source-impedance budget
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/rx_recovery/adc_source_impedance_budget.py --out /tmp/islam2-adc-source-impedance.csv
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path("/tmp/islam2-adc-source-impedance.csv").open()))
+          if len(rows) != 112:
+              raise SystemExit(f"expected 112 ADC source-budget cases, got {len(rows)}")
+          sample = [row for row in rows if float(row["sampling_cycles"]) == 12.5 and float(row["external_series_resistor_ohm"]) == 0]
+          print("12.5-cycle source-budget cases:")
+          for row in sample:
+              print(f"{row['switch_candidate']}: RAIN max {row['datasheet_fast_channel_rain_max_ohm_at_60mhz']} ohm; switch RON max {row['switch_ron_max_ohm']} ohm; remaining {row['remaining_budget_for_amplifier_and_layout_ohm']} ohm")
+          with open("/tmp/islam2-adc-source-summary.md", "w", encoding="utf-8") as handle:
+              handle.write("## STM32G474 ADC fast-channel source-impedance screen\\n\\n")
+              handle.write("112 screening cases passed against DS12288 Rev 6 Table 67. At 12.5 sample cycles, the published 60MHz RAIN max is 680Ω for fast channels.\\n\\n")
+              for row in sample:
+                  handle.write(f"- {row['switch_candidate']}: max RON {row['switch_ron_max_ohm']}Ω; remaining budget before amplifier and PCB {row['remaining_budget_for_amplifier_and_layout_ohm']}Ω.\\n")
+              handle.write("\\nThis screen is not a full ADC settling proof; source impedance and amplifier settling must be measured/modelled in the final AFE.\\n")
+          PY
+          cat /tmp/islam2-adc-source-summary.md >> "$GITHUB_STEP_SUMMARY"
