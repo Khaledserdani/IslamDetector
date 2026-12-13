@@ -147,8 +147,8 @@ jobs:
           from pathlib import Path
 
           rows = list(csv.DictReader(Path("/tmp/islam2-integrated-rx-front-end.csv").open()))
-          if len(rows) != 1008:
-              raise SystemExit(f"expected 1008 integrated RX sample pairs, got {len(rows)}")
+          if len(rows) != 1440:
+              raise SystemExit(f"expected 1440 integrated RX sample pairs, got {len(rows)}")
           scenarios = {
               (
                   row["switch_candidate"],
@@ -186,7 +186,7 @@ jobs:
               raise SystemExit("RX protected node exceeded clamp range by >50mV")
           with open("/tmp/islam2-integrated-rx-summary.md", "w", encoding="utf-8") as handle:
               handle.write("## Integrated TX-to-RX behavioral SPICE screen\\n\\n")
-              handle.write("144 switch/capacitance/holdoff/charge cases; 1008 simultaneous ADC1/ADC2 sample pairs passed.\\n\\n")
+              handle.write("144 switch/capacitance/holdoff/charge cases; 1440 simultaneous ADC1/ADC2 sample pairs passed.\\n\\n")
               handle.write(f"- Maximum ADC1/ADC2 mismatch: {max_delta:.6f}mV\\n")
               handle.write(f"- Maximum RX clamp current: {max_clamp*1e3:.3f}mA\\n")
               handle.write(f"- Scenarios reaching half-LSB baseline within the tested sample delays: {len(first_ready)}/{len(scenarios)}\\n\\n")
