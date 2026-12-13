@@ -48,9 +48,9 @@ Nominal first-order run (L_LOOP=50 nH, RCLAMP=47 ohm, T_PULSE=77.8 us):
 - VDS_PEAK = 155.588 V
 - V_COIL_PEAK = 131.400 V
 - V_COIL_MIN = -23.799 V
-- E_TVS_STACK = 0.409 mJ; P_TVS_STACK_PEAK = 435.37 W
-- E_RCLAMP = 1.603 mJ; P_RCLAMP_PEAK = 361.02 W
-- Each generic TVS stage reports 43.77 V peak.
+- E_TVS_STACK = 0.409 mJ; P_TVS_STACK_PEAK = 442.94 W
+- E_RCLAMP = 1.603 mJ; P_RCLAMP_PEAK = 361.43 W
+- Each generic TVS stage reports 43.80 V peak.
 
 45-case sensitivity range (5 loop-inductance values x 3 clamp-resistance values x 3 pulse widths):
 - I_TX_PEAK: 3.862–5.567 A
