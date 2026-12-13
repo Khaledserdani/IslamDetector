@@ -262,7 +262,7 @@ jobs:
 
           with open("/tmp/islam2-integrated-rx-summary.md", "w", encoding="utf-8") as handle:
               handle.write("## Integrated TX-to-RX behavioural SPICE screen\\n\\n")
-              handle.write("144 scenarios; 1440 diagnostic pairs plus 7200 consecutive-window pairs passed the simulation harness.\\n\\n")
+              handle.write("144 scenarios; 1440 diagnostic pairs and 7200 consecutive-window observations passed (the first window reuses the diagnostic pair, so the window groups add 5760 new sample pairs).\\n\\n")
               handle.write(f"- Single-point baseline-ready scenarios somewhere in the diagnostic grid: {len(single_ready)}/144\\n")
               handle.write(f"- Maximum ADC1/ADC2 pair mismatch: {max_delta:.6f}mV (both paths share the same ideal buffered source; this is by construction)\\n")
               handle.write(f"- Maximum RX clamp current: {max_clamp*1e3:.3f}mA\\n")
