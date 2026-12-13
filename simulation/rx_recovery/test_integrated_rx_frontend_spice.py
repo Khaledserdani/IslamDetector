@@ -9,6 +9,7 @@ from run_integrated_rx_frontend_spice import (
     SAMPLE_DELAYS_US,
     SWITCH_CANDIDATES,
     TOTAL_WINDOW_COUNT,
+    WINDOW_SEQUENCE_SPAN_US,
     build_deck,
     build_rx_appendix,
     parse_measure,
@@ -25,11 +26,15 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             * 2  # charge polarity
         )
         self.assertEqual(scenario_count, 144)
-        self.assertEqual(len(SAMPLE_DELAYS_US), 10)
-        self.assertEqual(scenario_count * len(SAMPLE_DELAYS_US), 1440)
+        self.assertEqual(len(SAMPLE_DELAYS_US), 9)
+        self.assertEqual(scenario_count * len(SAMPLE_DELAYS_US), 1296)
+        self.assertTrue(all(
+            (right - left) > WINDOW_SEQUENCE_SPAN_US
+            for left, right in zip(SAMPLE_DELAYS_US, SAMPLE_DELAYS_US[1:])
+        ))
         self.assertEqual(
             scenario_count * len(SAMPLE_DELAYS_US) * TOTAL_WINDOW_COUNT,
-            7200,
+            6480,
         )
         self.assertEqual(ANALYSIS_WINDOW_COUNT, 4)
         self.assertEqual(CONFIRMATION_WINDOW_COUNT, 1)
@@ -49,7 +54,7 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             2.0,
             1.0,
         )
-        self.assertEqual(len(diagnostics), 10)
+        self.assertEqual(len(diagnostics), 9)
         self.assertEqual(len(diagnostics[0]), 8)
         self.assertEqual(len(windows), 50)
         self.assertEqual(windows[0][1], 1)
@@ -59,7 +64,7 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             ADC_PAIR_PERIOD_US,
             places=8,
         )
-        for idx in range(10):
+        for idx in range(9):
             self.assertIn(f"V_ADC1_DIAG_CTRL_{idx}", appendix)
             self.assertIn(f"V_ADC2_DIAG_CTRL_{idx}", appendix)
             self.assertIn(f".meas tran ADC1_DIAG_{idx}", appendix)
@@ -110,8 +115,8 @@ class IntegratedRxFrontendTests(unittest.TestCase):
         self.assertIn(".tran 10n 650u 0 10n", deck)
         self.assertIn("D_RX_CLAMP_HI", deck)
         self.assertLess(deck.index("D_RX_CLAMP_HI"), deck.rindex(".end"))
-        self.assertEqual(len(diagnostics), 10)
-        self.assertEqual(len(windows), 50)
+        self.assertEqual(len(diagnostics), 9)
+        self.assertEqual(len(windows), 45)
 
     def test_parse_measure_supports_scientific_notation(self):
         self.assertAlmostEqual(
