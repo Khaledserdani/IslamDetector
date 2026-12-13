@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""First-order current-trip candidate screen for ISLAM 2.
+"""First-order current-trip candidate screen for ISLAM 2 (Rev B, 2026-12-13).
 
 This is a sensitivity calculator, not a circuit simulation, vendor macro-model,
 maximum timing proof, hardware test, or TX safety approval.
@@ -255,8 +255,11 @@ def main() -> None:
         assert abs(result["scaling"]["output_voltage_at_ceiling_v"] - 2.66) < 1e-12
         assert abs(result["dynamic_sensitivity"]["time_to_ideal_trip_current_us"] - 71.045623) < 1e-5
         assert 4.73 < result["dynamic_sensitivity"]["scenarios"]["INA296A2_1p5us_typical_settling_plus_comparator_reference"]["current_a"] < 4.75
-        assert result["static_error_sensitivity"]["sum_of_published_max_terms_excluding_unknowns_a"] > 0
-        print("SELF-TEST PASS: scaling, RL trip point, timing sensitivity and partial error budget")
+        partial_error = result["static_error_sensitivity"]["sum_of_published_max_terms_excluding_unknowns_a"]
+        assert 0.0124 < partial_error < 0.0127
+        assert result["static_error_sensitivity"]["TLV3201_hysteresis_typical_equivalent_current_a_NOT_A_MAX"] > 0
+        assert result["closure_result"] == "INCOMPLETE — NO SAFETY PASS"
+        print("SELF-TEST PASS: scaling, RL trip point, timing sensitivity, partial error budget and fail-closed state")
     print(f"Wrote {out_dir / 'screen.json'}")
     print(f"Wrote {out_dir / 'README.md'}")
 
