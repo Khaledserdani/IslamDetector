@@ -153,3 +153,17 @@ This independent 72-case screen produces initial voltage steps of about 0.100–
 **Important:** this extension shows that the earlier 0.1–2µs RX-path-settling sensitivity values are only a provisional placeholder. Once the real switch location, output impedance, filter capacitance and amplifier drive are chosen, replace them with a single integrated analog model. Do not add the two model outputs blindly, because node capacitance/resistance may already be represented in the chosen path-settling term.
 
 The model remains based on typical charge-injection values (not maximum limits), and its RC equation ignores switch signal-dependent charge injection, off-state feedthrough, amplifier loop stability, nonlinear clamp recovery and the ADC sampling capacitor's switched loading.
+
+
+## Combined RX timing and switch-injection CI — run 49114007289
+
+GitHub Actions [run 49114007289](https://github.com/Khaledserdani/IslamDetector/actions/runs/49114007289) succeeded:
+- 14 Python unit tests passed.
+- 720 conditional flyback / AFE / ADC timing cases passed.
+- 72 switch charge-injection / RC settling cases passed.
+- First RX pair timing envelope remained 8.645–85.022µs under the provisional AFE assumptions.
+- The separate switch-injection model produced 0–620.909µs to half-LSB across its assumed R/C/charge-stress combinations.
+
+The second range must not simply be added to the first: the eventual AFE topology determines whether any node resistance/capacitance is already represented in the original settling term. It is a warning that the provisional 0.1–2µs RX-path-settling scenario cannot be finalized before the switch location, source impedance and node capacitance are known.
+
+Tested source commit: `4a94fdff277434a3f44c9a504dbe13112572e8b7`. A later hardware-screening documentation-only update does not change the tested model code.
