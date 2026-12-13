@@ -1,7 +1,7 @@
 # ISLAM 2 — Engineering checkpoint
 Date: 2026-12-13
 Branch: `engineering/islam2-tx-spice-ci-validation`
-Latest recorded branch head: `16ec9227fec7c5b90767b4f1dac85fc42f756af4`
+Code revision under test: `16ec9227fec7c5b90767b4f1dac85fc42f756af4`\nCheckpoint commit: `c031d6eaf04bc01eec374e320601838dd14909e7`
 PR: [#45](https://github.com/Khaledserdani/IslamDetector/pull/45) — open, draft, not merged.
 
 ## Work recorded
@@ -19,7 +19,7 @@ PR: [#45](https://github.com/Khaledserdani/IslamDetector/pull/45) — open, draf
 
 A previous extended-window run, before the latest reverse-leakage correction, showed 12/144 unique scenarios reaching the half-LSB baseline criterion, all first reaching it at 200 us. That result is diagnostic only and must not be treated as the corrected model's final result.
 
-The corrected model at head `16ec9227fec7c5b90767b4f1dac85fc42f756af4` has not yet completed its CI validation at the time this checkpoint was written. The following runs were observed:
+The corrected model at code revision `16ec9227fec7c5b90767b4f1dac85fc42f756af4` had not completed validation when this checkpoint was first written. The checkpoint commit `c031d6eaf04bc01eec374e320601838dd14909e7` then triggered a fresh CI set; at the latest check the runs were:
 - Push scientific simulation run `49117941523` — pending.
 - Pull-request scientific simulation run `49117945215` — pending.
 - Portable STM32 safety-core run `49117945226` — in progress.
