@@ -4,15 +4,15 @@
 * with manufacturer models. No MOSFET gate-drive or hardware current-limit latch
 * is represented by this ideal-switch deck.
 *
-* Active analytical coil candidate: 13 turns, 1.30 mm pitch,
-* L=171.42 uH, Rcoil=0.3817 ohm at 20 C, 5 A target.
+* Active analytical coil candidate: 13 turns, 1.50 mm pitch,
+* L=163.53 uH, Rcoil=0.37898 ohm at 20 C, 5 A target.
 * Supply and parasitic values below are explicit placeholders, not measured data.
 
 .param VBAT=12
-.param LCOIL=171.42u
-.param RCOIL=0.3817
+.param LCOIL=163.53u
+.param RCOIL=0.37898
 .param I_TARGET=5
-.param T_PULSE=77.8u
+.param T_PULSE=74.2u
 .param RCLAMP=47
 .param L_LOOP=50n
 .param C_OSS=400p
@@ -51,15 +51,19 @@ D_K K MID DZ41
 .ends TVS_BI_GENERIC
 .model DZ41 D(Is=1n Rs=50m N=1.2 Bv=41 Ibv=1m Cjo=100p Tt=1n)
 
+* Differential coil-voltage monitor is an ideal, high-impedance VCVS used only
+* for measurement. It does not load the power path.
+E_COIL_DIFF COIL_DIFF 0 DRAIN VCOIL 1
+
 * Transient observation. Fixed pulse is only a sweep point near the ideal
 * 5 A crossing; it is NOT a safe current limiter. Hardware comparator latch
 * and HRTIM fault path must be designed and tested separately.
 .tran 20n 150u 0 20n
 .meas tran I_TX_PEAK MAX I(L_TX)
 .meas tran VDS_PEAK MAX V(D_SW)
-.meas tran V_COIL_PEAK MAX V(DRAIN,VCOIL)
-.meas tran V_COIL_MIN MIN V(DRAIN,VCOIL)
-.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) I(L_TX)
+.meas tran V_COIL_PEAK MAX V(COIL_DIFF)
+.meas tran V_COIL_MIN MIN V(COIL_DIFF)
+.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) V(COIL_DIFF) I(L_TX)
 
 .control
 run
