@@ -35,13 +35,15 @@ C_COIL_PAR DRAIN VCOIL {C_COIL}
 
 * Flyback resistor + fast diode branch: conducts from DRAIN back to VCOIL.
 D_FLY DRAIN N_FLY D_FAST
-R_FLY N_FLY VCOIL {RCLAMP}
+V_RCLAMP_SENSE N_FLY N_FLY_SENSE 0
+R_FLY N_FLY_SENSE VCOIL {RCLAMP}
 .model D_FAST D(Is=1n Rs=0.1 N=1.5 Cjo=50p Tt=75n Bv=1200 Ibv=1m)
 
 * Three bidirectional TVS elements in series across the coil.
 * Each generic element approximates VBR=41 V and dynamic resistance=0.457 ohm.
 * This is NOT a vendor SPICE model and does not guarantee voltage sharing.
-X_TVS1 DRAIN TVS_1 TVS_BI_GENERIC
+V_TVS_STACK_SENSE DRAIN TVS_STACK_IN 0
+X_TVS1 TVS_STACK_IN TVS_1 TVS_BI_GENERIC
 X_TVS2 TVS_1 TVS_2 TVS_BI_GENERIC
 X_TVS3 TVS_2 VCOIL TVS_BI_GENERIC
 .subckt TVS_BI_GENERIC A K
@@ -63,6 +65,13 @@ E_COIL_DIFF COIL_DIFF 0 DRAIN VCOIL 1
 .meas tran VDS_PEAK MAX V(D_SW)
 .meas tran V_COIL_PEAK MAX V(COIL_DIFF)
 .meas tran V_COIL_MIN MIN V(COIL_DIFF)
-.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) V(COIL_DIFF) I(L_TX)
+.meas tran E_TVS_STACK INTEG par('abs(V(DRAIN)-V(VCOIL))*abs(I(V_TVS_STACK_SENSE))') FROM=0 TO=150u
+.meas tran P_TVS_STACK_PEAK MAX par('abs(V(DRAIN)-V(VCOIL))*abs(I(V_TVS_STACK_SENSE))')
+.meas tran E_RCLAMP INTEG par('abs(V(N_FLY_SENSE)-V(VCOIL))*abs(I(V_RCLAMP_SENSE))') FROM=0 TO=150u
+.meas tran P_RCLAMP_PEAK MAX par('abs(V(N_FLY_SENSE)-V(VCOIL))*abs(I(V_RCLAMP_SENSE))')
+.meas tran V_TVS1_PEAK MAX par('abs(V(DRAIN)-V(TVS_1))')
+.meas tran V_TVS2_PEAK MAX par('abs(V(TVS_1)-V(TVS_2))')
+.meas tran V_TVS3_PEAK MAX par('abs(V(TVS_2)-V(VCOIL))')
+.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) V(COIL_DIFF) I(L_TX) I(V_TVS_STACK_SENSE) I(V_RCLAMP_SENSE)
 
 .end
