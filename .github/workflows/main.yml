@@ -14,6 +14,19 @@ on:
       - 'build.gradle*'
       - 'settings.gradle*'
       - 'gradle/**'
+  push:
+    branches: [ hardware/rev-a-measurement-design ]
+    paths:
+      - '.github/workflows/main.yml'
+      - '.github/actions/**'
+      - 'tools/**'
+      - 'firmware/rp2040_timing_test/**'
+      - 'firmware/esp32_s3_bridge/**'
+      - 'app/**'
+      - 'pro/**'
+      - 'build.gradle*'
+      - 'settings.gradle*'
+      - 'gradle/**'
   workflow_dispatch:
 
 permissions:
