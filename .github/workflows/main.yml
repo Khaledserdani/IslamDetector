@@ -1,6 +1,6 @@
 name: Validate Islam Detector app and Rev A firmware
 on:
-  # PR synchronization is the single automatic trigger; workflow_dispatch remains available.
+  # Validate both PR updates and direct pushes to the Rev A work branch.
   pull_request:
     branches: [ main ]
     paths:
