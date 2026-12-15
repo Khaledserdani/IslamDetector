@@ -203,7 +203,7 @@ def main() -> None:
             print(
                 f"{row['shunt_nominal_mohm']:.0f}mΩ / 4.5A: "
                 f"trip-high={row['trip_high_a']:.3f}A, "
-                f"max trip-to-gate-off budget before 5A={row['maximum_total_trip_to_current_stop_delay_us']:.3f}µs, "
+                f"max trip-to-gate-off budget before 5A={row['maximum_trip_to_gate_off_delay_us_before_5a']:.3f}µs, "
                 f"shunt drop@5A={row['shunt_drop_at_5a_max_v']:.3f}V, "
                 f"pulse power={row['shunt_peak_power_at_5a_max_w']:.3f}W"
             )
