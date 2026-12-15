@@ -78,10 +78,12 @@ def build_reset_appendix(
 
 
 def insert_reset(deck: str, appendix: str) -> str:
-    marker = "\n.end\n"
-    if deck.count(marker) != 1:
+    lines = deck.splitlines()
+    end_indices = [index for index, line in enumerate(lines) if line.strip().lower() == ".end"]
+    if len(end_indices) != 1:
         raise ValueError("expected exactly one final .end directive")
-    return deck.replace(marker, appendix + marker, 1)
+    lines[end_indices[0]:end_indices[0]] = appendix.strip("\n").splitlines()
+    return "\n".join(lines) + "\n"
 
 
 def evaluate_groups(window_rows: list[dict[str, float]]) -> list[dict[str, float]]:
