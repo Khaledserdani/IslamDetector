@@ -25,3 +25,17 @@ python3 simulation/current_limit/run_tx_protection_spice.py /tmp/islam2-current-
 ```
 
 The second command requires ngspice. CI installs and runs it automatically.
+
+
+## Additional direct COMP1/DAC3 screen — larger low-side shunt
+
+`compare_comp1_large_shunt.py` compares 47/68/82/100mΩ shunts and 4.3–4.6A nominal thresholds using the existing conservative 13.03mV DAC+COMP error budget. It includes shunt tolerance, supply/coil worst-case corners, shunt pulse drop/power, and the maximum threshold-to-current-stop delay before a 5A RL screen is exceeded.
+
+This is a first-order alternative study, not a component selection or hardware proof. The internal COMP1/HRTIM path, DAC accuracy, Kelvin shunt layout, filter delay, gate driver, MOSFET turn-off and bench correlation remain open.
+
+Run locally:
+
+```bash
+python3 simulation/current_limit/compare_comp1_large_shunt.py --self-test
+python3 -m unittest -v simulation/current_limit/test_comp1_large_shunt.py
+```
