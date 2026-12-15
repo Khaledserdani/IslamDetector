@@ -55,7 +55,7 @@ class ActiveResetScreenTests(unittest.TestCase):
             deck, "\nS_AFE_INPUT_RESET AFE_IN RX_BIAS CTRL 0 SW_AFE_RESET"
         ))
         with self.assertRaises(ValueError):
-            insert_reset(".end\n.end\n", "RESET")
+            insert_reset(".end\n.end\n.end\n", "RESET")
 
     def test_group_evaluation_requires_five_samples_and_checks_all_windows(self):
         rows = []
