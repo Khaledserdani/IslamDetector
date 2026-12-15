@@ -168,3 +168,16 @@ RX recovery is the largest unresolved design-model blocker. Next engineering act
 
 ### Status discipline
 As of this checkpoint, physical inventory remains zero; no final schematic, PCB, approved BOM, assembled device or field measurements exist. PR #45, #48 and #49 remain Draft/open/unmerged. The 25% progress figure previously discussed is a rough planning indicator only, not a measured engineering metric; the remaining 75% must not be converted linearly into elapsed time.
+
+
+## 2026-12-15 — Active RX input reset/discharge experiment
+
+- Added `simulation/rx_recovery/run_rx_active_reset_screen.py` and `test_rx_active_reset_screen.py`.
+- Added workflow step **Screen active AFE input reset and discharge against controls** in `.github/workflows/simulation.yml`.
+- Added design note `hardware/ISLAM2_RX_ACTIVE_RESET_SCREEN_2026-12-15_AR.md`.
+- The model adds a controlled shunt from the isolated AFE input node to the 1.65 V bias node after TX-off, then releases it before RX-enable. It deliberately does not short an amplifier output.
+- The screen contains 144 cases: 16 no-reset controls and 128 active-reset variants. RX-switch charge stress stays fixed at multiplier 5 across controls and active reset. Active reset varies 10/100 ohm switch resistance, 0.1/0.5 us release guard, both polarities and 1/5 release-charge stress.
+- It evaluates each of nine candidate start delays for all four analysis windows and the fifth confirmation against the existing half-LSB limit (~0.402832 mV).
+- First run 49632016880 failed in the new screen's Python tests because of a formatter-name typo and a test fixture; it is not accepted as scientific evidence. These were corrected in commit `d3ad76fee091ba5812b2f13738ba09e76009118a`.
+- Validation retry run 49632285102 was queued at checkpoint time; do not report any active-reset performance result until it finishes and its CSV is reviewed.
+- The new topology is only a behavioural candidate. No hardware component, reset circuit, fixed delay or AFE architecture is selected. PR #45 remains Draft/open/unmerged, and production TX remains locked.
