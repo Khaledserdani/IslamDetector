@@ -14,6 +14,7 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 public class AgentTaskToolRunnerTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
+    @Rule public TemporaryFolder outsideTemporary = new TemporaryFolder();
 
     @Test public void writesAndReadsBackMultipleArabicFilesExactly() throws Exception {
         String first="الأول", second="الثاني";
@@ -74,4 +75,43 @@ public class AgentTaskToolRunnerTest {
         try { AgentTaskToolRunner.validate(empty); fail("empty file list must be rejected"); }
         catch(IllegalArgumentException expected) { assertTrue(expected.getMessage().contains("20")); }
     }
+
+    @Test public void rejectsInternalSymlinkAliasBeforeWritingBatch() throws Exception {
+        File protectedFile = new File(temporary.getRoot(), "protected.txt");
+        Files.write(protectedFile.toPath(), "keep".getBytes(StandardCharsets.UTF_8));
+        File link = new File(temporary.getRoot(), "linked.txt");
+        Files.createSymbolicLink(link.toPath(), protectedFile.toPath());
+
+        JSONObject plan = new JSONObject().put("action", "write_and_read_text_files").put("files", new JSONArray()
+            .put(new JSONObject().put("filename", "first.txt").put("content", "يجب ألا يُكتب"))
+            .put(new JSONObject().put("filename", "linked.txt").put("content", "تغيير ممنوع")));
+        try {
+            new AgentTaskToolRunner(temporary.getRoot()).execute(plan);
+            fail("an internal symlink alias must be rejected");
+        } catch (SecurityException expected) {
+            assertTrue(expected.getMessage().contains("الروابط الرمزية"));
+        }
+        assertFalse(new File(temporary.getRoot(), "first.txt").exists());
+        assertEquals("keep", new String(Files.readAllBytes(protectedFile.toPath()), StandardCharsets.UTF_8));
+    }
+
+    @Test public void rejectsDanglingSymlinkBeforeWritingBatch() throws Exception {
+        File outside = outsideTemporary.newFolder("outside-dangling");
+        File missingTarget = new File(outside, "not-created.txt");
+        File link = new File(temporary.getRoot(), "dangling.txt");
+        Files.createSymbolicLink(link.toPath(), missingTarget.toPath());
+
+        JSONObject plan = new JSONObject().put("action", "write_and_read_text_files").put("files", new JSONArray()
+            .put(new JSONObject().put("filename", "first.txt").put("content", "يجب ألا يُكتب"))
+            .put(new JSONObject().put("filename", "dangling.txt").put("content", "تغيير ممنوع")));
+        try {
+            new AgentTaskToolRunner(temporary.getRoot()).execute(plan);
+            fail("a dangling symlink must be rejected");
+        } catch (SecurityException expected) {
+            assertTrue(expected.getMessage().contains("الروابط الرمزية"));
+        }
+        assertFalse(new File(temporary.getRoot(), "first.txt").exists());
+        assertFalse(missingTarget.exists());
+    }
+
 }
