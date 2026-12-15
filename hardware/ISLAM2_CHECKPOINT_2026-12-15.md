@@ -120,3 +120,25 @@ Interpretation:
 2. Confirm the PR #45 RX workflow and Android integration workflow complete; inspect any failures before changing source.
 3. Confirm PR #48 and PR #49 remain green after final CI runs; retain Draft state pending review.
 4. Continue RX reset/discharge architecture and full current-terminated TX + gate-off/flyback modelling; no hardware selection or purchase until the complete timing and SOA budgets close.
+
+
+## Final CI reconciliation — 2026-12-15 19:37 local
+
+- Latest code-validation commit for PR #45: `563f9d8a8523c339d08d96026190020cbd572eeb`. A subsequent checkpoint-only documentation commit is `78f34d5c9f16baabf34e278335aa4ba05b72cfac`; no simulation source changed after the tested code commit.
+- Scientific simulation run 49629006406 completed successfully on the code commit:
+  - 45 ngspice TX clamp sensitivity cases passed harness validation.
+  - 16 COMP1/DAC3 larger-shunt screening rows and self-tests passed.
+  - Behavioural TX current-cutoff sweep stayed ≤5A under its stated assumptions.
+  - This does not qualify the MOSFET/TVS/shunt, analog protection chain or flyback thermal response.
+- Corrected screen output at 4.5A nominal:
+  - 47mΩ: trip-high 4.825A, gate-off budget 2.387µs, 0.237V drop at5A, 1.187W instantaneous power.
+  - 68mΩ: trip-high 4.739A, budget 3.596µs, 0.343V drop, 1.717W.
+  - 82mΩ: trip-high 4.706A, budget 4.073µs, 0.414V drop, 2.071W.
+  - 100mΩ: trip-high 4.677A, budget 4.505µs, 0.505V drop, 2.525W.
+  The gate-off budget is a modelled comparator-crossing-to-MOSFET-gate-off maximum before the RL current ramp reaches5A. It does not model post-turn-off current decay or flyback.
+- PR #48 is green on all three workflows (49628330094, 49628330231, 49628330082). The last workflow built and verified the integrated APK but uploaded no artifact. PR #47 is closed as superseded by #48; no merge was performed.
+- PR #49 strict STM32 host safety CI passed (49628558992), including the new hardware-trip-path readiness gate and unchanged production TX lock.
+- Latest PR #45 RX model run 49629006322 was cancelled during subsequent branch updates. The last fully completed integrated RX model remains run 49309605057 (success as a harness); it reports 0/1296 sustained four-window groups and 0/1296 sustained five-window groups meeting half-LSB readiness. This is still a design failure and remains the largest unresolved technical blocker.
+- PR #45 Android integration run 49629006342 was still in progress at this checkpoint. PR #45, #48, and #49 all remain Draft/open/unmerged except PR #47, which is closed as superseded.
+
+**No physical validation, purchase, final schematic/PCB/BOM, TX unlock or detector readiness is claimed.**
