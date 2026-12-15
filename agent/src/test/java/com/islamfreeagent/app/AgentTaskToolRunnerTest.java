@@ -74,4 +74,24 @@ public class AgentTaskToolRunnerTest {
         try { AgentTaskToolRunner.validate(empty); fail("empty file list must be rejected"); }
         catch(IllegalArgumentException expected) { assertTrue(expected.getMessage().contains("20")); }
     }
+
+    @Test public void rejectsSymlinkTargetOutsideWorkspaceBeforeWritingBatch() throws Exception {
+        File outside = temporary.newFolder("outside");
+        File protectedFile = new File(outside, "protected.txt");
+        Files.write(protectedFile.toPath(), "keep".getBytes(StandardCharsets.UTF_8));
+        File link = new File(temporary.getRoot(), "linked.txt");
+        Files.createSymbolicLink(link.toPath(), protectedFile.toPath());
+
+        JSONObject plan = new JSONObject().put("action", "write_and_read_text_files").put("files", new JSONArray()
+            .put(new JSONObject().put("filename", "first.txt").put("content", "يجب ألا يُكتب"))
+            .put(new JSONObject().put("filename", "linked.txt").put("content", "تغيير ممنوع")));
+        try {
+            new AgentTaskToolRunner(temporary.getRoot()).execute(plan);
+            fail("a symlink resolving outside the workspace must be rejected");
+        } catch (SecurityException expected) {
+            assertTrue(expected.getMessage().contains("خارج مجلد العمل"));
+        }
+        assertFalse(new File(temporary.getRoot(), "first.txt").exists());
+        assertEquals("keep", new String(Files.readAllBytes(protectedFile.toPath()), StandardCharsets.UTF_8));
+    }
 }
