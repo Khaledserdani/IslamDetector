@@ -181,3 +181,10 @@ As of this checkpoint, physical inventory remains zero; no final schematic, PCB,
 - First run 49632016880 failed in the new screen's Python tests because of a formatter-name typo and a test fixture; it is not accepted as scientific evidence. These were corrected in commit `d3ad76fee091ba5812b2f13738ba09e76009118a`.
 - Validation retry run 49632285102 was queued at checkpoint time; do not report any active-reset performance result until it finishes and its CSV is reviewed.
 - The new topology is only a behavioural candidate. No hardware component, reset circuit, fixed delay or AFE architecture is selected. PR #45 remains Draft/open/unmerged, and production TX remains locked.
+
+### Retry reconciliation update
+- Run 49632285102 also failed in the new Python test layer (exact-line terminator fixture and an expected charge-injection amplitude mismatch). This run did not execute the ngspice active-reset matrix.
+- Corrected the terminator check to count exact .end lines (not substring matches) and aligned the polarity test with the 5x release-charge stress case.
+- Latest source/test heads: run_rx_active_reset_screen.py commit 279138aefc4ffa55f56d9188898620b64d5ca24d; test_rx_active_reset_screen.py commit a0250000e55658ee4a7960c6960131022ee52c0c. Current PR head is a0250000e55658ee4a7960c6960131022ee52c0c.
+- Retry workflow 49632587940 (Scientific simulation references, push) was pending/queued when this update was recorded. RX timing workflow 49632587976 was also running, with its pre-existing integrated RX sweep about to start. Re-check latest run state before drawing conclusions.
+- The prior two failed workflow attempts are retained in history; only a green run with the CSV inspected can establish that this screening code completed. Even a green screen is behavioural simulation, not hardware qualification.
