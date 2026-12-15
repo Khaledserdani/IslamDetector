@@ -153,6 +153,19 @@ jobs:
           cat /tmp/islam2-current-limit-lab/tx_protection_spice_results.csv >> "$GITHUB_STEP_SUMMARY"
           cat /tmp/islam2-current-limit-lab/tx_protection_spice_results.csv
 
+      - name: Screen active AFE input reset and discharge against controls
+        working-directory: source
+        run: |
+          set -euo pipefail
+          (cd simulation/rx_recovery && python3 -m unittest -v test_rx_active_reset_screen.py)
+          python3 simulation/rx_recovery/run_rx_active_reset_screen.py \
+            --tx-template hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir \
+            --out /tmp/islam2-rx-active-reset-screen.csv
+          echo "## ISLAM 2 RX active AFE-input reset/discharge screen" >> "$GITHUB_STEP_SUMMARY"
+          echo "144 cases: 16 no-reset controls + 128 active-reset cases. Four analysis windows and fifth confirmation are evaluated independently." >> "$GITHUB_STEP_SUMMARY"
+          echo "All switch values, reset resistances, release charge and capacitances are behavioural sensitivity assumptions only." >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/islam2-rx-active-reset-screen.csv >> "$GITHUB_STEP_SUMMARY"
+
       - name: Record analytical outputs
         working-directory: source
         run: |
