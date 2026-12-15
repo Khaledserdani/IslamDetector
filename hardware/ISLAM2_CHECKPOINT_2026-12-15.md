@@ -86,3 +86,37 @@ Interpretation:
 7. Only after those gates pass: release schematic, qualified parts and BOM; then perform current-limited bench validation and field calibration.
 
 **This checkpoint is an engineering progress record. It does not declare TX or RX closed, authorize hardware operation or purchase, unlock production TX, or authorize merging PR #45.**
+
+
+## Follow-up verification — 2026-12-15 19:36 local
+
+### Unified Android task-executor protection
+- PR #47's persistence and outside-workspace symlink tests were migrated into PR #48, together with additional internal-alias and dangling-symlink tests.
+- PR #48 branch uses `Files.isSymbolicLink` on Android API 26+ and `Os.lstat` on API 24/25, with a limited dangling-link fallback on the older API path.
+- Latest PR #48 head at this checkpoint: `ae09267b84872342de33aa046187cdd4500702be`.
+- All three PR-specific workflows passed:
+  - Run 49628330094 — ISLAM FREE AGENT GitHub integration checks: success (Android test/verification and Python agent tests).
+  - Run 49628330231 — Build and test ISLAM Android modules: success (all app/lab/agent tests, AAR/APK verification).
+  - Run 49628330082 — Build ISLAM FREE AGENT APK: success (Android tests, APK assembly, package/version/DEX verification).
+- No workflow artifact was uploaded; success confirms an APK was built and verified on CI, not that a downloadable release exists or that the APK has been installed on a physical phone.
+- PR #47 was closed as superseded after its test content was carried into PR #48. PR #48 remains Draft/open and unmerged.
+
+### STM32 hardware-trip readiness contract
+- PR #49 adds the independent `tx_hardware_trip_path_ready` input to the portable STM32G474 safety core.
+- The core now latches `PI_FAULT_HW_INTERLOCK` if the trip path is not ready during self-test or TX request, even when no fault is currently active.
+- Host validation passed on run 49628558992 with strict `-std=c99 -Wall -Wextra -Werror -pedantic`; `pi_safety_core: all tests passed` and `production TX lock: passed`.
+- PR #49 is Draft/open/unmerged. It defines a software readiness contract only; DAC3, COMP1, HRTIM register-level drivers and hardware feedback are not yet implemented.
+
+### TX timing terminology and current branch validation
+- The large-shunt screen's time budget is now named `maximum_trip_to_gate_off_delay_us_before_5a`: it is the maximum allowed time from COMP threshold crossing until the MOSFET gate is off, before the first-order RL ramp reaches 5A.
+- The screen explicitly does not model post-gate-off coil-current decay, flyback or commutation. These remain separate engineering tasks.
+- A first re-run after the rename failed because the CSV print statement still referenced the previous column name. The reference and regression test were corrected.
+- Current PR #45 head: `563f9d8a8523c339d08d96026190020cbd572eeb`.
+- Latest scientific simulation workflow run 49629006406 is in progress at the time of this checkpoint. Do not treat the new renamed-column screen as passed until that run completes.
+- PR #45 remains Draft/open/unmerged. The current 45-case open-loop TX sweep remains outside acceptance limits; RX sustained-window readiness remains 0/1296.
+
+## Immediate next gates
+1. Confirm run 49629006406 passes the renamed COMP1 larger-shunt calculation output and the 45-case TX harness.
+2. Confirm the PR #45 RX workflow and Android integration workflow complete; inspect any failures before changing source.
+3. Confirm PR #48 and PR #49 remain green after final CI runs; retain Draft state pending review.
+4. Continue RX reset/discharge architecture and full current-terminated TX + gate-off/flyback modelling; no hardware selection or purchase until the complete timing and SOA budgets close.
