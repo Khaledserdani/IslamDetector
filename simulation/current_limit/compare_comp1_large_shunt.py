@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """First-order screen for a larger shunt used directly with STM32G474 COMP1/DAC3.
 
-This is an analytical comparison only. The 13.03mV threshold-error bound and
-all electrical tolerances are explicit project assumptions, not a released
-part specification, schematic, or hardware qualification.
+DAC3_CH1 is the internal 15MSPS DAC source routed to COMP1_INM. The conservative
+voltage threshold-error budget is derived from DS12288 Rev 6 Table 77
+(DAC TUE ±5 LSB) plus Table 79 (COMP offset magnitude up to 9mV). This is a
+calculation screen, not a released schematic or hardware qualification.
 """
 from __future__ import annotations
 
@@ -18,7 +19,22 @@ V_BAT_MAX_V = 13.2
 L_TOL = 0.10
 R_COIL_TOL = 0.10
 SHUNT_TOL = 0.01
-THRESHOLD_ERROR_V = 13.03e-3
+# DS12288 Rev 6 Table 77: DAC 15MSPS TUE ±5 LSB, CL<=50pF, no RL.
+# RM0440 Rev 9 Table 200: COMP1_INM can select DAC3_CH1.
+# DS12288 Rev 6 Table 79: COMP offset spans -9mV..+3mV; use 9mV magnitude.
+VREF_PLUS_ASSUMED_V = 3.300
+DAC3_TUE_LSB = 5.0
+DAC3_LSB_V = VREF_PLUS_ASSUMED_V / 4096.0
+DAC3_TUE_ERROR_V = DAC3_TUE_LSB * DAC3_LSB_V
+COMP1_OFFSET_ABS_ERROR_V = 9.0e-3
+THRESHOLD_ERROR_V = DAC3_TUE_ERROR_V + COMP1_OFFSET_ABS_ERROR_V
+
+# Pre-arm timing data from DS12288 Rev 6 Table 76/79. These are not added to
+# the current overshoot delay: DAC/COMP are configured and settled before TX.
+DAC3_WAKEUP_MAX_US = 3.5
+DAC3_1LSB_SETTLING_MAX_NS = 87.0
+DAC3_DECREASING_CODE_SPIKE_MAX_LSB = 4.0
+COMP1_STARTUP_MAX_US = 5.0
 CURRENT_LIMIT_A = 5.0
 PULSE_WIDTH_US = 77.8
 PULSE_RATE_HZ = 100.0
@@ -104,6 +120,14 @@ def build_rows() -> list[dict[str, float | str]]:
                 "nominal_trip_setpoint_a": setpoint,
                 "nominal_dac_threshold_mv": threshold_v * 1e3,
                 "assumed_total_threshold_error_mv": THRESHOLD_ERROR_V * 1e3,
+                "dac3_tue_lsb": DAC3_TUE_LSB,
+                "dac3_tue_error_mv": DAC3_TUE_ERROR_V * 1e3,
+                "comp1_offset_abs_bound_mv": COMP1_OFFSET_ABS_ERROR_V * 1e3,
+                "dac3_wakeup_max_us_before_tx_arm": DAC3_WAKEUP_MAX_US,
+                "dac3_settle_to_1lsb_max_ns_vdda_gt_2v7": DAC3_1LSB_SETTLING_MAX_NS,
+                "dac3_code_decrease_spike_max_lsb": DAC3_DECREASING_CODE_SPIKE_MAX_LSB,
+                "comp1_startup_max_us_before_tx_arm": COMP1_STARTUP_MAX_US,
+                "dac_threshold_change_during_tx_allowed": "NO",
                 "shunt_tolerance_percent": SHUNT_TOL * 100.0,
                 "trip_low_a": trip_low,
                 "trip_high_a": trip_high,
