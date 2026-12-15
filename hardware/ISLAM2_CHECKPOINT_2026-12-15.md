@@ -1,0 +1,82 @@
+# ISLAM 2 — Engineering checkpoint 2026-12-15
+
+## Repository state
+- Repository: `Khaledserdani/IslamDetector`
+- Default branch: `main`
+- Active hardware study branch: `engineering/islam2-tx-spice-ci-validation`
+- PR #45: open, Draft, unmerged. It contains a 145-commit engineering branch and is not approved for merge.
+- Latest recorded commit for this checkpoint: `ac10ed6fef172407e91ec7cada2af64f65190b9c`.
+- CI run #49626787631 completed successfully for the analytical simulation workflow, including the newly added direct COMP1/larger-shunt screen. A duplicate workflow run was still in progress at checkpoint time.
+- The run validates source consistency, the 45-case TX sweep, model harnesses and calculation tests. It does not qualify hardware.
+
+## Android / agent integration
+- Unified single-APK architecture remains in `main`: detector app + ISLAM LAB + ISLAM FREE AGENT.
+- PR #47 (task-result persistence and outside-workspace symlink regression tests) passed its Android module tests, APK workflow, Python tests and artifact verification. It remains a Draft PR and has not been merged.
+- PR #48 extends the executor to reject internal, external and dangling symbolic links. Its first CI attempt failed because Robolectric did not detect the dangling link through `Os.lstat`. The implementation was changed to use `Os.readlink` and re-check the target before write and after write. New CI is in progress; do not declare this correction passed until it completes.
+- The task writer remains limited to TXT files in the app workspace; no shell or unrestricted file paths are introduced.
+
+## TX — 1 mm Mono PI candidate
+- Analytical candidate: 13 turns, 1.00 mm conductor, 1.30 mm winding pitch, L≈171.42 µH and R≈0.3817 Ω at 20°C. These are calculated candidates, not measured coil values.
+- The 45-case open-loop clamp sweep still shows unacceptable cases:
+  - Peak current range ≈3.862–5.567 A; all 15 cases at 90 µs exceed 5 A.
+  - Peak switch VDS reaches ≈200.843 V, just beyond the 200 V engineering screen in one case.
+  - Generic TVS energy/power and stage-voltage outputs are stress indicators only, not thermal or repetitive-life qualification.
+- No fixed TX pulse width is approved. A fixed 100 µs pulse exceeds 6.2 A in the first-order RL model.
+- Production TX remains fail-closed / locked by default.
+
+## New direct COMP1 + larger-shunt screen
+A new calculation pipeline was added:
+- `simulation/current_limit/compare_comp1_large_shunt.py`
+- `simulation/current_limit/test_comp1_large_shunt.py`
+- `hardware/ISLAM2_COMP1_HIGH_SHUNT_SCREEN_2026-12-15_AR.md`
+
+It compares 47/68/82/100 mΩ shunts with nominal thresholds of 4.3/4.4/4.5/4.6 A. Assumptions are explicitly provisional:
+- 13.2 V maximum supply (+10%).
+- Coil L minimum = 154.278 µH (−10% from 171.42 µH).
+- Coil R minimum = 0.34353 Ω (−10% from 0.3817 Ω).
+- Shunt tolerance ±1% placeholder.
+- Existing conservative threshold budget = ±13.03 mV (DAC TUE + COMP offset magnitude); actual DAC code/temperature behavior is not measured.
+- Current screen limit = 5 A.
+
+At a 4.5 A nominal setpoint:
+| Shunt | Upper trip-current estimate | Modelled maximum trip-to-current-stop delay before 5 A | Shunt drop at 5 A | Instantaneous shunt power at 5 A |
+|---:|---:|---:|---:|---:|
+| 47 mΩ | 4.825 A | 2.386 µs | 0.237 V | 1.187 W |
+| 68 mΩ | 4.739 A | 3.595 µs | 0.343 V | 1.717 W |
+| 82 mΩ | 4.706 A | 4.073 µs | 0.414 V | 2.071 W |
+| 100 mΩ | 4.677 A | 4.505 µs | 0.505 V | 2.525 W |
+
+Interpretation:
+- The larger shunt improves the current-equivalent error associated with the same voltage-domain DAC+COMP error.
+- It also increases the voltage drop and pulse dissipation.
+- At 68 mΩ / 4.5 A nominal, the first-order RL model allows about 3.595 µs from threshold crossing until current has actually stopped before reaching 5 A. This is a complete-chain budget, not comparator delay alone.
+- The 31 ns COMP→HRTIM analog-fault characterization number does not bound pull-up, driver, MOSFET turn-off or commutation delay.
+- The CI screen passed 16 threshold scenarios and its self-tests. This validates calculations and harness logic only.
+
+**No shunt value, DAC code, current threshold, comparator route, MOSFET, TVS, clamp or purchase is approved.** The direct COMP1 option is reopened for further comparison, not selected.
+
+## RX — main unresolved physical-model blocker
+- Integrated TX-to-RX behavioural ngspice sweep: 144 scenarios, 1,296 diagnostic sample pairs and 6,480 five-window observations.
+- Only 12/144 scenarios produced any single sample within half the ideal 12-bit LSB.
+- Sustained readiness remained 0/1,296 four-analysis-window groups and 0/1,296 five-window groups including user confirmation.
+- Worst sample error remained 9.007 mV even at the 500 µs candidate start in the aggregate sweep; requirement used by the model is approximately 0.403 mV.
+- No fixed RX recovery delay is approved. The present AFE/switch/clamp/buffer are behavioural surrogates, not manufacturer macro-models or physical measurements.
+- ADC1/ADC2 simultaneous trigger, common data register / DMA, HRTIM timing and the actual AFE recovery path remain unimplemented or untested on STM32 silicon.
+
+## Physical state
+- Actual component inventory remains zero.
+- No coil/electronics have been purchased or assembled.
+- No released KiCad schematic, PCB or final BOM exists.
+- No oscilloscope / bench correlation / fault-injection results exist.
+- No validated metal classification, calibrated depth or real subsurface reconstruction is claimed.
+
+## Next engineering gates
+1. Complete and pass PR #48 symlink regression CI; fold the persistence regression tests into the final agent test set before release.
+2. Replace the open-loop TX sweep with a non-ideal current-terminated model including shunt Kelvin path, TCR/ESL, threshold bounds, comparator overdrive response, latch, maximum-on-time cutoff, HRTIM, driver, MOSFET gate and commutation.
+3. Compare 68–100 mΩ COMP1 direct sensing with the external INA310A route using a single consistent worst-case error/timing model.
+4. Evaluate the shunt's pulse-overload rating and actual 100 Hz thermal behavior from a selected manufacturer's datasheet; no part is selected.
+5. Improve RX with a bounded amplifier recovery model and an explicit reset / bias-discharge architecture; require all four analysis windows and the separate fifth confirmation to meet the stability criterion across all accepted scenarios.
+6. Implement STM32G474 peripheral-level ADC/HRTIM/DMA drivers and host/target tests while production TX remains locked.
+7. Only after those gates pass: release schematic, qualified parts and BOM; then perform current-limited bench validation and field calibration.
+
+**This checkpoint is an engineering progress record. It does not declare TX or RX closed, authorize hardware operation or purchase, unlock production TX, or authorize merging PR #45.**
