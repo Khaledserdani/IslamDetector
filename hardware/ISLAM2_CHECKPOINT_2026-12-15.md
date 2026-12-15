@@ -45,7 +45,7 @@ Assumptions are explicitly provisional:
 - Current screen limit = 5 A.
 
 At a 4.5 A nominal setpoint:
-| Shunt | Upper trip-current estimate | Modelled maximum trip-to-current-stop delay before 5 A | Shunt drop at 5 A | Instantaneous shunt power at 5 A |
+| Shunt | Upper trip-current estimate | Modelled maximum threshold-crossing-to-gate-off delay budget before the RL model reaches 5 A | Shunt drop at 5 A | Instantaneous shunt power at 5 A |
 |---:|---:|---:|---:|---:|
 | 47 mΩ | 4.825 A | 2.386 µs | 0.237 V | 1.187 W |
 | 68 mΩ | 4.739 A | 3.595 µs | 0.343 V | 1.717 W |
@@ -55,7 +55,7 @@ At a 4.5 A nominal setpoint:
 Interpretation:
 - The larger shunt improves the current-equivalent error associated with the same voltage-domain DAC+COMP error.
 - It also increases the voltage drop and pulse dissipation.
-- At 68 mΩ / 4.5 A nominal, the first-order RL model allows about 3.595 µs from threshold crossing until current has actually stopped before reaching 5 A. This is a complete-chain budget, not comparator delay alone.
+- At 68 mΩ / 4.5 A nominal, the first-order RL model allows about 3.596 µs from comparator threshold crossing until MOSFET gate-off before the RL ramp reaches 5 A. This is not the time until coil current becomes zero; post-turn-off flyback/current decay and commutation are not modelled by this screen.
 - The 31 ns COMP→HRTIM analog-fault characterization number does not bound pull-up, driver, MOSFET turn-off or commutation delay.
 - The CI screen passed 16 threshold scenarios and its self-tests. This validates calculations and harness logic only.
 
