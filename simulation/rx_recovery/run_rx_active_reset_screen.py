@@ -58,7 +58,7 @@ def build_reset_appendix(
     appendix = "\n".join([
         "",
         "* ---- active AFE-input reset/discharge candidate (behavioural only) ----",
-        f".param R_AFE_RESET_ON={reset_on_oh:.9g}",
+        f".param R_AFE_RESET_ON={reset_on_ohm:.9g}",
         f".param T_AFE_RESET_START={rx.spice_us(t_reset_start)}",
         f".param T_AFE_RESET_RELEASE={rx.spice_us(t_reset_release)}",
         f".param Q_AFE_RESET_RELEASE_A={reset_injection_a:.12g}",
