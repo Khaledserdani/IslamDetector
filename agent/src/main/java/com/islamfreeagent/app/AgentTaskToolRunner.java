@@ -1,5 +1,9 @@
 package com.islamfreeagent.app;
 import android.content.Context;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructStat;
 import android.util.AtomicFile;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -61,6 +65,19 @@ final class AgentTaskToolRunner {
         if(body.indexOf('\0')>=0||body.getBytes(StandardCharsets.UTF_8).length>MAX_CONTENT_BYTES)
             throw new IllegalArgumentException("محتوى الملف يتجاوز الحد المسموح");
     }
+    private static void rejectSymbolicLink(File candidate) {
+        try {
+            StructStat stat = Os.lstat(candidate.getAbsolutePath());
+            if ((stat.st_mode & OsConstants.S_IFMT) == OsConstants.S_IFLNK) {
+                throw new SecurityException("الروابط الرمزية غير مسموحة داخل مساحة العمل");
+            }
+        } catch (ErrnoException error) {
+            if (error.errno != OsConstants.ENOENT) {
+                throw new SecurityException("تعذر التحقق من نوع الملف؛ أُوقف التنفيذ", error);
+            }
+        }
+    }
+
     JSONObject execute(JSONObject plan) throws Exception {
         validate(plan);
         if ("simulate_lab".equals(plan.optString("action", ""))) {
@@ -82,7 +99,11 @@ final class AgentTaskToolRunner {
         File root=workspace.getCanonicalFile();
         List<File> targets=new ArrayList<>(); List<byte[]> backups=new ArrayList<>(); List<Boolean> existed=new ArrayList<>();
         for(int i=0;i<files.length();i++) {
-            File target=new File(root,files.getJSONObject(i).getString("filename")).getCanonicalFile();
+            File lexicalTarget=new File(root,files.getJSONObject(i).getString("filename")).getAbsoluteFile();
+            rejectSymbolicLink(lexicalTarget);
+            File target=lexicalTarget.getCanonicalFile();
+            if(!target.equals(lexicalTarget))
+                throw new SecurityException("المسار يحل إلى هدف مختلف؛ الروابط الرمزية غير مسموحة");
             if(!root.equals(target.getParentFile())) throw new SecurityException("مسار الملف خارج مجلد العمل");
             if(target.exists() && !target.isFile())
                 throw new IllegalArgumentException("المسار موجود لكنه ليس ملفاً عادياً: " + target.getName());
@@ -92,11 +113,18 @@ final class AgentTaskToolRunner {
         try {
             for(int i=0;i<files.length();i++) {
                 JSONObject spec=files.getJSONObject(i); String body=spec.getString("content");
-                File target=targets.get(i); AtomicFile atomic=new AtomicFile(target);
+                File target=targets.get(i);
+                rejectSymbolicLink(target);
+                if(!target.equals(target.getCanonicalFile()))
+                    throw new SecurityException("تغير مسار الهدف أثناء التنفيذ؛ أُوقف التنفيذ");
+                AtomicFile atomic=new AtomicFile(target);
                 FileOutputStream out=atomic.startWrite();
                 try { out.write(body.getBytes(StandardCharsets.UTF_8)); out.getFD().sync(); atomic.finishWrite(out); }
                 catch(Exception error) { atomic.failWrite(out); throw error; }
                 written++;
+                rejectSymbolicLink(target);
+                if(!target.equals(target.getCanonicalFile()))
+                    throw new SecurityException("تغير مسار الهدف بعد الكتابة؛ أُوقف التنفيذ");
                 String readBack=new String(readBytes(target),StandardCharsets.UTF_8);
                 if(!body.equals(readBack)) throw new IllegalStateException("فشل التحقق من الملف: "+target.getName());
                 results.put(new JSONObject().put("filename",target.getName()).put("path",target.getAbsolutePath())
