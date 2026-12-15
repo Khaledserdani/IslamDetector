@@ -88,7 +88,7 @@ def maximum_delay_before_limit_us(
     inductance_h: float,
     total_resistance_ohm: float,
 ) -> float:
-    """Maximum threshold-to-current-stop delay before the RL model hits limit."""
+    """Maximum comparator-crossing-to-gate-off delay budget before the RL model reaches limit."""
     if trip_current_a >= limit_current_a:
         return 0.0
     steady_state_a = voltage_v / total_resistance_ohm
@@ -137,7 +137,7 @@ def build_rows() -> list[dict[str, float | str]]:
                 "shunt_resistance_min_ohm": shunt_min,
                 "shunt_resistance_max_ohm": shunt_max,
                 "total_resistance_min_ohm": total_r_min,
-                "maximum_total_trip_to_current_stop_delay_us": delay_limit,
+                "maximum_trip_to_gate_off_delay_us_before_5a": delay_limit,
                 "shunt_drop_at_5a_max_v": CURRENT_LIMIT_A * shunt_max,
                 "shunt_peak_power_at_5a_max_w": CURRENT_LIMIT_A**2 * shunt_max,
                 "shunt_energy_per_77p8us_pulse_uj": (
@@ -146,7 +146,8 @@ def build_rows() -> list[dict[str, float | str]]:
                 "shunt_average_power_at_100hz_mw": (
                     CURRENT_LIMIT_A**2 * shunt_max * PULSE_WIDTH_US * 1e-6 * PULSE_RATE_HZ * 1e3
                 ),
-                "model_status": "first-order RL screen; assumed tolerances; not hardware qualification",
+                "post_gate_off_current_decay_and_flyback_modelled": "NO",
+                "model_status": "first-order RL ramp to gate-off; assumed tolerances; not hardware qualification",
             }
             for delay in DELAYS_US:
                 current = rl_current_after_delay(
@@ -202,7 +203,7 @@ def main() -> None:
             print(
                 f"{row['shunt_nominal_mohm']:.0f}mΩ / 4.5A: "
                 f"trip-high={row['trip_high_a']:.3f}A, "
-                f"max delay to 5A={row['maximum_total_trip_to_current_stop_delay_us']:.3f}µs, "
+                f"max trip-to-gate-off budget before 5A={row['maximum_total_trip_to_current_stop_delay_us']:.3f}µs, "
                 f"shunt drop@5A={row['shunt_drop_at_5a_max_v']:.3f}V, "
                 f"pulse power={row['shunt_peak_power_at_5a_max_w']:.3f}W"
             )
