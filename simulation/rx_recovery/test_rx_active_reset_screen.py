@@ -3,6 +3,7 @@ import unittest
 import run_integrated_rx_frontend_spice as rx
 from run_rx_active_reset_screen import (
     RESET_RELEASE_CHARGE_C,
+    RESET_RELEASE_STRESS,
     RESET_RELEASE_GUARDS_US,
     RESET_ON_RESISTANCES_OHM,
     build_reset_appendix,
@@ -22,13 +23,14 @@ class ActiveResetScreenTests(unittest.TestCase):
     def test_reset_parameter_sweep_is_explicit(self):
         self.assertEqual(RESET_ON_RESISTANCES_OHM, (10.0, 100.0))
         self.assertEqual(RESET_RELEASE_GUARDS_US, (0.1, 0.5))
+        self.assertEqual(RESET_RELEASE_STRESS, (1.0, 5.0))
         self.assertGreater(RESET_RELEASE_CHARGE_C, 0.0)
 
     def test_reset_releases_before_rx_enable_with_defined_guard(self):
         holdoff = 5.0
         guard = 0.5
         appendix, relative_release = build_reset_appendix(
-            holdoff, 10.0, guard, 1.0
+            holdoff, 10.0, guard, 1.0, 5.0
         )
         self.assertAlmostEqual(relative_release, holdoff - guard, places=8)
         self.assertIn("S_AFE_INPUT_RESET AFE_IN RX_BIAS", appendix)
@@ -36,16 +38,16 @@ class ActiveResetScreenTests(unittest.TestCase):
         self.assertIn(".param R_AFE_RESET_ON=10", appendix)
 
     def test_reset_polarity_and_charge_injection_are_encoded(self):
-        positive, _ = build_reset_appendix(5.0, 100.0, 0.1, 1.0)
-        negative, _ = build_reset_appendix(5.0, 100.0, 0.1, -1.0)
+        positive, _ = build_reset_appendix(5.0, 100.0, 0.1, 1.0, 1.0)
+        negative, _ = build_reset_appendix(5.0, 100.0, 0.1, -1.0, 1.0)
         self.assertIn(".param Q_AFE_RESET_RELEASE_A=0.000125", positive)
         self.assertIn(".param Q_AFE_RESET_RELEASE_A=-0.000125", negative)
 
     def test_short_holdoff_and_invalid_polarity_are_rejected(self):
         with self.assertRaises(ValueError):
-            build_reset_appendix(0.5, 10.0, 0.5, 1.0)
+            build_reset_appendix(0.5, 10.0, 0.5, 1.0, 1.0)
         with self.assertRaises(ValueError):
-            build_reset_appendix(5.0, 10.0, 0.5, 0.0)
+            build_reset_appendix(5.0, 10.0, 0.5, 0.0, 1.0)
 
     def test_insertion_requires_one_final_end_directive(self):
         deck = "V1 a 0 1\n.end\n"
