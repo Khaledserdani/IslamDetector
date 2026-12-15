@@ -114,4 +114,26 @@ public class AgentTaskToolRunnerTest {
         assertFalse(missingTarget.exists());
     }
 
+
+
+    @Test public void rejectsSymlinkTargetOutsideWorkspaceBeforeWritingBatch() throws Exception {
+        File outside = outsideTemporary.newFolder("outside-existing");
+        File protectedFile = new File(outside, "protected.txt");
+        Files.write(protectedFile.toPath(), "keep".getBytes(StandardCharsets.UTF_8));
+        File link = new File(temporary.getRoot(), "linked-outside.txt");
+        Files.createSymbolicLink(link.toPath(), protectedFile.toPath());
+
+        JSONObject plan = new JSONObject().put("action", "write_and_read_text_files").put("files", new JSONArray()
+            .put(new JSONObject().put("filename", "first.txt").put("content", "يجب ألا يُكتب"))
+            .put(new JSONObject().put("filename", "linked-outside.txt").put("content", "تغيير ممنوع")));
+        try {
+            new AgentTaskToolRunner(temporary.getRoot()).execute(plan);
+            fail("a symlink resolving outside the workspace must be rejected");
+        } catch (SecurityException expected) {
+            assertTrue(expected.getMessage().contains("الروابط الرمزية"));
+        }
+        assertFalse(new File(temporary.getRoot(), "first.txt").exists());
+        assertEquals("keep", new String(Files.readAllBytes(protectedFile.toPath()), StandardCharsets.UTF_8));
+    }
+
 }
