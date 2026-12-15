@@ -1,5 +1,6 @@
 package com.islamfreeagent.app;
 import android.content.Context;
+import android.os.Build;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
@@ -12,6 +13,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -66,8 +68,16 @@ final class AgentTaskToolRunner {
             throw new IllegalArgumentException("محتوى الملف يتجاوز الحد المسموح");
     }
     private static void rejectSymbolicLink(File candidate) {
+        // java.nio.file.Files performs a no-follow symbolic-link check on API 26+.
+        // Keep the Os.lstat path for the project's API 24/25 compatibility floor.
+        if (Build.VERSION.SDK_INT >= 26) {
+            if (Files.isSymbolicLink(candidate.toPath())) {
+                throw new SecurityException("الروابط الرمزية غير مسموحة داخل مساحة العمل");
+            }
+            return;
+        }
+
         try {
-            // lstat inspects the directory entry itself, not its resolved target.
             StructStat stat = Os.lstat(candidate.getAbsolutePath());
             if ((stat.st_mode & OsConstants.S_IFMT) == OsConstants.S_IFLNK) {
                 throw new SecurityException("الروابط الرمزية غير مسموحة داخل مساحة العمل");
@@ -79,13 +89,12 @@ final class AgentTaskToolRunner {
             }
         }
 
-        // Fallback for a dangling link when lstat reports ENOENT:
-        // readlink inspects the link entry without requiring its target.
+        // On API 24/25, lstat should identify a dangling link. This fallback is
+        // limited to ENOENT so an ordinary existing file is never passed to readlink.
         try {
             Os.readlink(candidate.getAbsolutePath());
             throw new SecurityException("الروابط الرمزية غير مسموحة داخل مساحة العمل");
         } catch (ErrnoException error) {
-            // No entry means a new file may be created; EINVAL means not a link.
             if (error.errno != OsConstants.ENOENT && error.errno != OsConstants.EINVAL) {
                 throw new SecurityException("تعذر التحقق من نوع الملف؛ أُوقف التنفيذ", error);
             }
