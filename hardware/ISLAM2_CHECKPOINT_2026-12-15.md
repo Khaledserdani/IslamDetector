@@ -142,3 +142,29 @@ Interpretation:
 - PR #45 Android integration run 49629006342 was still in progress at this checkpoint. PR #45, #48, and #49 all remain Draft/open/unmerged except PR #47, which is closed as superseded.
 
 **No physical validation, purchase, final schematic/PCB/BOM, TX unlock or detector readiness is claimed.**
+
+
+## 2026-12-15 — Closure principle and schedule baseline
+
+The project now uses a closure-first execution principle: optimize for a fully assembled, closed, field-tested detector, not an indefinitely experimental prototype. Workstreams may proceed in parallel only where their interfaces and safety assumptions are explicit. No stage is called complete based solely on simulation or CI.
+
+### Planning estimate (not a guarantee)
+- RX recovery architecture and TX protection/turn-off closure: 3–6 weeks.
+- Final schematic, PCB design review and controlled BOM: 2–3 weeks, partly parallel with the first workstream.
+- Parts procurement and physical assembly: 2–6 weeks, dependent on availability and user purchasing/shipping.
+- Bring-up, calibration and field validation: 2–4 weeks.
+- Overall planning window: approximately 3–5 months from 2026-12-15, assuming timely decisions, parts availability and no major redesign. This is a planning range, not a promised delivery date.
+
+### Closure gates (must all pass)
+1. RX: explicit T/R isolation, coil residual decay, clamp discharge and AFE bias reset are separately modelled; four analysis windows plus the fifth confirmation pass across the declared sensitivity matrix. No arbitrary delay-only workaround.
+2. TX: comparator threshold path, independent maximum-on-time, gate-driver/MOSFET turn-off, flyback/commutation and component stress have bounded worst-case margins. Production remains locked until evidence supports release.
+3. Design: complete reviewed KiCad schematic, ERC/DRC-clean PCB, traceable BOM with real purchasable part numbers, thermal/layout review and documented test points.
+4. Build: actual purchased parts and assembled hardware are recorded distinctly from candidate parts; controlled first-power procedure and current-limited bench bring-up.
+5. Validation: measured TX/RX waveforms, dual-ADC timing, repeatability, soil/target trials and regression evidence. Simulation results never substitute for these measurements.
+6. Delivery: one integrated Android APK version paired with the verified firmware/hardware revision and clear installation/update instructions.
+
+### Current critical path
+RX recovery is the largest unresolved design-model blocker. Next engineering action is to split the current lumped RX model into independently observable states: coil differential/residual, T/R switch isolation and charge injection, clamp discharge, AFE input bias reset, and amplifier recovery. Add a controlled reset/discharge path as a candidate architecture and sweep its reset timing/resistance/capacitance without selecting hardware values prematurely. Re-run all 144 scenarios and evaluate the complete four-plus-one window criterion. In parallel, extend TX timing through gate-driver, MOSFET turn-off and flyback/commutation; the existing threshold-to-gate-off budget alone is not a complete TX safety proof.
+
+### Status discipline
+As of this checkpoint, physical inventory remains zero; no final schematic, PCB, approved BOM, assembled device or field measurements exist. PR #45, #48 and #49 remain Draft/open/unmerged. The 25% progress figure previously discussed is a rough planning indicator only, not a measured engineering metric; the remaining 75% must not be converted linearly into elapsed time.
