@@ -188,3 +188,33 @@ As of this checkpoint, physical inventory remains zero; no final schematic, PCB,
 - Latest source/test heads: run_rx_active_reset_screen.py commit 279138aefc4ffa55f56d9188898620b64d5ca24d; test_rx_active_reset_screen.py commit a0250000e55658ee4a7960c6960131022ee52c0c. Current PR head is a0250000e55658ee4a7960c6960131022ee52c0c.
 - Retry workflow 49632587940 (Scientific simulation references, push) was pending/queued when this update was recorded. RX timing workflow 49632587976 was also running, with its pre-existing integrated RX sweep about to start. Re-check latest run state before drawing conclusions.
 - The prior two failed workflow attempts are retained in history; only a green run with the CSV inspected can establish that this screening code completed. Even a green screen is behavioural simulation, not hardware qualification.
+## 2026-12-15 — User-approved resume checkpoint (continue from here)
+
+User instruction: preserve all work and, when the user next says “واصل”, resume from this exact checkpoint without asking them to repeat context.
+
+### Completed in this continuation
+- Added `simulation/rx_recovery/run_rx_active_reset_screen.py`: behavioural active AFE-input reset/discharge sweep with 16 no-reset controls and 128 active-reset variants (144 total). It varies RX switch surrogate, AFE input capacitance, RX holdoff, reset switch resistance (10/100 ohm), reset-release guard (0.1/0.5 us), release charge polarity and release-charge stress (1x/5x); RX-switch charge stress remains fixed at 5x for controls and active-reset cases.
+- Added `simulation/rx_recovery/test_rx_active_reset_screen.py` and CI workflow step `Screen active AFE input reset and discharge against controls` in `.github/workflows/simulation.yml`.
+- Added `hardware/ISLAM2_RX_ACTIVE_RESET_SCREEN_2026-12-15_AR.md` describing candidate topology, matrix, acceptance gates and limitations.
+- Corrected two rounds of Python/test issues: reset resistance formatter variable; exact `.end` directive detection (not `.ends` substring); and release-charge test amplitude aligned with 5x stress.
+- Existing TX analytical workflow steps completed successfully in run 49632587940: 45-case TX transient/sensitivity, COMP1 larger-shunt screen, and behavioural TX current-cutoff sweep. This does not model the complete physical gate-driver/MOSFET turn-off/flyback chain and is not hardware qualification.
+
+### Validation state at pause — MUST RECHECK BEFORE CLAIMING RESULTS
+- Run 49632587940 (`Scientific simulation references`, push) reached step 12 `Screen active AFE input reset and discharge against controls`; it was still `in_progress` when last inspected. Step 13 `Record analytical outputs` was pending. No active-reset CSV or scientific outcome has yet been inspected or accepted.
+- Run 49632587976 (RX timing workflow) was still running when last inspected. Recheck status and logs.
+- Earlier attempts 49632016880 and 49632285102 failed in the new Python test layer and were not scientific active-reset results. They are superseded by the corrected source but remain historical failures.
+- Do not infer the 144-case screen passed merely because earlier workflow steps passed. Fetch latest run jobs/logs, inspect the CSV summary, verify all 144 cases and all 9 candidate starts per case, and separately report four-window and five-window readiness.
+
+### Immediate next actions on resume
+1. Recheck PR #45 head and latest workflow runs for the active-reset commit. Inspect final job conclusion, logs and CSV/step summary.
+2. If the new run fails, fix the specific defect, rerun tests and simulation; do not accept partial results.
+3. If it passes, analyze best/worst active-reset cases against matched controls. Determine whether four automatic windows and fifth confirmation meet the half-LSB requirement (~0.402832 mV) across the required worst-case matrix. Do not approve a fixed delay based on isolated passing cases.
+4. Continue TX model: add explicit gate-driver output/gate-charge and MOSFET turn-off behaviour, clamp/flyback/commutation energy path, and component stress; compare alternatives under the same current-limit threshold assumptions.
+5. Update this checkpoint only with verified evidence. Keep PR #45, #48 and #49 Draft/open/unmerged unless the user explicitly approves merging.
+
+### Safety and project status remain unchanged
+- Physical inventory remains zero; no hardware is claimed to be present or purchased.
+- No final selected reset switch, AFE topology, shunt, TX MOSFET, gate driver, flyback network, final KiCad schematic/PCB/BOM, assembled device, or field measurement is established.
+- RX and TX simulations remain behavioural/analytical screens, not manufacturer-model or physical validation.
+- Production TX remains locked/fail-closed. Do not bypass the hardware interlock or arm TX without verified hardware trip-path readiness.
+- The overall closure-first planning estimate remains 3–5 months from 2026-12-15, conditional and not guaranteed.
