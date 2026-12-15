@@ -3,6 +3,7 @@ import android.content.Context;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
+import android.system.StructStat;
 import android.util.AtomicFile;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -66,18 +67,31 @@ final class AgentTaskToolRunner {
     }
     private static void rejectSymbolicLink(File candidate) {
         try {
-            // readlink inspects the directory entry itself and still succeeds
-            // for a dangling symlink whose destination does not exist.
+            // lstat inspects the directory entry itself, not its resolved target.
+            StructStat stat = Os.lstat(candidate.getAbsolutePath());
+            if ((stat.st_mode & OsConstants.S_IFMT) == OsConstants.S_IFLNK) {
+                throw new SecurityException("الروابط الرمزية غير مسموحة داخل مساحة العمل");
+            }
+            return;
+        } catch (ErrnoException error) {
+            if (error.errno != OsConstants.ENOENT) {
+                throw new SecurityException("تعذر التحقق من نوع الملف؛ أُوقف التنفيذ", error);
+            }
+        }
+
+        // Fallback for a dangling link when lstat reports ENOENT:
+        // readlink inspects the link entry without requiring its target.
+        try {
             Os.readlink(candidate.getAbsolutePath());
             throw new SecurityException("الروابط الرمزية غير مسموحة داخل مساحة العمل");
         } catch (ErrnoException error) {
-            // EINVAL means the path is not a symbolic link; ENOENT means
-            // there is no directory entry yet. Other errors fail closed.
-            if (error.errno != OsConstants.EINVAL && error.errno != OsConstants.ENOENT) {
+            // No entry means a new file may be created; EINVAL means not a link.
+            if (error.errno != OsConstants.ENOENT && error.errno != OsConstants.EINVAL) {
                 throw new SecurityException("تعذر التحقق من نوع الملف؛ أُوقف التنفيذ", error);
             }
         }
     }
+
     JSONObject execute(JSONObject plan) throws Exception {
         validate(plan);
         if ("simulate_lab".equals(plan.optString("action", ""))) {
