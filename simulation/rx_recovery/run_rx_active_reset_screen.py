@@ -19,6 +19,7 @@ RESET_START_AFTER_TX_US = 0.01
 RESET_RELEASE_GUARDS_US = (0.1, 0.5)
 RESET_ON_RESISTANCES_OHM = (10.0, 100.0)
 RESET_RELEASE_CHARGE_C = 0.5e-12
+RESET_RELEASE_STRESS = (1.0, 5.0)
 RESET_RELEASE_PULSE_US = 0.020
 BASELINE_HOLDOFF_US = (5.0, 10.0)
 BASELINE_NODE_CAPS = ("1n", "10n")
@@ -30,15 +31,18 @@ def build_reset_appendix(
     reset_on_ohm: float,
     release_guard_us: float,
     release_polarity: float,
+    release_charge_stress: float,
 ) -> tuple[str, float]:
     """Return reset subcircuit text and its release time relative to RX enable."""
-    values = (holdoff_us, reset_on_ohm, release_guard_us, release_polarity)
+    values = (holdoff_us, reset_on_ohm, release_guard_us, release_polarity, release_charge_stress)
     if not all(map(lambda value: isinstance(value, (int, float)), values)):
         raise TypeError("reset parameters must be numeric")
     if holdoff_us <= 0 or reset_on_ohm <= 0 or release_guard_us <= 0:
         raise ValueError("holdoff, reset resistance and release guard must be positive")
     if release_polarity not in (-1.0, 1.0):
         raise ValueError("release polarity must be -1 or +1")
+    if release_charge_stress <= 0:
+        raise ValueError("release charge stress must be positive")
 
     t_enable = rx.TX_OFF_US + holdoff_us
     t_reset_start = rx.TX_OFF_US + RESET_START_AFTER_TX_US
@@ -48,7 +52,7 @@ def build_reset_appendix(
         raise ValueError("holdoff is too short for reset dwell and release guard")
 
     reset_injection_a = (
-        RESET_RELEASE_CHARGE_C * SCREEN_Q_STRESS * release_polarity
+        RESET_RELEASE_CHARGE_C * release_charge_stress * release_polarity
         / (RESET_RELEASE_PULSE_US * 1e-6)
     )
     appendix = "\n".join([
@@ -123,17 +127,18 @@ def iter_cases():
                 "reset_on_ohm": "",
                 "release_guard": "",
                 "reset_polarity": polarity,
+                "reset_release_charge_stress": "",
             }
 
-    # 128 active-reset cases: two switches, two node caps, two holdoffs,
-    # two reset resistances, two release guards and two injection polarities.
+    # 128 active-reset cases: the above dimensions plus two release-charge stresses.
     for switch_name, switch in rx.SWITCH_CANDIDATES.items():
-        for node_cap, holdoff, reset_on, guard, polarity in itertools.product(
+        for node_cap, holdoff, reset_on, guard, polarity, release_stress in itertools.product(
             BASELINE_NODE_CAPS,
             BASELINE_HOLDOFF_US,
             RESET_ON_RESISTANCES_OHM,
             RESET_RELEASE_GUARDS_US,
             (-1.0, 1.0),
+            RESET_RELEASE_STRESS,
         ):
             yield {
                 "mode": "ACTIVE_RESET",
@@ -144,6 +149,7 @@ def iter_cases():
                 "reset_on_ohm": reset_on,
                 "release_guard": guard,
                 "reset_polarity": polarity,
+                "reset_release_charge_stress": release_stress,
             }
 
 
@@ -171,6 +177,7 @@ def run_screen(tx_template: str) -> tuple[list[dict[str, float | str]], dict[str
                 case["reset_on_ohm"],
                 case["release_guard"],
                 case["reset_polarity"],
+                case["reset_release_charge_stress"],
             )
             deck = insert_reset(deck, appendix)
 
@@ -199,6 +206,7 @@ def run_screen(tx_template: str) -> tuple[list[dict[str, float | str]], dict[str
                 "reset_release_guard_before_rx_enable_us": case["release_guard"],
                 "reset_release_after_tx_off_us": reset_release_after_tx,
                 "reset_release_charge_polarity": case["reset_polarity"],
+                "reset_release_charge_stress_multiplier": case["reset_release_charge_stress"],
                 "rx_switch_charge_stress_multiplier": SCREEN_Q_STRESS,
                 **row,
                 **metrics,
