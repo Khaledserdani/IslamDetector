@@ -38,8 +38,8 @@ class ActiveResetScreenTests(unittest.TestCase):
         self.assertIn(".param R_AFE_RESET_ON=10", appendix)
 
     def test_reset_polarity_and_charge_injection_are_encoded(self):
-        positive, _ = build_reset_appendix(5.0, 100.0, 0.1, 1.0, 1.0)
-        negative, _ = build_reset_appendix(5.0, 100.0, 0.1, -1.0, 1.0)
+        positive, _ = build_reset_appendix(5.0, 100.0, 0.1, 1.0, 5.0)
+        negative, _ = build_reset_appendix(5.0, 100.0, 0.1, -1.0, 5.0)
         self.assertIn(".param Q_AFE_RESET_RELEASE_A=0.000125", positive)
         self.assertIn(".param Q_AFE_RESET_RELEASE_A=-0.000125", negative)
 
