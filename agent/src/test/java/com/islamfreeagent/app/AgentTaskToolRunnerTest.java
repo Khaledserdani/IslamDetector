@@ -14,6 +14,7 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 public class AgentTaskToolRunnerTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
+    @Rule public TemporaryFolder outsideTemporary = new TemporaryFolder();
 
     @Test public void writesAndReadsBackMultipleArabicFilesExactly() throws Exception {
         String first="الأول", second="الثاني";
@@ -76,7 +77,7 @@ public class AgentTaskToolRunnerTest {
     }
 
     @Test public void rejectsSymlinkTargetOutsideWorkspaceBeforeWritingBatch() throws Exception {
-        File outside = temporary.newFolder("outside");
+        File outside = outsideTemporary.newFolder("outside");
         File protectedFile = new File(outside, "protected.txt");
         Files.write(protectedFile.toPath(), "keep".getBytes(StandardCharsets.UTF_8));
         File link = new File(temporary.getRoot(), "linked.txt");
