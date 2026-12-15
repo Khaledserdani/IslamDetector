@@ -58,6 +58,9 @@ class Comp1HighShuntScreenTests(unittest.TestCase):
             self.assertEqual(row["dac3_tue_lsb"], 5.0)
             self.assertEqual(row["dac3_wakeup_max_us_before_tx_arm"], 3.5)
         row = next(r for r in rows if r["shunt_nominal_mohm"] == 68.0 and r["nominal_trip_setpoint_a"] == 4.5)
+        self.assertGreater(row["maximum_trip_to_gate_off_delay_us_before_5a"], 0.0)
+        self.assertLess(row["maximum_trip_to_gate_off_delay_us_before_5a"], 5.0)
+        self.assertEqual(row["post_gate_off_current_decay_and_flyback_modelled"], "NO")
         self.assertLess(row["current_after_2.5us_a"], 5.0)
         self.assertGreater(row["current_after_4us_a"], 5.0)
 
