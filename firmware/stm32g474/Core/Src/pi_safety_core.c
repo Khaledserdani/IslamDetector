@@ -16,7 +16,7 @@ static uint32_t input_faults(const pi_safety_inputs_t *in) {
     if (!in || !in->battery_and_rails_ok) f|=PI_FAULT_POWER;
     if (!in || !in->temperatures_ok) f|=PI_FAULT_TEMPERATURE;
     if (!in || !in->afe_low_gain_monitor_ready || !in->afe_high_gain_disabled) f|=PI_FAULT_AFE_STATE;
-    if (!in || !in->hardware_fault_inactive) f|=PI_FAULT_HW_INTERLOCK;
+    if (!in || !in->hardware_fault_inactive || !in->tx_hardware_trip_path_ready) f|=PI_FAULT_HW_INTERLOCK;
     return f;
 }
 static bool profile_safe(const pi_tx_profile_t *p) {
