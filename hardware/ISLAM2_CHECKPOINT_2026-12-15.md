@@ -30,7 +30,13 @@ A new calculation pipeline was added:
 - `simulation/current_limit/test_comp1_large_shunt.py`
 - `hardware/ISLAM2_COMP1_HIGH_SHUNT_SCREEN_2026-12-15_AR.md`
 
-It compares 47/68/82/100 mΩ shunts with nominal thresholds of 4.3/4.4/4.5/4.6 A. Assumptions are explicitly provisional:
+It compares 47/68/82/100 mΩ shunts with nominal thresholds of 4.3/4.4/4.5/4.6 A. The COMP1 reference path has been checked against official ST documents:
+- RM0440 Rev 9 Table 200 maps COMP1_INM selection 100 to DAC3_CH1.
+- DAC3 is an internal 15MSPS DAC; DS12288 Rev 6 Table 77 gives TUE ±5 LSB (CL≤50pF, no RL), or 4.028320mV at assumed VREF+=3.3V.
+- DS12288 Rev 6 Table 79 gives COMP offset −9mV..+3mV; conservative magnitude 9mV. Combined threshold budget is ±13.028320mV.
+- DS12288 Rev 6 Table 76 gives DAC3 settling to 1LSB max 87ns with VDDA>2.7V and one comparator load, wake-up max 3.5µs under CL≤10pF, and dynamic code spike up to 4 LSB on decreasing code. Table 79 gives COMP startup max 5µs.
+- These DAC/COMP waits are pre-arm requirements. The threshold code must not change while TX is armed or active.
+Assumptions are explicitly provisional:
 - 13.2 V maximum supply (+10%).
 - Coil L minimum = 154.278 µH (−10% from 171.42 µH).
 - Coil R minimum = 0.34353 Ω (−10% from 0.3817 Ω).
