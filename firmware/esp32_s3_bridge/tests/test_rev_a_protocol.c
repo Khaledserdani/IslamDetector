@@ -511,12 +511,16 @@ int main(void) {
           == REV_A_SESSION_ADC_NOT_READY);
     CHECK(session.rejected_measurements_without_adc == 1u);
 
+    /* Sequence ordering is tested with a real ADC identity; ADC_NONE must reject all measurements. */
+    info8860.active_profile_id = 1u;
+    info8860.profile_crc32 = 0x71E6D9DDu;
+
     /* Producer sequence wrap is valid; an exact duplicate is dropped;
        a backward jump means the RP2040 producer restarted and needs fresh
        DEVICE_INFO before any further RAW16 records are accepted. */
     rev_a_session_reset(&session);
     session_frame.type = REV_A_TYPE_DEVICE_INFO;
-    session_frame.value.device_info = info;
+    session_frame.value.device_info = info8860;
     CHECK(rev_a_session_accept_frame(&session, &session_frame, NULL)
           == REV_A_SESSION_DEVICE_INFO_ACCEPTED);
     session_frame.type = REV_A_TYPE_MEASUREMENT;
