@@ -130,3 +130,43 @@ Active input reset produced essentially the same output ranges and readiness cou
 This was a gain-stress screen with each selected gain active throughout the simulated cycle. It did **not** model the intended state-machine sequence in which high gain stays disabled during TX and RX recovery, while a low-gain monitor remains active and high gain is enabled only after a valid recovery-ready decision. Therefore the saturation result is not a rejection of OPA365, nor proof of a real circuit's overload recovery.
 
 Next: extend the model to separate low-gain monitoring from a switched high-gain path, including switch off-capacitance/charge injection, and sweep high-gain enable only after the low-gain recovery criterion. Do not select a fixed firmware delay from these runs. The surrounding coil, clamp, T/R switch and protection remain behavioural assumptions, so no hardware AFE is approved.
+
+
+## Follow-up verification — 2026-12-17
+
+Branch head before this update: 4c62c88dc8665220ea544166e4311426507b1343. PR #45 remains open, Draft and unmerged.
+
+### Matched active-reset comparison
+
+GitHub Actions run 50032989649 completed successfully on code head c699ac13d3a5433c11353cdb9a5f88ab611300da.
+
+- 7/7 active-reset unit tests passed.
+- 144 behavioural ngspice cases: 16 matched no-reset controls and 128 active-input-reset variants.
+- 1,296 grouped observations; all eight reset variants were matched to each of 144 control bases.
+- Under the previous absolute-bias metric, four/five-window ready counts were zero.
+- Matched median baseline-offset reduction rounded to 0.00% at all nine candidate starts. At 500µs: 2.236mV control median and 2.236mV active-reset median.
+- No CSV artifact existed for this historical run; values came from the completed job log.
+
+Decision: the tested 10Ω AFE-input reset candidate did not materially reduce the modeled residual. It is not accepted as the RX closure solution.
+
+### OPA365 low-to-high gain screen — first pass
+
+GitHub Actions run 50033131211 completed successfully on head 4c62c88dc8665220ea544166e4311426507b1343.
+
+- TI official OPA365 library downloaded and SHA-256 checked in CI.
+- 5/5 gain-sequence unit tests passed.
+- 40 ngspice cases completed: gains 5/10, candidate enable times 10–500µs, two RX switch surrogates, both charge polarities.
+- Under the previous absolute-1.65V metric all four/five-window counts were zero. At 500µs the low-gain output offset was 1.067–1.376mV for gain 5; for gain 10 it was 1.075mV with TS5A3166-Q1 and 0.375mV with TMUX1101.
+- These are baseline offsets, not stable READY evidence. The first screen forced a high-gain transition at each candidate time for characterization; it did not implement a firmware READY interlock.
+
+### Correction to acceptance definition
+
+A detector target response may remain non-zero relative to 1.65V. Returning every sample to 1.65V within half an LSB was the wrong readiness metric. The revised criterion measures drift from the first sample across four analysis windows and the fifth confirmation, while reporting absolute baseline offset separately. It adds a provisional 0.10–3.20V output-headroom guard.
+
+The 100mV guard is a model-screen assumption, not a component specification. The model still lacks the real coil waveform, physical protection circuit, board parasitics, target response, analogue noise and measured ADC channels. Corrected simulations must not set firmware timing or qualify a component by themselves.
+
+### CI data retention
+
+The updated RX, active-reset and OPA365 workflows upload raw CSV results as 14-day GitHub Actions artifacts, making new comparisons inspectable beyond summary logs.
+
+Physical inventory remains zero. Production TX stays locked. No component, gain, delay, reset topology, schematic, PCB or BOM is approved.

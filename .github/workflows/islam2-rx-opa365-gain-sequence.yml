@@ -78,13 +78,21 @@ jobs:
           from pathlib import Path
 
           rows = list(csv.DictReader(Path(sys.argv[1]).open()))
-          expected = 2 * 5 * 2 * 2
+          expected = 2 * 6 * 2 * 2
           if len(rows) != expected:
               raise SystemExit(f"expected {expected} gain-sequence rows, got {len(rows)}")
           delays = {float(row["gain_enable_delay_after_rx_enable_us"]) for row in rows}
           gains = {float(row["gain_after_enable"]) for row in rows}
-          if delays != {10.0, 50.0, 100.0, 200.0, 500.0} or gains != {5.0, 10.0}:
+          if delays != {50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0} or gains != {5.0, 10.0}:
               raise SystemExit(f"unexpected sweep dimensions: gains={gains}, delays={delays}")
           print(f"Validated {len(rows)} rows; gains={sorted(gains)}, enable delays={sorted(delays)}")
           print("No gain, timing or AFE hardware setting is approved by this sensitivity screen.")
           PY
+
+      - name: Upload OPA365 gain-sequence CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: islam2-opa365-gain-sequence
+          path: ${{ runner.temp }}/islam2-opa365-gain-sequence.csv
+          if-no-files-found: error
+          retention-days: 14

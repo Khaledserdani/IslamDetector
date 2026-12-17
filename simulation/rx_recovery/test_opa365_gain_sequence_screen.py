@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run_opa365_gain_sequence_screen import (
     GAINS,
+    GAIN_ENABLE_DELAYS_US,
     attach_sequenced_opa365_frontend,
 )
 
@@ -30,6 +31,7 @@ class OPA365GainSequenceTests(unittest.TestCase):
 
     def test_gain_choices_are_explicit(self):
         self.assertEqual(GAINS, (5.0, 10.0))
+        self.assertEqual(GAIN_ENABLE_DELAYS_US, (50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0))
 
     def test_unity_gain_feedback_is_kept_until_switch_event(self):
         result, enabled = attach_sequenced_opa365_frontend(
@@ -40,6 +42,7 @@ class OPA365GainSequenceTests(unittest.TestCase):
         self.assertIn("V_GAIN_CTRL GAIN_CTRL 0 PULSE(0 5 100.000000000u", result)
         self.assertIn("S_OPA365_GAIN AFE_INV GAIN_BIAS GAIN_CTRL 0 SW_OPA365_GAIN", result)
         self.assertIn("I_OPA365_GAIN_CHARGE", result)
+        self.assertIn(".meas tran AFE_LOW_GAIN_PREVIOUS FIND V(AFE_BW) AT=99.000000000u", result)
         self.assertIn(".meas tran AFE_LOW_GAIN_PRE_ENABLE", result)
         self.assertIn("X_OPA365 AFE_IN AFE_INV OPA365_VCC 0 AFE_BW OPA365", result)
 

@@ -20,12 +20,14 @@ import run_integrated_rx_frontend_spice as rx
 import run_rx_active_reset_screen as active_reset
 
 GAINS = (5.0, 10.0)
-GAIN_ENABLE_DELAYS_US = (10.0, 50.0, 100.0, 200.0, 500.0)
+GAIN_ENABLE_DELAYS_US = (50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0)
 NODE_CAP = "10n"
 HOLDOFF_US = 10.0
 RX_CHARGE_STRESS = 5.0
 POST_ENABLE_SETTLE_US = 0.5
 LOW_GAIN_PRE_ENABLE_GUARD_US = 0.1
+LOW_GAIN_PREVIOUS_SAMPLE_GAP_US = 1.0
+MAX_SIMULATION_US = 2300.0
 GAIN_R_TO_BIAS_OHM = 100_000.0
 GAIN_SWITCH_CHARGE_STRESS = 5.0
 
@@ -77,6 +79,7 @@ def attach_sequenced_opa365_frontend(
     q_current = q_injected / (20.0e-9)
     t_enable = rx.spice_us(gain_enable_time_us)
     t_pre = rx.spice_us(gain_enable_time_us - LOW_GAIN_PRE_ENABLE_GUARD_US)
+    t_previous = rx.spice_us(gain_enable_time_us - LOW_GAIN_PREVIOUS_SAMPLE_GAP_US)
     model = str(model_path.resolve()).replace("\\", "/").replace('"', "")
     block = "\n".join((
         "* ---- TI OPA365 sequenced gain: unity monitor first, gain switch second ----",
@@ -91,6 +94,7 @@ def attach_sequenced_opa365_frontend(
         f"C_OPA365_GAIN_ON AFE_INV GAIN_BIAS {switch['c_on']}",
         f"I_OPA365_GAIN_CHARGE RX_BIAS AFE_INV PULSE(0 {q_current:.12g} {t_enable} 1n 1n 20n 1m)",
         "X_OPA365 AFE_IN AFE_INV OPA365_VCC 0 AFE_BW OPA365",
+        f".meas tran AFE_LOW_GAIN_PREVIOUS FIND V(AFE_BW) AT={t_previous}",
         f".meas tran AFE_LOW_GAIN_PRE_ENABLE FIND V(AFE_BW) AT={t_pre}",
         "* Gain-switch charge and off/on capacitance are explicit behavioural surrogates.",
         "* ---- end TI OPA365 sequenced gain ----",
@@ -124,7 +128,10 @@ def run_screen(tx_template: str, model_path: Path):
                 deck, model_path, gain, switch, gain_enable_absolute_us, polarity
             )
             # Refine the maximum timestep for the 50MHz macro-model.
-            deck = replace_exactly_once(deck, ".tran 10n 650u 0 10n", ".tran 5n 650u 0 5n")
+            deck = replace_exactly_once(
+                deck, ".tran 10n 650u 0 10n",
+                f".tran 5n {MAX_SIMULATION_US:g}u 0 5n",
+            )
 
             diagnostic_rows, window_rows, metrics = rx.run_case(deck, diagnostics, windows)
             groups = active_reset.evaluate_groups(window_rows)
@@ -132,7 +139,10 @@ def run_screen(tx_template: str, model_path: Path):
                 raise AssertionError(f"expected one scored five-window group, got {len(groups)}")
             group = groups[0]
             pre_enable_v = metrics["afe_low_gain_pre_enable_v"]
+            previous_v = metrics["afe_low_gain_previous_v"]
             pre_enable_error_mv = (pre_enable_v - rx.BIAS_V) * 1000.0
+            low_gain_change_mv = (pre_enable_v - previous_v) * 1000.0
+            low_gain_stable = abs(low_gain_change_mv) <= rx.HALF_LSB_V * 1000.0
             output_rows.append({
                 "case_index": case_index,
                 "gain_after_enable": gain,
@@ -144,8 +154,10 @@ def run_screen(tx_template: str, model_path: Path):
                 "gain_switch_charge_stress_multiplier": GAIN_SWITCH_CHARGE_STRESS,
                 "charge_injection_polarity": polarity,
                 "low_gain_monitor_voltage_before_enable_v": pre_enable_v,
-                "low_gain_monitor_error_before_enable_mv": pre_enable_error_mv,
-                "low_gain_monitor_within_half_lsb_before_enable": (
+                "low_gain_output_offset_from_bias_before_enable_mv": pre_enable_error_mv,
+                "low_gain_monitor_change_over_0_9us_before_enable_mv": low_gain_change_mv,
+                "low_gain_monitor_stable_before_enable": 1.0 if low_gain_stable else 0.0,
+                "low_gain_baseline_within_half_lsb_before_enable": (
                     1.0 if abs(pre_enable_error_mv) <= rx.HALF_LSB_V * 1000.0 else 0.0
                 ),
                 **group,
@@ -159,9 +171,10 @@ def run_screen(tx_template: str, model_path: Path):
             print(
                 f"gain-sequence case {case_index}/{total_cases}: gain={gain:g}, "
                 f"enable={enable_delay:g}us, switch={switch_name}, "
-                f"polarity={polarity:+g}, low-gain-pre={pre_enable_error_mv:.6f}mV, "
-                f"four={int(group['four_analysis_windows_ready'])}, "
-                f"five={int(group['five_windows_including_confirmation_ready'])}",
+                f"polarity={polarity:+g}, low-gain-offset={pre_enable_error_mv:.6f}mV, "
+                f"low-gain-change={low_gain_change_mv:.6f}mV, "
+                f"four-ready={int(group['four_analysis_windows_ready'])}, "
+                f"five-ready={int(group['five_windows_including_confirmation_ready'])}",
                 flush=True,
             )
     finally:
@@ -180,18 +193,30 @@ def run_screen(tx_template: str, model_path: Path):
             ]
             summary[(gain, enable_delay)] = {
                 "cases": len(subset),
-                "low_gain_pre_ready": sum(
-                    int(row["low_gain_monitor_within_half_lsb_before_enable"])
+                "low_gain_monitor_stable": sum(
+                    int(row["low_gain_monitor_stable_before_enable"])
+                    for row in subset
+                ),
+                "low_gain_baseline_close_to_bias": sum(
+                    int(row["low_gain_baseline_within_half_lsb_before_enable"])
                     for row in subset
                 ),
                 "four_ready": sum(int(row["four_analysis_windows_ready"]) for row in subset),
                 "five_ready": sum(int(row["five_windows_including_confirmation_ready"]) for row in subset),
-                "worst_low_gain_error_mv": max(
-                    abs(float(row["low_gain_monitor_error_before_enable_mv"]))
+                "worst_low_gain_offset_mv": max(
+                    abs(float(row["low_gain_output_offset_from_bias_before_enable_mv"]))
                     for row in subset
                 ),
-                "worst_high_gain_error_mv": max(
+                "worst_low_gain_change_mv": max(
+                    abs(float(row["low_gain_monitor_change_over_0_9us_before_enable_mv"]))
+                    for row in subset
+                ),
+                "worst_high_gain_baseline_offset_mv": max(
                     float(row["five_window_worst_abs_error_mv"])
+                    for row in subset
+                ),
+                "worst_high_gain_drift_mv": max(
+                    float(row["five_window_max_drift_from_first_mv"])
                     for row in subset
                 ),
             }
@@ -218,12 +243,17 @@ def main() -> None:
     for (gain, delay), item in summary.items():
         print(
             f"gain={gain:g}, enable={delay:g}us: cases={item['cases']}, "
-            f"low-gain-pre-ready={item['low_gain_pre_ready']}, "
+            f"low-gain-stable={item['low_gain_monitor_stable']}/4, "
+            f"low-gain-baseline-close={item['low_gain_baseline_close_to_bias']}/4, "
             f"four-ready={item['four_ready']}, five-ready={item['five_ready']}, "
-            f"worst-low-gain-error={item['worst_low_gain_error_mv']:.6f}mV, "
-            f"worst-high-gain-error={item['worst_high_gain_error_mv']:.6f}mV"
+            f"worst-low-gain-change={item['worst_low_gain_change_mv']:.6f}mV, "
+            f"worst-low-gain-offset={item['worst_low_gain_offset_mv']:.6f}mV, "
+            f"worst-high-gain-drift={item['worst_high_gain_drift_mv']:.6f}mV, "
+            f"worst-high-gain-baseline-offset={item['worst_high_gain_baseline_offset_mv']:.6f}mV"
         )
     print(f"CSV: {args.out}")
+    print("NOTE: low-gain stability is a two-point drift screen, not a validated firmware READY condition.")
+    print("NOTE: high-gain transitions are characterization probes, not authorization to arm the high-gain path.")
     print("NOTE: candidate gains, enable delays, resistors and switch models are screening assumptions only.")
 
 

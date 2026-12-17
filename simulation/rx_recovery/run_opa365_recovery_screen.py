@@ -101,6 +101,7 @@ def run_screen(tx_template: str, model_path: Path):
         (gain, mode): {
             "groups": 0, "four_ready": 0, "five_ready": 0,
             "worst_four_mv": 0.0, "worst_five_mv": 0.0,
+            "worst_four_drift_mv": 0.0, "worst_five_drift_mv": 0.0,
             "output_min_v": float("inf"), "output_max_v": float("-inf"),
         }
         for gain in GAINS for mode in ("NO_RESET", "ACTIVE_INPUT_RESET")
@@ -135,6 +136,8 @@ def run_screen(tx_template: str, model_path: Path):
             summary["worst_five_mv"],
             *(float(g["five_window_worst_abs_error_mv"]) for g in groups),
         )
+        summary["worst_four_drift_mv"] = max(summary["worst_four_drift_mv"], *(float(g["four_window_max_drift_from_first_mv"]) for g in groups))
+        summary["worst_five_drift_mv"] = max(summary["worst_five_drift_mv"], *(float(g["five_window_max_drift_from_first_mv"]) for g in groups))
         summary["output_min_v"] = min(summary["output_min_v"], metrics["rx_afe_bw_min_v"])
         summary["output_max_v"] = max(summary["output_max_v"], metrics["rx_afe_bw_max_v"])
 
@@ -193,8 +196,10 @@ def main() -> None:
         print(
             f"gain={gain:g} mode={mode}: groups={item['groups']}, "
             f"four-ready={item['four_ready']}, five-ready={item['five_ready']}, "
-            f"worst-four-error={item['worst_four_mv']:.6f}mV, "
-            f"worst-five-error={item['worst_five_mv']:.6f}mV, "
+            f"worst-four-baseline-offset={item['worst_four_mv']:.6f}mV, "
+            f"worst-five-baseline-offset={item['worst_five_mv']:.6f}mV, "
+            f"worst-four-drift={item['worst_four_drift_mv']:.6f}mV, "
+            f"worst-five-drift={item['worst_five_drift_mv']:.6f}mV, "
             f"output-range={item['output_min_v']:.6f}..{item['output_max_v']:.6f}V"
         )
     print(f"CSV: {args.out}")

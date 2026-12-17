@@ -57,23 +57,70 @@ class ActiveResetScreenTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             insert_reset(".end\n.end\n.end\n", "RESET")
 
-    def test_group_evaluation_requires_five_samples_and_checks_all_windows(self):
+    def test_stable_nonzero_target_response_passes(self):
+        rows = []
+        for index in range(1, rx.TOTAL_WINDOW_COUNT + 1):
+            rows.append({
+                "candidate_start_delay_us": 3.0,
+                "window_index": float(index),
+                "within_half_lsb": 0.0,
+                "adc1_voltage_v": 2.1000 + (index - 1) * 0.00005,
+                "adc2_voltage_v": 2.2000 - (index - 1) * 0.00005,
+                "adc1_baseline_error_mv": 450.0 + (index - 1) * 0.05,
+                "adc2_baseline_error_mv": 550.0 - (index - 1) * 0.05,
+            })
+        result = evaluate_groups(rows)[0]
+        self.assertEqual(result["four_analysis_windows_ready"], 1.0)
+        self.assertEqual(result["five_windows_including_confirmation_ready"], 1.0)
+        self.assertGreater(result["five_window_worst_abs_error_mv"], 400.0)
+
+    def test_fifth_confirmation_drift_fails_only_fifth_gate(self):
+        rows = []
+        for index in range(1, rx.TOTAL_WINDOW_COUNT + 1):
+            rows.append({
+                "candidate_start_delay_us": 3.0,
+                "window_index": float(index),
+                "within_half_lsb": 0.0,
+                "adc1_voltage_v": 2.1000,
+                "adc2_voltage_v": 2.2000,
+                "adc1_baseline_error_mv": 450.0,
+                "adc2_baseline_error_mv": 550.0,
+            })
+        rows[-1]["adc1_voltage_v"] += 0.001
+        result = evaluate_groups(rows)[0]
+        self.assertEqual(result["four_analysis_windows_ready"], 1.0)
+        self.assertEqual(result["five_windows_including_confirmation_ready"], 0.0)
+
+    def test_near_rail_stable_group_is_not_ready(self):
+        rows = []
+        for index in range(1, rx.TOTAL_WINDOW_COUNT + 1):
+            rows.append({
+                "candidate_start_delay_us": 3.0,
+                "window_index": float(index),
+                "within_half_lsb": 0.0,
+                "adc1_voltage_v": 3.25,
+                "adc2_voltage_v": 3.24,
+                "adc1_baseline_error_mv": 1600.0,
+                "adc2_baseline_error_mv": 1590.0,
+            })
+        result = evaluate_groups(rows)[0]
+        self.assertEqual(result["four_analysis_windows_stable"], 1.0)
+        self.assertEqual(result["four_analysis_windows_headroom_ok"], 0.0)
+        self.assertEqual(result["four_analysis_windows_ready"], 0.0)
+
+    def test_incomplete_group_is_rejected(self):
         rows = []
         for index in range(1, rx.TOTAL_WINDOW_COUNT + 1):
             rows.append({
                 "candidate_start_delay_us": 3.0,
                 "window_index": float(index),
                 "within_half_lsb": 1.0,
-                "adc1_baseline_error_mv": 0.1,
-                "adc2_baseline_error_mv": 0.2,
+                "adc1_voltage_v": 1.6500,
+                "adc2_voltage_v": 1.6500,
+                "adc1_baseline_error_mv": 0.0,
+                "adc2_baseline_error_mv": 0.0,
             })
-        result = evaluate_groups(rows)[0]
-        self.assertEqual(result["four_analysis_windows_ready"], 1.0)
-        self.assertEqual(result["five_windows_including_confirmation_ready"], 1.0)
-        rows[-1]["within_half_lsb"] = 0.0
-        result = evaluate_groups(rows)[0]
-        self.assertEqual(result["four_analysis_windows_ready"], 1.0)
-        self.assertEqual(result["five_windows_including_confirmation_ready"], 0.0)
+        self.assertEqual(evaluate_groups(rows)[0]["five_windows_including_confirmation_ready"], 1.0)
         with self.assertRaises(AssertionError):
             evaluate_groups(rows[:-1])
 

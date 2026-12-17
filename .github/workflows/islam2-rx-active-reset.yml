@@ -73,7 +73,7 @@ jobs:
           if len(controls) != 16 or len(active) != 128:
               raise SystemExit(f"expected 16 controls and 128 active-reset cases, got {len(controls)} and {len(active)}")
 
-          totals = defaultdict(lambda: {"four": 0, "five": 0, "groups": 0, "worst4": 0.0, "worst5": 0.0})
+          totals = defaultdict(lambda: {"four": 0, "five": 0, "groups": 0, "worst4": 0.0, "worst5": 0.0, "worst5_drift": 0.0})
           for row in rows:
               item = totals[row["mode"]]
               item["groups"] += 1
@@ -81,13 +81,14 @@ jobs:
               item["five"] += int(float(row["five_windows_including_confirmation_ready"]) > 0.5)
               item["worst4"] = max(item["worst4"], float(row["four_window_worst_abs_error_mv"]))
               item["worst5"] = max(item["worst5"], float(row["five_window_worst_abs_error_mv"]))
+              item["worst5_drift"] = max(item["worst5_drift"], float(row["five_window_max_drift_from_first_mv"]))
 
           from statistics import median
 
           print("## RX active-reset comparison (behavioural model only)")
           for mode in ("NO_RESET_CONTROL", "ACTIVE_RESET"):
               item = totals[mode]
-              print(f"{mode}: groups={item['groups']}, four-window-ready={item['four']}, five-window-ready={item['five']}, worst-four-error={item['worst4']:.6f}mV, worst-five-error={item['worst5']:.6f}mV")
+              print(f"{mode}: groups={item['groups']}, four-window-ready={item['four']}, five-window-ready={item['five']}, worst-four-baseline-offset={item['worst4']:.6f}mV, worst-five-baseline-offset={item['worst5']:.6f}mV, worst-five-window-drift={item['worst5_drift']:.6f}mV")
 
           # Compare active-reset variants to the exact no-reset base case that
           # matches switch, node capacitance, holdoff, switch-charge polarity,
@@ -103,7 +104,7 @@ jobs:
           active_errors = defaultdict(list)
           for row in rows:
               key = tuple(row[field] for field in base_fields)
-              error = float(row["five_window_worst_abs_error_mv"])
+              error = float(row["five_window_max_drift_from_first_mv"])
               if row["mode"] == "NO_RESET_CONTROL":
                   control_errors[key] = error
               else:
@@ -130,8 +131,8 @@ jobs:
               active_med = median(item["active"])
               reduction_med = median(item["reductions"]) if item["reductions"] else 0.0
               print(
-                  f"start={delay:g}us: control median={control_med:.6f}mV, "
-                  f"active-reset median={active_med:.6f}mV, "
+                  f"start={delay:g}us: control median drift={control_med:.6f}mV, "
+                  f"active-reset median drift={active_med:.6f}mV, "
                   f"median reduction={reduction_med:.2f}%, "
                   f"control worst={max(item['control']):.6f}mV, "
                   f"active median worst={max(item['active']):.6f}mV"
@@ -139,3 +140,11 @@ jobs:
 
           print("Acceptance remains open: compare matched controls and active-reset cases; do not infer hardware qualification or a fixed firmware delay.")
           PY
+
+      - name: Upload active-reset comparison CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: islam2-rx-active-reset
+          path: /tmp/islam2-rx-active-reset.csv
+          if-no-files-found: error
+          retention-days: 14

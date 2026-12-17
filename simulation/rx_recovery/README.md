@@ -366,3 +366,19 @@ Thus the earlier isolated crossing at 200µs is **not** a usable RX-ready condit
 - The sweep covers only the stated nine start points and does not prove no later stable interval exists. A later start must still pass four and five consecutive windows before any firmware timing choice can be made.
 - No physical hardware is in inventory; no bench measurement, STM32 dual-mode/DMA test, schematic/PCB/BOM or field detection test has been completed.
 - Production TX remains locked. PR #45 remains draft and unmerged.
+
+
+## Corrected four/five-window acceptance definition — 2026-12-17
+
+**Important correction:** earlier integrated screens counted a window as ready only when its absolute ADC value returned to 1.65V within half an ideal LSB. That tests baseline restoration, not signal stability, and can incorrectly reject a valid non-zero target response. Those historical counts remain recorded above but are not the revised acceptance definition.
+
+The revised evaluator keeps two measures separate:
+
+1. **Baseline offset:** absolute distance from the 1.65V bias. Diagnostic only; a real target response may remain non-zero.
+2. **Window stability:** each of the four automatic ADC1/ADC2 pairs must remain within 0.402832mV of the first pair. The fifth confirmation pair must meet the same drift condition.
+
+A group is additionally rejected if any sampled channel falls outside the provisional 0.10–3.20V output-headroom band. This 100mV margin is a model assumption, not a TI or ST datasheet limit, and must be reviewed against the eventual amplifier, ADC range and measured board.
+
+The first sample is the group reference. The model does not assume a target response must decay to the bias. ADC1/ADC2 still share one ideal buffered source, so channel matching and noise are not qualified. Regression tests cover a stable non-zero 2.1V/2.2V response, fifth-window-only drift, and near-rail rejection.
+
+Earlier zero-ready results under the absolute 1.65V metric remain historical baseline-restoration observations; they do not determine the new drift criterion. No fixed firmware delay is approved until the revised model, vendor AFE model, physical waveforms and ADC acquisition tests are reconciled.

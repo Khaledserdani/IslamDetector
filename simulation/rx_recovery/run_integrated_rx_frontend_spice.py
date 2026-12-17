@@ -38,6 +38,8 @@ WINDOW_SEQUENCE_SPAN_US = (TOTAL_WINDOW_COUNT - 1) * ADC_PAIR_PERIOD_US + ADC_SA
 VREF_V = 3.3
 BIAS_V = 1.65
 HALF_LSB_V = VREF_V / (2 ** 13)
+# Provisional model-only headroom margin; not a datasheet limit.
+AFE_OUTPUT_RAIL_GUARD_V = 0.10
 SAMPLE_DELAYS_US = (0.5, 3.0, 6.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0)
 HOLDOFF_US = (0.0, 2.0, 5.0, 10.0)
 NODE_CAPS = ("100p", "1n", "10n")
@@ -337,10 +339,9 @@ def run_case(
         # Optional gain-sequencing measurements are emitted only by
         # specialised AFE screens; keep the general RX runner compatible.
         optional_measurements = {}
-        if re.search(r"^\s*afe_low_gain_pre_enable\s*=", log, re.IGNORECASE | re.MULTILINE):
-            optional_measurements["afe_low_gain_pre_enable_v"] = parse_measure(
-                log, "afe_low_gain_pre_enable"
-            )
+        for measure_name in ("afe_low_gain_pre_enable", "afe_low_gain_previous"):
+            if re.search(rf"^\s*{re.escape(measure_name)}\s*=", log, re.IGNORECASE | re.MULTILINE):
+                optional_measurements[f"{measure_name}_v"] = parse_measure(log, measure_name)
 
         metrics = {
             **optional_measurements,

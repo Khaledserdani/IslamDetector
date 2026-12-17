@@ -89,3 +89,11 @@ jobs:
           print(f"Validated {len(rows)} rows: gains={sorted(gains)}, modes={sorted(modes)}")
           print("Readiness counts are diagnostic only; this workflow does not approve a hardware delay or amplifier selection.")
           PY
+
+      - name: Upload OPA365 integrated RX CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: islam2-opa365-integrated-rx
+          path: ${{ runner.temp }}/islam2-opa365-integrated-rx.csv
+          if-no-files-found: error
+          retention-days: 14

@@ -196,6 +196,8 @@ jobs:
           if len(window_groups) != 1296:
               raise SystemExit(f"expected 1296 scenario/start groups, got {len(window_groups)}")
 
+          half_lsb_mv = 3.3 / (2 ** 13) * 1000.0
+          rail_guard_v = 0.10
           start_results = []
           for delay in sorted({float(row["candidate_start_delay_us"]) for row in windows}):
               groups_at_start = [
@@ -203,22 +205,39 @@ jobs:
               ]
               ready4 = 0
               ready5 = 0
-              error_values = []
+              baseline_errors = []
+              drift_values = []
               for group in groups_at_start:
                   ordered = sorted(group, key=lambda row: int(float(row["window_index"])))
                   if len(ordered) != 5:
                       raise SystemExit(f"incomplete window group at {delay:g}us")
-                  flags = [float(row["within_half_lsb"]) > 0.5 for row in ordered]
+                  first_adc1 = float(ordered[0]["adc1_voltage_v"])
+                  first_adc2 = float(ordered[0]["adc2_voltage_v"])
+                  stable_flags = []
+                  headroom_flags = []
+                  for row in ordered:
+                      drift = max(
+                          abs(float(row["adc1_voltage_v"]) - first_adc1),
+                          abs(float(row["adc2_voltage_v"]) - first_adc2),
+                      ) * 1000.0
+                      in_headroom = all(
+                          rail_guard_v <= float(row[channel]) <= 3.3 - rail_guard_v
+                          for channel in ("adc1_voltage_v", "adc2_voltage_v")
+                      )
+                      stable_flags.append(drift <= half_lsb_mv)
+                      headroom_flags.append(in_headroom)
+                      drift_values.append(drift)
+                      baseline_errors.append(
+                          max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"])))
+                      )
+                  flags = [stable_flags[i] and headroom_flags[i] for i in range(5)]
                   ready4 += int(all(flags[:4]))
                   ready5 += int(all(flags))
-                  error_values.extend(
-                      max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"])))
-                      for row in ordered
-                  )
-              start_results.append((delay, ready4, ready5, max(error_values)))
+              start_results.append((delay, ready4, ready5, max(baseline_errors), max(drift_values)))
               print(
                   f"Start {delay:g}us: four-window-ready={ready4}/144 "
-                  f"five-window-ready={ready5}/144 worst-sample-error={max(error_values):.6f}mV"
+                  f"five-window-ready={ready5}/144 worst-baseline-offset={max(baseline_errors):.6f}mV "
+                  f"worst-drift-from-first={max(drift_values):.6f}mV"
               )
 
           node_results = []
@@ -230,23 +249,38 @@ jobs:
                   ]
                   ready4 = 0
                   ready5 = 0
-                  worst = 0.0
+                  baseline_values = []
+                  drift_values = []
                   for _, group in selected:
                       ordered = sorted(group, key=lambda row: int(float(row["window_index"])))
-                      flags = [float(row["within_half_lsb"]) > 0.5 for row in ordered]
+                      first_adc1 = float(ordered[0]["adc1_voltage_v"])
+                      first_adc2 = float(ordered[0]["adc2_voltage_v"])
+                      stable_flags = []
+                      headroom_flags = []
+                      for row in ordered:
+                          drift = max(
+                              abs(float(row["adc1_voltage_v"]) - first_adc1),
+                              abs(float(row["adc2_voltage_v"]) - first_adc2),
+                          ) * 1000.0
+                          in_headroom = all(
+                              rail_guard_v <= float(row[channel]) <= 3.3 - rail_guard_v
+                              for channel in ("adc1_voltage_v", "adc2_voltage_v")
+                          )
+                          stable_flags.append(drift <= half_lsb_mv)
+                          headroom_flags.append(in_headroom)
+                          drift_values.append(drift)
+                          baseline_values.append(
+                              max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"])))
+                          )
+                      flags = [stable_flags[i] and headroom_flags[i] for i in range(5)]
                       ready4 += int(all(flags[:4]))
                       ready5 += int(all(flags))
-                      worst = max(
-                          worst,
-                          max(
-                              max(abs(float(row["adc1_baseline_error_mv"])), abs(float(row["adc2_baseline_error_mv"])))
-                              for row in ordered
-                          ),
-                      )
-                  node_results.append((node_cap, delay, ready4, ready5, worst))
+                  node_results.append((node_cap, delay, ready4, ready5, max(baseline_values), max(drift_values)))
                   print(
                       f"Node C={node_cap} start={delay:g}us: "
-                      f"4-window={ready4}/48 5-window={ready5}/48 worst={worst:.6f}mV"
+                      f"4-window={ready4}/48 5-window={ready5}/48 "
+                      f"worst-baseline-offset={max(baseline_values):.6f}mV "
+                      f"worst-drift={max(drift_values):.6f}mV"
                   )
 
           diagnostic_results = []
@@ -272,15 +306,27 @@ jobs:
               for delay, adc_error, coil_tail, protected_error in diagnostic_results:
                   handle.write(f"| {delay:g}µs | {adc_error:.6f}mV | {coil_tail*1e3:.3f}mV | {protected_error*1e3:.3f}mV |\\n")
               handle.write("\\n### Sustained readiness across consecutive windows\\n\\n")
-              handle.write("| Candidate start | Four analysis windows ready | Five windows incl. confirmation ready | Worst sample error |\\n|---:|---:|---:|---:|\\n")
-              for delay, ready4, ready5, worst in start_results:
-                  handle.write(f"| {delay:g}µs | {ready4}/144 | {ready5}/144 | {worst:.6f}mV |\\n")
+              handle.write("| Candidate start | Four windows ready | Five incl. confirmation ready | Worst baseline offset | Worst drift from first |\\n|---:|---:|---:|---:|---:|\\n")
+              for delay, ready4, ready5, baseline, drift in start_results:
+                  handle.write(f"| {delay:g}µs | {ready4}/144 | {ready5}/144 | {baseline:.6f}mV | {drift:.6f}mV |\\n")
               handle.write("\\n### Readiness by assumed RX node capacitance\\n\\n")
-              handle.write("| Node C | Candidate start | Four-window ready | Five-window ready | Worst sample error |\\n|---:|---:|---:|---:|---:|\\n")
-              for node_cap, delay, ready4, ready5, worst in node_results:
-                  handle.write(f"| {node_cap} | {delay:g}µs | {ready4}/48 | {ready5}/48 | {worst:.6f}mV |\\n")
-              handle.write("\\nFour-window readiness requires all four automatic analysis pairs to satisfy half-LSB. Five-window readiness additionally requires the confirmation pair to satisfy half-LSB. Both are still behavioural results, not firmware timing limits or hardware evidence.\\n")
+              handle.write("| Node C | Candidate start | Four-window ready | Five-window ready | Worst baseline offset | Worst drift |\\n|---:|---:|---:|---:|---:|---:|\\n")
+              for node_cap, delay, ready4, ready5, baseline, drift in node_results:
+                  handle.write(f"| {node_cap} | {delay:g}µs | {ready4}/48 | {ready5}/48 | {baseline:.6f}mV | {drift:.6f}mV |\\n")
+              handle.write("\\nFour-window readiness requires each ADC1/ADC2 pair to remain within half an ideal LSB of the first pair and every sample inside a provisional 0.10–3.20V headroom band. The fifth confirmation must meet the same conditions. Absolute offset from 1.65V is reported separately because a real target response need not return to bias. This remains behavioural simulation, not hardware evidence.\\n")
               handle.write("ADC1 and ADC2 intentionally share one ideal source in this version, so zero channel mismatch is not a channel-matching qualification.\\n")
               handle.write("All RX clamp, switch, AFE and buffer elements are behavioural surrogates, not vendor macromodels.\\n")
           PY
           cat /tmp/islam2-integrated-rx-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload RX recovery model CSV reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: islam2-rx-recovery-model-csvs
+          path: |
+            /tmp/islam2-rx-recovery-budget.csv
+            /tmp/islam2-switch-charge-budget.csv
+            /tmp/islam2-adc-source-impedance.csv
+            /tmp/islam2-integrated-rx-front-end.csv
+          if-no-files-found: error
+          retention-days: 14

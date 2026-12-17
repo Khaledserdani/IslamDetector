@@ -87,33 +87,59 @@ def insert_reset(deck: str, appendix: str) -> str:
 
 
 def evaluate_groups(window_rows: list[dict[str, float]]) -> list[dict[str, float]]:
+    """Check stability relative to the first pair; baseline offset is diagnostic."""
     groups: dict[float, list[dict[str, float]]] = {}
     for row in window_rows:
         groups.setdefault(float(row["candidate_start_delay_us"]), []).append(row)
-
     results: list[dict[str, float]] = []
+    threshold_mv = rx.HALF_LSB_V * 1000.0
+    lower_v = rx.AFE_OUTPUT_RAIL_GUARD_V
+    upper_v = rx.VREF_V - rx.AFE_OUTPUT_RAIL_GUARD_V
     for start_delay, group in sorted(groups.items()):
         group.sort(key=lambda row: int(row["window_index"]))
         if len(group) != rx.TOTAL_WINDOW_COUNT:
             raise AssertionError(f"incomplete five-window group at {start_delay} us")
-        ready = [row["within_half_lsb"] > 0.5 for row in group]
-        four_error = max(
-            max(abs(row["adc1_baseline_error_mv"]), abs(row["adc2_baseline_error_mv"]))
-            for row in group[:rx.ANALYSIS_WINDOW_COUNT]
-        )
-        five_error = max(
-            max(abs(row["adc1_baseline_error_mv"]), abs(row["adc2_baseline_error_mv"]))
-            for row in group
-        )
+        first_adc1 = float(group[0]["adc1_voltage_v"])
+        first_adc2 = float(group[0]["adc2_voltage_v"])
+        def max_drift_mv(rows: list[dict[str, float]]) -> float:
+            return max(
+                max(abs(float(row["adc1_voltage_v"]) - first_adc1),
+                    abs(float(row["adc2_voltage_v"]) - first_adc2)) * 1000.0
+                for row in rows
+            )
+        def headroom_ok(rows: list[dict[str, float]]) -> bool:
+            return all(lower_v <= float(row[channel]) <= upper_v
+                       for row in rows
+                       for channel in ("adc1_voltage_v", "adc2_voltage_v"))
+        four_rows = group[:rx.ANALYSIS_WINDOW_COUNT]
+        five_rows = group
+        four_drift = max_drift_mv(four_rows)
+        five_drift = max_drift_mv(five_rows)
+        four_offset = max(max(abs(float(row["adc1_baseline_error_mv"])),
+                              abs(float(row["adc2_baseline_error_mv"]))) for row in four_rows)
+        five_offset = max(max(abs(float(row["adc1_baseline_error_mv"])),
+                              abs(float(row["adc2_baseline_error_mv"]))) for row in five_rows)
+        four_headroom = headroom_ok(four_rows)
+        five_headroom = headroom_ok(five_rows)
+        four_stable = four_drift <= threshold_mv
+        five_stable = five_drift <= threshold_mv
         results.append({
             "candidate_start_delay_us": start_delay,
-            "four_analysis_windows_ready": 1.0 if all(ready[:rx.ANALYSIS_WINDOW_COUNT]) else 0.0,
-            "five_windows_including_confirmation_ready": 1.0 if all(ready) else 0.0,
-            "four_window_worst_abs_error_mv": four_error,
-            "five_window_worst_abs_error_mv": five_error,
+            "four_analysis_windows_stable": 1.0 if four_stable else 0.0,
+            "five_windows_stable": 1.0 if five_stable else 0.0,
+            "four_analysis_windows_headroom_ok": 1.0 if four_headroom else 0.0,
+            "five_windows_headroom_ok": 1.0 if five_headroom else 0.0,
+            "four_analysis_windows_ready": 1.0 if four_stable and four_headroom else 0.0,
+            "five_windows_including_confirmation_ready": 1.0 if five_stable and five_headroom else 0.0,
+            "four_window_max_drift_from_first_mv": four_drift,
+            "five_window_max_drift_from_first_mv": five_drift,
+            "four_window_worst_abs_error_mv": four_offset,
+            "five_window_worst_abs_error_mv": five_offset,
+            "output_headroom_min_v": lower_v,
+            "output_headroom_max_v": upper_v,
+            "half_lsb_threshold_mv": threshold_mv,
         })
     return results
-
 
 def iter_cases():
     # Controls preserve the same RX-switch charge stress but have no active reset.
