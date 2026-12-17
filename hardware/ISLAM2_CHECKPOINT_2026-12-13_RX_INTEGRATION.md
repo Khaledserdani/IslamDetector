@@ -105,3 +105,28 @@ GitHub Actions [active-reset comparison run 50031069417](https://github.com/Khal
 The candidate 10Ω AFE-input shunt reset, released 0.1–0.5µs before RX enable, is **not accepted as an RX closure solution**. It resets only the isolated AFE input node; once RX is reconnected, residual coil/clamp voltage and the 10kΩ series protection path can recharge the input. The next model iteration must inspect the residual at the coil, protected node and AFE input together, and compare a coil-side damping/blanking strategy without compromising TX flyback protection. Do not increase TX current or bypass the production TX lock to compensate.
 
 This active-reset screen still used a first-order passive AFE bandwidth surrogate, not OPA365. The independent TI OPA365 integrated RX screen is now running in workflow [run 50031914498](https://github.com/Khaledserdani/IslamDetector/actions/runs/50031914498); its output must be inspected before claiming any amplifier recovery result.
+
+
+## TI OPA365 integrated RX screen — 2026-12-17
+
+GitHub Actions [OPA365 integrated RX run 50031914498](https://github.com/Khaledserdani/IslamDetector/actions/runs/50031914498) completed successfully on code head `bcc7e54920ee31fd327675df449ac3fb13778147`.
+
+- Official TI OPA365 PSpice library was downloaded in CI and used directly by ngspice; no vendor model was committed.
+- OPA365 assembly unit tests passed.
+- 24 TX→RX macro-model simulations completed: gains 1, 5 and 10; no-reset vs active-input-reset; two RX switch surrogates; both charge-injection polarities.
+- 216 grouped five-window observations were written and the row-count/gain/mode validation passed.
+- Four-window and five-window readiness counts were zero in every gain/mode group.
+
+| Gain screen | AFE output range in model | Worst five-window error |
+|---:|---:|---:|
+| 1 | 1.649298–2.035065V (no reset) | 355.938mV |
+| 5 | 1.628957–3.293891V (no reset) | 1,643.732mV |
+| 10 | 1.621729–3.293971V (no reset) | 1,643.815mV |
+
+Active input reset produced essentially the same output ranges and readiness counts. At gain 5 and 10, the modeled OPA365 output approaches the 3.3V positive rail under the present TX/RX residual stimulus. This indicates that a high-gain path left active during TX/recovery is at risk of saturation in this model.
+
+### Interpretation boundary and next change
+
+This was a gain-stress screen with each selected gain active throughout the simulated cycle. It did **not** model the intended state-machine sequence in which high gain stays disabled during TX and RX recovery, while a low-gain monitor remains active and high gain is enabled only after a valid recovery-ready decision. Therefore the saturation result is not a rejection of OPA365, nor proof of a real circuit's overload recovery.
+
+Next: extend the model to separate low-gain monitoring from a switched high-gain path, including switch off-capacitance/charge injection, and sweep high-gain enable only after the low-gain recovery criterion. Do not select a fixed firmware delay from these runs. The surrounding coil, clamp, T/R switch and protection remain behavioural assumptions, so no hardware AFE is approved.
