@@ -337,7 +337,7 @@ def run_case(
         # Optional gain-sequencing measurements are emitted only by
         # specialised AFE screens; keep the general RX runner compatible.
         optional_measurements = {}
-        if re.search(r"^\\s*afe_low_gain_pre_enable\\s*=", log, re.IGNORECASE | re.MULTILINE):
+        if re.search(r"^\s*afe_low_gain_pre_enable\s*=", log, re.IGNORECASE | re.MULTILINE):
             optional_measurements["afe_low_gain_pre_enable_v"] = parse_measure(
                 log, "afe_low_gain_pre_enable"
             )
