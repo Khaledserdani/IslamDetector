@@ -599,7 +599,7 @@ public class MainActivity extends Activity {
         storage.execute(() -> {
             try {
                 db.addRawSweep(sequence, deviceTimestampUs, deviceInfoGeneration,
-                        bridgeSessionId, adcModelId, sampleFormatId, resolutionBits, inputModeId,
+                        bridgeSessionId, adcModelId, sampleFormatId, resolutionBits, inputModeId, vrefUv,
                         profileId, profileCrc32, flags, pulseWidthNs, pulseRateHz,
                         supplyMv, txCurrentMa, temperatureCentiC,
                         validMask, sampleCount, rawSamplesJson);
