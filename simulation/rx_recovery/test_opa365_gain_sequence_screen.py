@@ -15,7 +15,7 @@ class OPA365GainSequenceTests(unittest.TestCase):
             "R_AFE_BW AFE_IN AFE_BW 1000.0",
             "C_AFE_BW AFE_BW RX_BIAS 100p",
             "E_AFE_BUFFER1 AFE_BUF1_RAW RX_BIAS AFE_BW RX_BIAS 1",
-            "E_AFE_BUFFER2 AFE_BUF2_RAW RX_BW RX_BIAS AFE_BW RX_BIAS 1",
+            "E_AFE_BUFFER2 AFE_BUF2_RAW RX_BIAS AFE_BW RX_BIAS 1",
             "R_AFE_OUT1 AFE_BUF1_RAW ADC1_IN 10.0",
             "R_AFE_OUT2 AFE_BUF2_RAW ADC2_IN 10.0",
             ".end",
