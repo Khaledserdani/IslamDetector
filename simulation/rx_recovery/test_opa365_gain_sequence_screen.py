@@ -37,7 +37,7 @@ class OPA365GainSequenceTests(unittest.TestCase):
         )
         self.assertEqual(enabled, 100.0)
         self.assertIn("R_OPA365_FEEDBACK AFE_BW AFE_INV 400000", result)
-        self.assertIn("V_GAIN_CTRL GAIN_CTRL 0 PULSE(0 5 100u", result)
+        self.assertIn("V_GAIN_CTRL GAIN_CTRL 0 PULSE(0 5 100.000000000u", result)
         self.assertIn("S_OPA365_GAIN AFE_INV GAIN_BIAS GAIN_CTRL 0 SW_OPA365_GAIN", result)
         self.assertIn("I_OPA365_GAIN_CHARGE", result)
         self.assertIn(".meas tran AFE_LOW_GAIN_PRE_ENABLE", result)
