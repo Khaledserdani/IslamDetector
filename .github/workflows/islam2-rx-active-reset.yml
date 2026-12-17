@@ -82,9 +82,60 @@ jobs:
               item["worst4"] = max(item["worst4"], float(row["four_window_worst_abs_error_mv"]))
               item["worst5"] = max(item["worst5"], float(row["five_window_worst_abs_error_mv"]))
 
+          from statistics import median
+
           print("## RX active-reset comparison (behavioural model only)")
           for mode in ("NO_RESET_CONTROL", "ACTIVE_RESET"):
               item = totals[mode]
               print(f"{mode}: groups={item['groups']}, four-window-ready={item['four']}, five-window-ready={item['five']}, worst-four-error={item['worst4']:.6f}mV, worst-five-error={item['worst5']:.6f}mV")
+
+          # Compare active-reset variants to the exact no-reset base case that
+          # matches switch, node capacitance, holdoff, switch-charge polarity,
+          # and candidate start time. Each control has eight reset variants.
+          base_fields = (
+              "switch_candidate",
+              "afe_input_node_capacitance",
+              "switch_enable_holdoff_after_tx_us",
+              "reset_release_charge_polarity",
+              "candidate_start_delay_us",
+          )
+          control_errors = {}
+          active_errors = defaultdict(list)
+          for row in rows:
+              key = tuple(row[field] for field in base_fields)
+              error = float(row["five_window_worst_abs_error_mv"])
+              if row["mode"] == "NO_RESET_CONTROL":
+                  control_errors[key] = error
+              else:
+                  active_errors[key].append(error)
+
+          by_delay = defaultdict(lambda: {"control": [], "active": [], "reductions": []})
+          matched = 0
+          for key, baseline in control_errors.items():
+              variants = active_errors.get(key, [])
+              if len(variants) != 8:
+                  raise SystemExit(f"expected eight reset variants for matched control {key}, got {len(variants)}")
+              active_median = median(variants)
+              delay = float(key[-1])
+              by_delay[delay]["control"].append(baseline)
+              by_delay[delay]["active"].append(active_median)
+              if baseline > 0:
+                  by_delay[delay]["reductions"].append(100.0 * (baseline - active_median) / baseline)
+              matched += 1
+
+          print(f"Matched control bases with all eight reset variants: {matched}/144")
+          for delay in sorted(by_delay):
+              item = by_delay[delay]
+              control_med = median(item["control"])
+              active_med = median(item["active"])
+              reduction_med = median(item["reductions"]) if item["reductions"] else 0.0
+              print(
+                  f"start={delay:g}us: control median={control_med:.6f}mV, "
+                  f"active-reset median={active_med:.6f}mV, "
+                  f"median reduction={reduction_med:.2f}%, "
+                  f"control worst={max(item['control']):.6f}mV, "
+                  f"active median worst={max(item['active']):.6f}mV"
+              )
+
           print("Acceptance remains open: compare matched controls and active-reset cases; do not infer hardware qualification or a fixed firmware delay.")
           PY
