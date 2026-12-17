@@ -6,7 +6,9 @@
 static pi_safety_inputs_t safe_inputs(void)
 {
     pi_safety_inputs_t inputs = {
-        true, true, true, true, true, true, true, true, true, true
+        true, true, true, true,
+        true, true, false,
+        true, true, true, true
     };
     return inputs;
 }

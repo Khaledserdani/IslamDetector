@@ -1,0 +1,150 @@
+name: ISLAM 2 RX active-reset comparison
+
+on:
+  push:
+    branches: [ engineering/islam2-tx-spice-ci-validation ]
+    paths:
+      - 'simulation/rx_recovery/**'
+      - '.github/workflows/islam2-rx-active-reset.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'simulation/rx_recovery/**'
+      - '.github/workflows/islam2-rx-active-reset.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: islam2-rx-active-reset-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  active-reset-comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch exact source revision without third-party actions
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+
+      - name: Run active-reset screen unit tests
+        working-directory: source/simulation/rx_recovery
+        run: |
+          set -euo pipefail
+          python3 -m unittest -v test_rx_active_reset_screen
+
+      - name: Install ngspice
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y ngspice
+          ngspice --version | head -n 2
+
+      - name: Execute matched no-reset and active-reset matrix
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/rx_recovery/run_rx_active_reset_screen.py \
+            --tx-template hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir \
+            --out /tmp/islam2-rx-active-reset.csv
+          python3 - <<'PY'
+          import csv
+          from collections import defaultdict
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path("/tmp/islam2-rx-active-reset.csv").open()))
+          if len(rows) != 1296:
+              raise SystemExit(f"expected 1296 grouped rows, got {len(rows)}")
+          cases = {}
+          for row in rows:
+              cases[(row["case_index"], row["mode"])] = True
+          controls = {key for key in cases if key[1] == "NO_RESET_CONTROL"}
+          active = {key for key in cases if key[1] == "ACTIVE_RESET"}
+          if len(controls) != 16 or len(active) != 128:
+              raise SystemExit(f"expected 16 controls and 128 active-reset cases, got {len(controls)} and {len(active)}")
+
+          totals = defaultdict(lambda: {"four": 0, "five": 0, "groups": 0, "worst4": 0.0, "worst5": 0.0, "worst5_drift": 0.0})
+          for row in rows:
+              item = totals[row["mode"]]
+              item["groups"] += 1
+              item["four"] += int(float(row["four_analysis_windows_ready"]) > 0.5)
+              item["five"] += int(float(row["five_windows_including_confirmation_ready"]) > 0.5)
+              item["worst4"] = max(item["worst4"], float(row["four_window_worst_abs_error_mv"]))
+              item["worst5"] = max(item["worst5"], float(row["five_window_worst_abs_error_mv"]))
+              item["worst5_drift"] = max(item["worst5_drift"], float(row["five_window_max_drift_from_first_mv"]))
+
+          from statistics import median
+
+          print("## RX active-reset comparison (behavioural model only)")
+          for mode in ("NO_RESET_CONTROL", "ACTIVE_RESET"):
+              item = totals[mode]
+              print(f"{mode}: groups={item['groups']}, four-window-ready={item['four']}, five-window-ready={item['five']}, worst-four-baseline-offset={item['worst4']:.6f}mV, worst-five-baseline-offset={item['worst5']:.6f}mV, worst-five-window-drift={item['worst5_drift']:.6f}mV")
+
+          # Compare active-reset variants to the exact no-reset base case that
+          # matches switch, node capacitance, holdoff, switch-charge polarity,
+          # and candidate start time. Each control has eight reset variants.
+          base_fields = (
+              "switch_candidate",
+              "afe_input_node_capacitance",
+              "switch_enable_holdoff_after_tx_us",
+              "reset_release_charge_polarity",
+              "candidate_start_delay_us",
+          )
+          control_errors = {}
+          active_errors = defaultdict(list)
+          for row in rows:
+              key = tuple(row[field] for field in base_fields)
+              error = float(row["five_window_max_drift_from_first_mv"])
+              if row["mode"] == "NO_RESET_CONTROL":
+                  control_errors[key] = error
+              else:
+                  active_errors[key].append(error)
+
+          by_delay = defaultdict(lambda: {"control": [], "active": [], "reductions": []})
+          matched = 0
+          for key, baseline in control_errors.items():
+              variants = active_errors.get(key, [])
+              if len(variants) != 8:
+                  raise SystemExit(f"expected eight reset variants for matched control {key}, got {len(variants)}")
+              active_median = median(variants)
+              delay = float(key[-1])
+              by_delay[delay]["control"].append(baseline)
+              by_delay[delay]["active"].append(active_median)
+              if baseline > 0:
+                  by_delay[delay]["reductions"].append(100.0 * (baseline - active_median) / baseline)
+              matched += 1
+
+          print(f"Matched control bases with all eight reset variants: {matched}/144")
+          for delay in sorted(by_delay):
+              item = by_delay[delay]
+              control_med = median(item["control"])
+              active_med = median(item["active"])
+              reduction_med = median(item["reductions"]) if item["reductions"] else 0.0
+              print(
+                  f"start={delay:g}us: control median drift={control_med:.6f}mV, "
+                  f"active-reset median drift={active_med:.6f}mV, "
+                  f"median reduction={reduction_med:.2f}%, "
+                  f"control worst={max(item['control']):.6f}mV, "
+                  f"active median worst={max(item['active']):.6f}mV"
+              )
+
+          print("Acceptance remains open: compare matched controls and active-reset cases; do not infer hardware qualification or a fixed firmware delay.")
+          PY
+
+      - name: Upload active-reset comparison CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: islam2-rx-active-reset
+          path: /tmp/islam2-rx-active-reset.csv
+          if-no-files-found: error
+          retention-days: 14

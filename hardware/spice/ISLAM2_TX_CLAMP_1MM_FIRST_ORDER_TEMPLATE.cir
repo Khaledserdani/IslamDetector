@@ -33,15 +33,24 @@ S_TX D_SW 0 GATE 0 SW_TX
 * Coil and cable capacitance placeholder, directly across the coil.
 C_COIL_PAR DRAIN VCOIL {C_COIL}
 
+* Explicit differential probes; use single-node vectors in .measure.
+E_COIL_DIFF COIL_DIFF 0 DRAIN VCOIL 1
+E_TVS1_DIFF TVS1_DIFF 0 DRAIN TVS_1 1
+E_TVS2_DIFF TVS2_DIFF 0 TVS_1 TVS_2 1
+E_TVS3_DIFF TVS3_DIFF 0 TVS_2 VCOIL 1
+
 * Flyback resistor + fast diode branch: conducts from DRAIN back to VCOIL.
 D_FLY DRAIN N_FLY D_FAST
-R_FLY N_FLY VCOIL {RCLAMP}
+V_RFLY_SENSE N_FLY R_FLY_TOP 0
+R_FLY R_FLY_TOP VCOIL {RCLAMP}
 .model D_FAST D(Is=1n Rs=0.1 N=1.5 Cjo=50p Tt=75n Bv=1200 Ibv=1m)
 
 * Three bidirectional TVS elements in series across the coil.
+* Zero-volt source exposes series-stack current for energy integration.
+V_TVS_SENSE DRAIN TVS_SENSE 0
 * Each generic element approximates VBR=41 V and dynamic resistance=0.457 ohm.
 * This is NOT a vendor SPICE model and does not guarantee voltage sharing.
-X_TVS1 DRAIN TVS_1 TVS_BI_GENERIC
+X_TVS1 TVS_SENSE TVS_1 TVS_BI_GENERIC
 X_TVS2 TVS_1 TVS_2 TVS_BI_GENERIC
 X_TVS3 TVS_2 VCOIL TVS_BI_GENERIC
 .subckt TVS_BI_GENERIC A K
@@ -57,13 +66,17 @@ D_K K MID DZ41
 .tran 20n 150u 0 20n
 .meas tran I_TX_PEAK MAX I(L_TX)
 .meas tran VDS_PEAK MAX V(D_SW)
-.meas tran V_COIL_PEAK MAX V(DRAIN,VCOIL)
-.meas tran V_COIL_MIN MIN V(DRAIN,VCOIL)
-.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) I(L_TX)
+.meas tran V_COIL_PEAK MAX V(COIL_DIFF)
+.meas tran V_COIL_MIN MIN V(COIL_DIFF)
+* Model-only clamp stress metrics; sign convention is positive dissipated energy.
+.meas tran E_TVS_STACK INTEG par('V(DRAIN,VCOIL)*I(V_TVS_SENSE)') FROM=0 TO=150u
+.meas tran P_TVS_STACK_PEAK MAX par('V(DRAIN,VCOIL)*I(V_TVS_SENSE)') FROM=0 TO=150u
+.meas tran E_RCLAMP INTEG par('V(R_FLY_TOP,VCOIL)*I(V_RFLY_SENSE)') FROM=0 TO=150u
+.meas tran P_RCLAMP_PEAK MAX par('V(R_FLY_TOP,VCOIL)*I(V_RFLY_SENSE)') FROM=0 TO=150u
+.meas tran V_TVS1_PEAK MAX V(TVS1_DIFF) FROM=0 TO=150u
+.meas tran V_TVS2_PEAK MAX V(TVS2_DIFF) FROM=0 TO=150u
+.meas tran V_TVS3_PEAK MAX V(TVS3_DIFF) FROM=0 TO=150u
+.save V(VBAT) V(VCOIL) V(DRAIN) V(D_SW) V(GATE) V(COIL_DIFF) V(TVS1_DIFF) V(TVS2_DIFF) V(TVS3_DIFF) I(L_TX) I(V_TVS_SENSE) I(V_RFLY_SENSE)
 
-.control
-run
-print I_TX_PEAK VDS_PEAK V_COIL_PEAK V_COIL_MIN
-.endc
 
 .end

@@ -1,0 +1,98 @@
+name: ISLAM 2 OPA365 low-to-high gain sequencing screen
+
+on:
+  push:
+    branches: [ engineering/islam2-tx-spice-ci-validation ]
+    paths:
+      - 'simulation/rx_recovery/**'
+      - '.github/workflows/islam2-rx-opa365-gain-sequence.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'simulation/rx_recovery/**'
+      - '.github/workflows/islam2-rx-opa365-gain-sequence.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: islam2-rx-opa365-gain-sequence-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  gain-sequence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch exact source revision without third-party actions
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+
+      - name: Install ngspice and unzip
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y ngspice unzip
+
+      - name: Download TI OPA365 model and verify archive hash
+        env:
+          MODEL_DIR: ${{ runner.temp }}/ti-opa365
+        run: |
+          set -euo pipefail
+          mkdir -p "$MODEL_DIR"
+          curl --http1.1 --connect-timeout 15 --max-time 90 --fail --location \
+            --retry 1 --retry-all-errors --retry-delay 2 --silent --show-error \
+            "https://www.ti.com/lit/zip/SBOC133" -o "$MODEL_DIR/SBOC133.zip"
+          echo "657264dc909924bd6fc31224e3f5ed9b8445e05781033f22731cdefab40c5565  $MODEL_DIR/SBOC133.zip" | sha256sum -c -
+          unzip -q "$MODEL_DIR/SBOC133.zip" -d "$MODEL_DIR/unpacked"
+          OPA365_LIB="$(find "$MODEL_DIR/unpacked" -type f -iname 'OPA365.lib' -print -quit)"
+          test -n "$OPA365_LIB"
+          echo "OPA365_LIB=$OPA365_LIB" >> "$GITHUB_ENV"
+
+      - name: Run gain-sequence deck unit tests
+        working-directory: source/simulation/rx_recovery
+        run: |
+          set -euo pipefail
+          python3 -m unittest -v test_opa365_gain_sequence_screen
+
+      - name: Execute low-to-high gain recovery matrix
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/rx_recovery/run_opa365_gain_sequence_screen.py \
+            --tx-template hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir \
+            --opa365-lib "$OPA365_LIB" \
+            --out "$RUNNER_TEMP/islam2-opa365-gain-sequence.csv"
+          python3 - "$RUNNER_TEMP/islam2-opa365-gain-sequence.csv" <<'PY'
+          import csv
+          import sys
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path(sys.argv[1]).open()))
+          expected = 2 * 6 * 2 * 2
+          if len(rows) != expected:
+              raise SystemExit(f"expected {expected} gain-sequence rows, got {len(rows)}")
+          delays = {float(row["gain_enable_delay_after_rx_enable_us"]) for row in rows}
+          gains = {float(row["gain_after_enable"]) for row in rows}
+          if delays != {50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0} or gains != {5.0, 10.0}:
+              raise SystemExit(f"unexpected sweep dimensions: gains={gains}, delays={delays}")
+          print(f"Validated {len(rows)} rows; gains={sorted(gains)}, enable delays={sorted(delays)}")
+          print("No gain, timing or AFE hardware setting is approved by this sensitivity screen.")
+          PY
+
+      - name: Upload OPA365 gain-sequence CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: islam2-opa365-gain-sequence
+          path: ${{ runner.temp }}/islam2-opa365-gain-sequence.csv
+          if-no-files-found: error
+          retention-days: 14
