@@ -334,7 +334,16 @@ def run_case(
                 "within_half_lsb": 1.0 if max(abs(e1), abs(e2)) <= HALF_LSB_V else 0.0,
             })
 
+        # Optional gain-sequencing measurements are emitted only by
+        # specialised AFE screens; keep the general RX runner compatible.
+        optional_measurements = {}
+        if re.search(r"^\\s*afe_low_gain_pre_enable\\s*=", log, re.IGNORECASE | re.MULTILINE):
+            optional_measurements["afe_low_gain_pre_enable_v"] = parse_measure(
+                log, "afe_low_gain_pre_enable"
+            )
+
         metrics = {
+            **optional_measurements,
             "rx_protected_max_v": parse_measure(log, "rx_protected_max"),
             "rx_protected_min_v": parse_measure(log, "rx_protected_min"),
             "afe_input_max_v": parse_measure(log, "afe_input_max"),
