@@ -1,8 +1,33 @@
 #include "pi_safety_core.h"
 #include <assert.h>
 #include <stdio.h>
-static pi_safety_inputs_t safe_inputs(void) { pi_safety_inputs_t x={true,true,true,true,true,true,true,true,true,true}; return x; }
+static pi_safety_inputs_t safe_inputs(void) { pi_safety_inputs_t x={true,true,true,true,true,true,true,true,true,true,true}; return x; }
 static pi_tx_profile_t valid_profile(void) { pi_tx_profile_t p={true,50u,5000u,4u}; return p; }
+
+static void test_tx_blocked_until_hardware_trip_path_ready(void) {
+    pi_core_t c;
+    pi_safety_inputs_t in = safe_inputs();
+    pi_tx_profile_t p = valid_profile();
+
+    pi_core_init(&c);
+    assert(pi_core_begin_self_test(&c));
+    in.tx_hardware_trip_path_ready = false;
+    assert(!pi_core_self_test_passed(&c, &in));
+    assert(c.state == PI_STATE_FAULT_LATCHED);
+    assert((c.latched_faults & PI_FAULT_HW_INTERLOCK) != 0u);
+    assert(!c.tx_arm_request);
+
+    pi_core_init(&c);
+    in = safe_inputs();
+    assert(pi_core_begin_self_test(&c));
+    assert(pi_core_self_test_passed(&c, &in));
+    in.tx_hardware_trip_path_ready = false;
+    assert(!pi_core_request_tx(&c, &in, &p));
+    assert(c.state == PI_STATE_FAULT_LATCHED);
+    assert((c.latched_faults & PI_FAULT_HW_INTERLOCK) != 0u);
+    assert(!c.tx_arm_request);
+}
+
 int main(void) {
  pi_core_t c; pi_safety_inputs_t in=safe_inputs(); pi_tx_profile_t p=valid_profile();
  pi_core_init(&c); assert(c.state==PI_STATE_LOCKED && !c.tx_arm_request); assert(!pi_core_request_tx(&c,&in,&p));
@@ -51,5 +76,6 @@ int main(void) {
  assert(c.state==PI_STATE_FAULT_LATCHED);
  assert((c.latched_faults&PI_FAULT_TEMPERATURE)!=0u);
  assert(c.completed_pulses==0u);
+ test_tx_blocked_until_hardware_trip_path_ready();
  puts("pi_safety_core: all tests passed"); return 0;
 }
