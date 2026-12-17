@@ -525,6 +525,7 @@ int main(void) {
           == REV_A_SESSION_DEVICE_INFO_ACCEPTED);
     session_frame.type = REV_A_TYPE_MEASUREMENT;
     session_frame.value.measurement = measurement;
+    /* The test DEVICE_INFO is ADS8860; use its own active profile identity. */
     session_frame.value.measurement.profile_id = info8860.active_profile_id;
     session_frame.value.measurement.sequence = UINT32_MAX - 1u;
     CHECK(rev_a_session_accept_frame(&session, &session_frame, &session_measurement)
