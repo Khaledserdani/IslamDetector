@@ -84,3 +84,24 @@ The OPA365 check is a small-signal closed-loop model sanity test only. It does *
 The ST SMAJ electro-thermal archive remains unavailable to anonymous CI because its official download requires myST email verification and NDA acceptance. No ST TVS model was downloaded or validated. The BAT54S DC clamp test does not qualify high-energy repetitive TX clamping, pulse life, thermal limits, PCB parasitics or suitability as the final RX protection network.
 
 PR #45 remains draft and unmerged; production TX remains locked; inventory remains zero.
+
+
+## AFE input-reset comparison result — 2026-12-17
+
+GitHub Actions [active-reset comparison run 50031069417](https://github.com/Khaledserdani/IslamDetector/actions/runs/50031069417) completed successfully on code head `3a8a4b6176d3a3190ad177caac24b1360b3a546a`.
+
+- 7/7 active-reset screen unit tests passed.
+- 144 ngspice behavioural cases completed: 16 no-reset controls and 128 active-input-reset variants.
+- 1,296 grouped four/five-window observations were generated.
+- Four-window-ready groups: 0/1,296.
+- Five-window-ready groups including user confirmation: 0/1,296.
+- No-reset controls: 0/144 four-window passes and 0/144 five-window passes.
+- Active-reset variants: 0/1,152 four-window passes and 0/1,152 five-window passes.
+- Worst group error reported by the screen: 361.579mV for controls and 361.575mV for active-reset variants. This aggregate worst-case comparison does not demonstrate a meaningful recovery improvement.
+- The run had no uploaded CSV artifact; the summary above is taken from its completed job log.
+
+### Decision
+
+The candidate 10Ω AFE-input shunt reset, released 0.1–0.5µs before RX enable, is **not accepted as an RX closure solution**. It resets only the isolated AFE input node; once RX is reconnected, residual coil/clamp voltage and the 10kΩ series protection path can recharge the input. The next model iteration must inspect the residual at the coil, protected node and AFE input together, and compare a coil-side damping/blanking strategy without compromising TX flyback protection. Do not increase TX current or bypass the production TX lock to compensate.
+
+This active-reset screen still used a first-order passive AFE bandwidth surrogate, not OPA365. The independent TI OPA365 integrated RX screen is now running in workflow [run 50031914498](https://github.com/Khaledserdani/IslamDetector/actions/runs/50031914498); its output must be inspected before claiming any amplifier recovery result.
