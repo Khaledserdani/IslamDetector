@@ -1,7 +1,7 @@
 # ISLAM 2 — Engineering checkpoint
 Date: 2026-12-13
 Branch: `engineering/islam2-tx-spice-ci-validation`
-Current branch head: `82cd2d8bd0b06223150e0fcfb08efa50547d4f53`
+Current branch head at checkpoint update: `39414d0da2a5d3f40d861d6796b6aa6b504a0d34`
 Integrated RX model tested head: `3c2ec844f92e7e5db5c27a6322da9b837cca3aa0`
 PR: [#45](https://github.com/Khaledserdani/IslamDetector/pull/45) — open, draft, not merged.
 
@@ -56,10 +56,31 @@ The isolated single-sample crossing did not persist across four windows. Therefo
 
 1. Correct the readiness denominator display in the integrated runner from the old 1,440 start-point count to the correct 1,296 groups, then verify CI on the resulting head.
 2. Improve the RX recovery model: distinguish residual coil tail from AFE baseline storage/charge injection; assess the needed active AFE reset/bias-discharge path and coil damping while preserving TX protection.
-3. Replace the passive AFE placeholder with a bounded op-amp model. TI publishes an OPA365 PSpice model (SBOC133A.ZIP), but it has not yet been retrieved or qualified in ngspice. Do not imply that OPA365 is selected.
+3. Integrate the retrieved TI OPA365 model into the actual TX→RX recovery deck, first checking overload/recovery and output saturation at candidate gains. Do not imply that OPA365 is selected.
 4. Implement fail-closed timeouts in the portable safety core for flyback, RX recovery, high-gain settling and ADC DMA; verify them with host tests.
 5. Implement and verify real STM32G474 ADC1/ADC2 dual regular simultaneous triggering, CDR packing and DMA ownership separately from SPICE.
 6. Continue nonideal TX protection, real comparator/HRTIM fault routing, independent maximum-on-time shutdown and fault-injection before any production TX unlock.
 7. Only after those are closed, proceed to integrated schematic, qualified parts and BOM.
 
 No final hardware, purchase, or firmware enablement decision is made by this checkpoint.
+
+
+## Vendor-model audit update — 2026-12-17
+
+GitHub Actions [vendor model audit run 50031448082](https://github.com/Khaledserdani/IslamDetector/actions/runs/50031448082) completed successfully on commit `39414d0da2a5d3f40d861d6796b6aa6b504a0d34`.
+
+- Official TI OPA365 PSpice archive fetched from `https://www.ti.com/lit/zip/SBOC133`.
+- Archive SHA-256: `657264dc909924bd6fc31224e3f5ed9b8445e05781033f22731cdefab40c5565`.
+- Extracted official library: `OPA365-PSpiceFiles/SCHEMATIC1/TransientAnalysis/OPA365.lib`.
+- Subcircuit header observed: `.SUBCKT OPA365 3 4 5 2 1`, matching the test harness pin order (+IN, −IN, V+, V−, OUT).
+- ngspice include/parser test: PASS.
+- Closed-loop gain-of-two transient sanity test: PASS; peak 1.700333V, final 1.669950V, expected final 1.670000V.
+- Official Diodes BAT54S model: ngspice include, one-junction DC sweep, and dual-junction clamp polarity DC check passed. The dual clamp drove opposite-polarity currents at the endpoints (about ±112.491mA).
+
+### Limitations
+
+The OPA365 check is a small-signal closed-loop model sanity test only. It does **not** establish amplifier overload recovery under the actual PI pulse, RX input protection interaction, selected gain stability, ADC drive settling, noise, or hardware suitability. The model archive is downloaded only in CI and is not committed or redistributed.
+
+The ST SMAJ electro-thermal archive remains unavailable to anonymous CI because its official download requires myST email verification and NDA acceptance. No ST TVS model was downloaded or validated. The BAT54S DC clamp test does not qualify high-energy repetitive TX clamping, pulse life, thermal limits, PCB parasitics or suitability as the final RX protection network.
+
+PR #45 remains draft and unmerged; production TX remains locked; inventory remains zero.
