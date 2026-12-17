@@ -1,0 +1,91 @@
+name: ISLAM 2 OPA365 integrated RX recovery screen
+
+on:
+  push:
+    branches: [ engineering/islam2-tx-spice-ci-validation ]
+    paths:
+      - 'simulation/rx_recovery/**'
+      - '.github/workflows/islam2-rx-opa365-integration.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'simulation/rx_recovery/**'
+      - '.github/workflows/islam2-rx-opa365-integration.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: islam2-rx-opa365-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  opa365-integrated-rx:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch exact source revision without third-party actions
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+
+      - name: Install ngspice and unzip
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y ngspice unzip
+
+      - name: Download the official TI OPA365 PSpice model
+        env:
+          MODEL_DIR: ${{ runner.temp }}/ti-opa365
+        run: |
+          set -euo pipefail
+          mkdir -p "$MODEL_DIR"
+          curl --http1.1 --connect-timeout 15 --max-time 90 --fail --location \
+            --retry 1 --retry-all-errors --retry-delay 2 --silent --show-error \
+            "https://www.ti.com/lit/zip/SBOC133" -o "$MODEL_DIR/SBOC133.zip"
+          echo "657264dc909924bd6fc31224e3f5ed9b8445e05781033f22731cdefab40c5565  $MODEL_DIR/SBOC133.zip" | sha256sum -c -
+          unzip -q "$MODEL_DIR/SBOC133.zip" -d "$MODEL_DIR/unpacked"
+          OPA365_LIB="$(find "$MODEL_DIR/unpacked" -type f -iname 'OPA365.lib' -print -quit)"
+          test -n "$OPA365_LIB"
+          grep -qiE '^[[:space:]]*\.SUBCKT[[:space:]]+OPA365[[:space:]]+3[[:space:]]+4[[:space:]]+5[[:space:]]+2[[:space:]]+1' "$OPA365_LIB"
+          echo "OPA365_LIB=$OPA365_LIB" >> "$GITHUB_ENV"
+
+      - name: Run OPA365 integration unit tests
+        working-directory: source/simulation/rx_recovery
+        run: |
+          set -euo pipefail
+          python3 -m unittest -v test_opa365_recovery_screen
+
+      - name: Run the real OPA365 model through the TX-to-RX deck
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/rx_recovery/run_opa365_recovery_screen.py \
+            --tx-template hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir \
+            --opa365-lib "$OPA365_LIB" \
+            --out "$RUNNER_TEMP/islam2-opa365-integrated-rx.csv"
+          python3 - "$RUNNER_TEMP/islam2-opa365-integrated-rx.csv" <<'PY'
+          import csv
+          import sys
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path(sys.argv[1]).open()))
+          expected = 3 * 2 * 2 * 2 * 9
+          if len(rows) != expected:
+              raise SystemExit(f"expected {expected} grouped rows, got {len(rows)}")
+          modes = {row["mode"] for row in rows}
+          gains = {float(row["gain"]) for row in rows}
+          if modes != {"NO_RESET", "ACTIVE_INPUT_RESET"} or gains != {1.0, 5.0, 10.0}:
+              raise SystemExit(f"unexpected modes/gains: {modes}, {gains}")
+          print(f"Validated {len(rows)} rows: gains={sorted(gains)}, modes={sorted(modes)}")
+          print("Readiness counts are diagnostic only; this workflow does not approve a hardware delay or amplifier selection.")
+          PY
