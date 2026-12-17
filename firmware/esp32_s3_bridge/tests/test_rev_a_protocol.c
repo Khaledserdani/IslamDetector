@@ -512,6 +512,7 @@ int main(void) {
     CHECK(session.rejected_measurements_without_adc == 1u);
 
     /* Sequence ordering is tested with a real ADC identity; ADC_NONE must reject all measurements. */
+    info8860.adc_vref_uv = 2500000u; /* Restore the valid lower-bound VREF after negative-range tests. */
     info8860.active_profile_id = 1u;
     info8860.profile_crc32 = 0x71E6D9DDu;
 
