@@ -89,10 +89,17 @@ def run_comparison(tx_template: str):
                     _, target_windows, target_metrics = rx.run_case(target, diag, win)
                     base_idx = {(float(x["candidate_start_delay_us"]), int(x["window_index"])): x for x in base_windows}
                     target_idx = {(float(x["candidate_start_delay_us"]), int(x["window_index"])): x for x in target_windows}
-                    if len(base_idx) != len(rx.SAMPLE_DELAYS_US) * rx.TOTAL_WINDOW_COUNT or len(target_idx) != len(base_idx):
+                    expected_window_count = len(rx.SAMPLE_DELAYS_US) * rx.TOTAL_WINDOW_COUNT
+                    if len(base_idx) != expected_window_count or len(target_idx) != expected_window_count:
                         raise AssertionError("paired run did not produce all five ADC windows")
+                    if base_idx.keys() != target_idx.keys():
+                        raise AssertionError("no-target and target runs produced mismatched ADC window keys")
                     path_cache[cache_key] = (base_idx, target_idx, base_metrics, target_metrics, coupling, selected_amp)
                 path_pairs[path] = path_cache[cache_key]
+            reference_keys = path_pairs["CONVENTIONAL"][0].keys()
+            for path in PATHS[1:]:
+                if path_pairs[path][0].keys() != reference_keys or path_pairs[path][1].keys() != reference_keys:
+                    raise AssertionError(f"{path} path does not share the conventional path's ADC window schedule")
             for delay in rx.SAMPLE_DELAYS_US:
                 for window in range(1, rx.TOTAL_WINDOW_COUNT + 1):
                     key = (float(delay), window)
