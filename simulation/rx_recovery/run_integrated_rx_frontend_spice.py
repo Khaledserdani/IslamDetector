@@ -343,6 +343,10 @@ def run_case(
             ("afe_low_gain_pre_enable", "afe_low_gain_pre_enable_v"),
             ("afe_low_gain_previous", "afe_low_gain_previous_v"),
             ("target_post_turnoff_current_peak", "target_post_turnoff_current_peak_a"),
+            ("buck_output_min", "bucking_output_min_v"),
+            ("buck_output_max", "bucking_output_max_v"),
+            ("buck_clamp_hi_current_peak", "bucking_clamp_hi_current_peak_a"),
+            ("buck_clamp_lo_current_peak", "bucking_clamp_lo_current_peak_a"),
         )
         for measure_name, output_name in optional_measure_outputs:
             if re.search(rf"^\s*{re.escape(measure_name)}\s*=", log, re.IGNORECASE | re.MULTILINE):

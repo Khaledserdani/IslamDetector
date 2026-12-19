@@ -76,9 +76,15 @@ def attach_bucking_branch(
         "* Soft diode clamps bound output swing about the RX mid-bias.",
         "V_BUCK_CLAMP_HI RX_BUCK_CLAMP_HI RX_BIAS {V_BUCK_SWING_LIMIT}",
         "V_BUCK_CLAMP_LO RX_BUCK_CLAMP_LO RX_BIAS {-V_BUCK_SWING_LIMIT}",
-        "D_BUCK_CLAMP_HI BUCKED_RX RX_BUCK_CLAMP_HI D_BUCK_CLAMP",
-        "D_BUCK_CLAMP_LO RX_BUCK_CLAMP_LO BUCKED_RX D_BUCK_CLAMP",
+        "V_BUCK_CLAMP_HI_SENSE BUCKED_RX BUCKED_HI_SENSE 0",
+        "D_BUCK_CLAMP_HI BUCKED_HI_SENSE RX_BUCK_CLAMP_HI D_BUCK_CLAMP",
+        "V_BUCK_CLAMP_LO_SENSE RX_BUCK_CLAMP_LO BUCKED_LO 0",
+        "D_BUCK_CLAMP_LO BUCKED_LO BUCKED_RX D_BUCK_CLAMP",
         ".model D_BUCK_CLAMP D(Is=1p N=0.01 Rs=1 Cjo=2p Tt=0)",
+        ".meas tran BUCK_OUTPUT_MAX MAX V(BUCKED_RX)",
+        ".meas tran BUCK_OUTPUT_MIN MIN V(BUCKED_RX)",
+        ".meas tran BUCK_CLAMP_HI_CURRENT_PEAK MAX par('abs(I(V_BUCK_CLAMP_HI_SENSE))')",
+        ".meas tran BUCK_CLAMP_LO_CURRENT_PEAK MAX par('abs(I(V_BUCK_CLAMP_LO_SENSE))')",
         "* ---- end finite-output behavioral bucking branch ----",
     ]
     result = deck.replace(
