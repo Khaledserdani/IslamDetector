@@ -248,6 +248,31 @@ def parse_measure(log: str, measure_name: str) -> float:
     return value
 
 
+
+OPTIONAL_MEASURE_OUTPUTS = (
+    ("afe_low_gain_pre_enable", "afe_low_gain_pre_enable_v"),
+    ("afe_low_gain_previous", "afe_low_gain_previous_v"),
+    ("target_post_turnoff_current_peak", "target_post_turnoff_current_peak_a"),
+    ("buck_output_min_from_bias", "bucking_output_min_from_bias_v"),
+    ("buck_output_max_from_bias", "bucking_output_max_from_bias_v"),
+    ("buck_clamp_hi_current_peak", "bucking_clamp_hi_current_peak_a"),
+    ("buck_clamp_lo_current_peak", "bucking_clamp_lo_current_peak_a"),
+)
+
+
+def parse_optional_measurements(log: str) -> dict[str, float]:
+    """Parse optional diagnostics emitted by specialized behavioral RX decks."""
+    parsed = {}
+    for measure_name, output_name in OPTIONAL_MEASURE_OUTPUTS:
+        if re.search(
+            rf"^\s*{re.escape(measure_name)}\s*=",
+            log,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            parsed[output_name] = parse_measure(log, measure_name)
+    return parsed
+
+
 def build_deck(
     tx_template: str,
     switch_name: str,
@@ -336,17 +361,7 @@ def run_case(
                 "within_half_lsb": 1.0 if max(abs(e1), abs(e2)) <= HALF_LSB_V else 0.0,
             })
 
-        # Optional gain-sequencing measurements are emitted only by
-        # specialised AFE screens; keep the general RX runner compatible.
-        optional_measurements = {}
-        optional_measure_outputs = (
-            ("afe_low_gain_pre_enable", "afe_low_gain_pre_enable_v"),
-            ("afe_low_gain_previous", "afe_low_gain_previous_v"),
-            ("target_post_turnoff_current_peak", "target_post_turnoff_current_peak_a"),
-        )
-        for measure_name, output_name in optional_measure_outputs:
-            if re.search(rf"^\s*{re.escape(measure_name)}\s*=", log, re.IGNORECASE | re.MULTILINE):
-                optional_measurements[output_name] = parse_measure(log, measure_name)
+        optional_measurements = parse_optional_measurements(log)
 
         metrics = {
             **optional_measurements,
