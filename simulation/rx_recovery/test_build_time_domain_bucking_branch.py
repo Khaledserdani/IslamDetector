@@ -35,9 +35,9 @@ class BuckingBranchBuilderTests(unittest.TestCase):
 
     def test_initial_output_defaults_are_explicit_unselected_placeholders(self):
         result = attach_bucking_branch(self.deck, 0.8, 22.0, 87.82)
-        self.assertIn(f".param R_BUCK_OUT={DEFAULT_OUTPUT_RESISTANCE_OHM}", result)
-        self.assertIn(f".param C_BUCK_LOAD={DEFAULT_OUTPUT_CAPACITANCE_PF}p", result)
-        self.assertIn(f".param V_BUCK_SWING_LIMIT={DEFAULT_OUTPUT_SWING_LIMIT_V}", result)
+        self.assertIn(f".param R_BUCK_OUT={DEFAULT_OUTPUT_RESISTANCE_OHM:g}", result)
+        self.assertIn(f".param C_BUCK_LOAD={DEFAULT_OUTPUT_CAPACITANCE_PF:g}p", result)
+        self.assertIn(f".param V_BUCK_SWING_LIMIT={DEFAULT_OUTPUT_SWING_LIMIT_V:g}", result)
 
     def test_custom_gain_and_offset_are_rendered(self):
         result = attach_bucking_branch(
