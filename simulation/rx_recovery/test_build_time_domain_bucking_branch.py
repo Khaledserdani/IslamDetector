@@ -1,18 +1,16 @@
 import unittest
 
 from build_time_domain_bucking_branch import (
-    BUCKING_MARKER,
-    SWITCH_LINE,
-    attach_bucking_branch,
+    BUCKING_MARKER, SWITCH_LINE, attach_bucking_branch,
 )
 
 
 class BuckingBranchBuilderTests(unittest.TestCase):
     def setUp(self):
         self.deck = (
-            "V_RX_BIAS RX_BIAS 0 1.65\\n"
+            "V_RX_BIAS RX_BIAS 0 1.65\n"
             + SWITCH_LINE
-            + "\\n.tran 10n 650u 0 10n\\n.end\\n"
+            + "\n.tran 10n 650u 0 10n\n.end\n"
         )
 
     def test_inserts_reference_and_subtraction_before_final_end(self):
@@ -32,7 +30,7 @@ class BuckingBranchBuilderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             attach_bucking_branch(self.deck.replace(SWITCH_LINE, ""), 0.8, 22.0, 87.82)
         with self.assertRaises(ValueError):
-            attach_bucking_branch(self.deck + SWITCH_LINE + "\\n", 0.8, 22.0, 87.82)
+            attach_bucking_branch(self.deck + SWITCH_LINE + "\n", 0.8, 22.0, 87.82)
 
     def test_rejects_invalid_parameters(self):
         for values in ((-1.0, 22.0, 87.82), (0.8, 0.0, 87.82), (0.8, 22.0, 0.0)):
