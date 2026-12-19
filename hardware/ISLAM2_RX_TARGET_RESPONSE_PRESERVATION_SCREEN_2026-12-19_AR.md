@@ -24,7 +24,7 @@ For an assumed exponential primary flyback current Ip(t) = I0 * exp(-t/tau_p), a
 
     Ls * dIs/dt + Rs * Is = -M * dIp/dt, with Is(0) = 0
 
-The exact closed-form secondary current is implemented in run_target_response_preservation_screen.py, including the equal-time-constant limit. Its predicted peak time and peak current are emitted alongside the ngspice target-loop peak current. Their ratio is diagnostic only; no acceptance threshold is derived from it.
+The exact closed-form secondary current is implemented in run_target_response_preservation_screen.py, including the equal-time-constant limit. Its predicted peak time and peak current are emitted alongside the ngspice post-turn-off post-turn-off target-loop peak current. Their ratio is diagnostic only; no acceptance threshold is derived from it.
 
 ### Reference point (analytical calculation only)
 
@@ -40,7 +40,7 @@ These are closed-form reference values under a single-exponential primary-decay 
 
 ## Outputs and interpretation
 
-The CSV includes paired no-target and target ADC1/ADC2 voltages, signed target-induced ADC deltas, response amplitude, no-target baseline offset and drift, four-window/five-window readiness, target-response retention with active reset versus no reset, ngspice target-loop peak current, and the independent analytical RL peak estimate.
+The CSV includes paired no-target and target ADC1/ADC2 voltages, signed target-induced ADC deltas, response amplitude, no-target baseline offset and drift, four-window/five-window readiness, target-response retention with active reset versus no reset, ngspice post-turn-off post-turn-off target-loop peak current, and the independent analytical RL peak estimate.
 
 Interpret zero-target baseline readiness and target-response preservation separately. ADC1 and ADC2 share the parent model's ideal buffered source; this screen therefore does not qualify channel mismatch, ADC noise, quantization, or dual-ADC DMA behaviour.
 

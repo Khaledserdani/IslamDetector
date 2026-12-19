@@ -206,17 +206,17 @@ jobs:
           if not measurable:
               raise SystemExit("no paired active-reset/no-reset signal-retention ratios were generated")
           peak = max(float(row["target_response_amplitude_mv"]) for row in rows)
-          target_current_peak = max(float(row["target_current_peak_a"]) for row in rows)
+          target_post_turnoff_current_peak = max(float(row["target_post_turnoff_current_peak_a"]) for row in rows)
           if peak <= 1e-9:
               raise SystemExit("no resolvable target response was captured")
-          if target_current_peak <= 0.0:
+          if target_post_turnoff_current_peak <= 0.0:
               raise SystemExit("target RL loop did not develop a measurable induced current")
           print(f"Validated {len(rows)} rows, {len(grouped)} complete five-window groups.")
           ratios = [float(row["spice_to_analytical_target_peak_ratio"]) for row in rows]
           if any(value <= 0 for value in ratios):
               raise SystemExit("SPICE/analytical target-current ratio must be positive")
           print(f"Maximum paired target-response amplitude: {peak:.9f} mV")
-          print(f"Maximum induced RL target-loop current: {target_current_peak:.9f} A")
+          print(f"Maximum induced RL target-loop current: {target_post_turnoff_current_peak:.9f} A")
           print(f"SPICE/single-branch analytical target-current peak ratio: {min(ratios):.6f} .. {max(ratios):.6f} (diagnostic only)")
           print(f"Active-reset retention ratios: {len(measurable)}")
           print("Acceptance remains open: baseline recovery and target-signal preservation are reported separately.")

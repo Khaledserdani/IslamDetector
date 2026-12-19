@@ -342,7 +342,7 @@ def run_case(
         optional_measure_outputs = (
             ("afe_low_gain_pre_enable", "afe_low_gain_pre_enable_v"),
             ("afe_low_gain_previous", "afe_low_gain_previous_v"),
-            ("target_current_peak", "target_current_peak_a"),
+            ("target_post_turnoff_current_peak", "target_post_turnoff_current_peak_a"),
         )
         for measure_name, output_name in optional_measure_outputs:
             if re.search(rf"^\s*{re.escape(measure_name)}\s*=", log, re.IGNORECASE | re.MULTILINE):

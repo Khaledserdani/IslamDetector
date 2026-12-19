@@ -74,6 +74,29 @@ def extract_spice_parameter(deck: str, name: str) -> float:
     return parse_spice_value(match.group(1))
 
 
+
+def extract_tx_turnoff_time_s(tx_template: str) -> float:
+    """Read the gate pulse timing and return the end of its falling edge."""
+    match = re.search(
+        r"(?im)^\\s*V_GATE\\s+\\S+\\s+\\S+\\s+PULSE\\(\\s*\\S+\\s+\\S+\\s+"
+        r"([^\\s)]+)\\s+([^\\s)]+)\\s+([^\\s)]+)\\s+([^\\s)]+)",
+        tx_template,
+    )
+    if not match:
+        raise ValueError("cannot determine TX turn-off time from V_GATE PULSE source")
+    delay_token, rise_token, fall_token, width_token = match.groups()
+
+    def resolve(token: str) -> float:
+        if token.startswith("{") and token.endswith("}"):
+            return extract_spice_parameter(tx_template, token[1:-1])
+        return parse_spice_value(token)
+
+    turnoff_s = resolve(delay_token) + resolve(rise_token) + resolve(fall_token) + resolve(width_token)
+    if not math.isfinite(turnoff_s) or turnoff_s <= 0.0:
+        raise ValueError("derived TX turn-off time must be finite and positive")
+    return turnoff_s
+
+
 def target_coupling_coefficient(
     coil_inductance_h: float,
     target_inductance_h: float,
@@ -96,10 +119,14 @@ def append_target_loop(
     target_resistance_ohm: float,
     target_inductance_h: float,
     mutual_inductance_h: float,
+    target_measure_start_s: float,
 ) -> tuple[str, float]:
-    """Insert a floating, closed series-RL target loop before the sole .end."""
+    """Insert a floating RL target and measure its current only after TX turn-off."""
+
     if not math.isfinite(target_resistance_ohm) or target_resistance_ohm <= 0.0:
         raise ValueError("target resistance must be finite and positive")
+    if not math.isfinite(target_measure_start_s) or target_measure_start_s <= 0.0:
+        raise ValueError("post-turn-off measurement start must be finite and positive")
     coupling = target_coupling_coefficient(
         coil_inductance_h, target_inductance_h, mutual_inductance_h
     )
@@ -121,7 +148,7 @@ def append_target_loop(
         "* Large common-mode reference avoids an unreferenced floating-loop node.",
         "R_TARGET_GMIN TARGET_A 0 1G",
         "K_TARGET L_TX L_TARGET {ISLAM2_TARGET_K}",
-        ".meas tran TARGET_CURRENT_PEAK MAX par('abs(I(L_TARGET))')",
+        f".meas tran TARGET_POST_TURNOFF_CURRENT_PEAK MAX par('abs(I(L_TARGET))') FROM={target_measure_start_s:.12g}",
         "* ---- end reduced-order target loop ----",
         "",
     ]
@@ -189,7 +216,7 @@ def target_current_from_exponential_primary(
     ) / denominator
 
 
-def analytical_target_current_peak(
+def analytical_target_post_turnoff_current_peak(
     primary_current_at_turnoff_a: float,
     primary_decay_tau_s: float,
     target_resistance_ohm: float,
@@ -258,6 +285,7 @@ def make_base_deck(
 
 def run_screen(tx_template: str) -> list[dict[str, float | str]]:
     coil_inductance_h = extract_spice_parameter(tx_template, "LCOIL")
+    target_measure_start_s = extract_tx_turnoff_time_s(tx_template)
     primary_flyback_tau_s = estimate_single_branch_primary_tau_s(tx_template)
     rows_out: list[dict[str, float | str]] = []
     case_index = 0
@@ -273,7 +301,8 @@ def run_screen(tx_template: str) -> list[dict[str, float | str]]:
             tx_template, switch_name, switch, polarity, mode
         )
         target_deck, coupling = append_target_loop(
-            base_deck, coil_inductance_h, target_r, target_l, mutual
+            base_deck, coil_inductance_h, target_r, target_l, mutual,
+            target_measure_start_s,
         )
 
         # A strict paired baseline: every switch, timing, polarity and reset
@@ -300,7 +329,7 @@ def run_screen(tx_template: str) -> list[dict[str, float | str]]:
 
         case_index += 1
         target_tau_us = target_l / target_r * 1e6
-        analytical_peak_time_s, analytical_target_peak_a = analytical_target_current_peak(
+        analytical_peak_time_s, analytical_target_peak_a = analytical_target_post_turnoff_current_peak(
             target_metrics["tx_current_peak_a"], primary_flyback_tau_s,
             target_r, target_l, mutual,
         )
@@ -356,12 +385,12 @@ def run_screen(tx_template: str) -> list[dict[str, float | str]]:
                     "baseline_five_window_ready": baseline_group["five_windows_including_confirmation_ready"],
                     "no_target_tx_peak_current_a": no_target_metrics["tx_current_peak_a"],
                     "target_tx_peak_current_a": target_metrics["tx_current_peak_a"],
-                    "target_current_peak_a": target_metrics["target_current_peak_a"],
+                    "target_post_turnoff_current_peak_a": target_metrics["target_post_turnoff_current_peak_a"],
                     "analytical_single_branch_primary_tau_us": primary_flyback_tau_s * 1e6,
                     "analytical_target_peak_time_after_tx_off_us": analytical_peak_time_s * 1e6,
-                    "analytical_target_current_peak_a": analytical_target_peak_a,
+                    "analytical_target_post_turnoff_current_peak_a": analytical_target_peak_a,
                     "spice_to_analytical_target_peak_ratio": (
-                        target_metrics["target_current_peak_a"] / analytical_target_peak_a
+                        target_metrics["target_post_turnoff_current_peak_a"] / analytical_target_peak_a
                         if analytical_target_peak_a > 0.0 else ""
                     ),
                     "model_status": "paired shorted-RL target sensitivity; not a metal-material, FEM, depth or hardware model",
@@ -435,7 +464,7 @@ def main() -> None:
         "First-order analytical RL reference: "
         f"primary tau={rows[0]['analytical_single_branch_primary_tau_us']:.6f} us, "
         f"target peak time={rows[0]['analytical_target_peak_time_after_tx_off_us']:.6f} us, "
-        f"target current peak={rows[0]['analytical_target_current_peak_a']:.9f} A"
+        f"target current peak={rows[0]['analytical_target_post_turnoff_current_peak_a']:.9f} A"
     )
     print(
         "SPICE / analytical peak-current ratio (diagnostic, not acceptance): "
