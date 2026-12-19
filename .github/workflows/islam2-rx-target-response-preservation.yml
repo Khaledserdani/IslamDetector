@@ -1,0 +1,84 @@
+name: ISLAM 2 RX paired target-response preservation
+on:
+  pull_request:
+    branches:
+      - engineering/islam2-tx-spice-ci-validation
+    paths:
+      - 'simulation/rx_recovery/run_target_response_preservation_screen.py'
+      - 'simulation/rx_recovery/test_target_response_preservation_screen.py'
+      - '.github/workflows/islam2-rx-target-response-preservation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: islam2-rx-target-preservation-${{ github.event.pull_request.head.ref }}
+  cancel-in-progress: false
+
+jobs:
+  target-response-preservation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Fetch exact source revision without third-party actions
+        env:
+          SOURCE_REF: ${{ github.event.pull_request.head.sha }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          git init source
+          cd source
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git fetch --depth 1 origin "$SOURCE_REF"
+          git checkout --detach FETCH_HEAD
+
+      - name: Install ngspice
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y ngspice
+          ngspice --version | head -n 2
+
+      - name: Run target-loop and paired-delta unit tests
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 -m unittest -v simulation/rx_recovery/test_target_response_preservation_screen.py
+
+      - name: Execute paired no-target/target and reset/no-reset screen
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 simulation/rx_recovery/run_target_response_preservation_screen.py \
+            --tx-template hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir \
+            --out /tmp/islam2-rx-target-preservation.csv
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path("/tmp/islam2-rx-target-preservation.csv").open()))
+          expected = 3 * 2 * 2 * 2 * 9 * 5
+          if len(rows) != expected:
+              raise SystemExit(f"expected {expected} paired window rows, got {len(rows)}")
+          modes = {row["mode"] for row in rows}
+          targets = {row["target_case"] for row in rows}
+          if modes != {"NO_RESET", "ACTIVE_INPUT_RESET"} or len(targets) != 3:
+              raise SystemExit(f"unexpected mode/target dimensions: {modes}, {targets}")
+          if not any(float(row["target_response_amplitude_mv"]) > 1e-9 for row in rows):
+              raise SystemExit("no resolvable target response was captured")
+          active = [row for row in rows if row["mode"] == "ACTIVE_INPUT_RESET"]
+          measured = [row for row in active if row["target_response_preservation_pct_vs_no_reset"]]
+          if not measured:
+              raise SystemExit("no paired active-reset/no-reset preservation ratios were generated")
+          print(f"Validated {len(rows)} rows across {len(targets)} target RL cases.")
+          print(f"Paired active-reset retention observations: {len(measured)}")
+          print("Acceptance remains open: report signal retention and baseline recovery separately.")
+          PY
+
+      - name: Upload paired target-preservation CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: islam2-rx-target-response-preservation
+          path: /tmp/islam2-rx-target-preservation.csv
+          if-no-files-found: error
+          retention-days: 14
