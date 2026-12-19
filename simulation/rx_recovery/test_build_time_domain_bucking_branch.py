@@ -45,6 +45,18 @@ class BuckingBranchBuilderTests(unittest.TestCase):
         self.assertIn(f".param C_BUCK_LOAD={DEFAULT_OUTPUT_CAPACITANCE_PF:g}p", result)
         self.assertIn(f".param V_BUCK_SWING_LIMIT={DEFAULT_OUTPUT_SWING_LIMIT_V:g}", result)
 
+    def test_reference_polarity_is_explicit_and_reversible(self):
+        positive = attach_bucking_branch(self.deck, 0.8, 22.0, 87.82)
+        negative = attach_bucking_branch(
+            self.deck, 0.8, 22.0, 87.82, reference_polarity=-1.0
+        )
+        self.assertIn(".param V_BUCK_REF0=0.8", positive)
+        self.assertIn(".param V_BUCK_REF0=-0.8", negative)
+        with self.assertRaises(ValueError):
+            attach_bucking_branch(
+                self.deck, 0.8, 22.0, 87.82, reference_polarity=0.0
+            )
+
     def test_custom_gain_and_offset_are_rendered(self):
         result = attach_bucking_branch(
             self.deck, 0.8, 22.0, 87.82,

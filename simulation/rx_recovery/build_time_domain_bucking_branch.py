@@ -27,6 +27,7 @@ def attach_bucking_branch(
     reference_tau_us: float,
     tx_turnoff_us: float,
     *,
+    reference_polarity: float = 1.0,
     output_resistance_ohm: float = DEFAULT_OUTPUT_RESISTANCE_OHM,
     output_capacitance_pf: float = DEFAULT_OUTPUT_CAPACITANCE_PF,
     output_swing_limit_v: float = DEFAULT_OUTPUT_SWING_LIMIT_V,
@@ -35,7 +36,7 @@ def attach_bucking_branch(
 ) -> str:
     """Subtract a synthetic decay through a finite-RC, swing-limited output stage."""
     values = (
-        reference_amplitude_v, reference_tau_us, tx_turnoff_us,
+        reference_amplitude_v, reference_tau_us, tx_turnoff_us, reference_polarity,
         output_resistance_ohm, output_capacitance_pf,
         output_swing_limit_v, output_gain, output_offset_v,
     )
@@ -45,6 +46,8 @@ def attach_bucking_branch(
         raise ValueError("reference amplitude must be nonnegative; tau and TX turnoff must be positive")
     if output_resistance_ohm <= 0 or output_capacitance_pf <= 0 or output_swing_limit_v <= 0:
         raise ValueError("output resistance, capacitance and swing limit must be positive")
+    if reference_polarity not in (-1.0, 1.0):
+        raise ValueError("reference polarity must be -1 or +1")
     if output_gain < 0:
         raise ValueError("output gain must be nonnegative")
     if BUCKING_MARKER in deck:
@@ -61,7 +64,7 @@ def attach_bucking_branch(
         BUCKING_MARKER,
         "* Synthetic post-TX exponential reference; not fitted to a measured coil tail.",
         f".param T_BUCK_TX_OFF={tx_turnoff_us:.12g}u",
-        f".param V_BUCK_REF0={reference_amplitude_v:.12g}",
+        f".param V_BUCK_REF0={reference_polarity * reference_amplitude_v:.12g}",
         f".param TAU_BUCK={reference_tau_us:.12g}u",
         "B_BUCK_REFERENCE BUCK_REF RX_BIAS V={if(time>T_BUCK_TX_OFF, V_BUCK_REF0*exp(-(time-T_BUCK_TX_OFF)/TAU_BUCK), 0)}",
         "* Finite-output subtractor surrogate: gain/offset, series R, load C and swing clamps.",

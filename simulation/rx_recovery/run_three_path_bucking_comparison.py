@@ -28,6 +28,7 @@ from build_time_domain_bucking_branch import (
 # Deliberately broad, unselected reference placeholders for mismatch screening.
 REFERENCE_AMPLITUDES_V = (0.5, 1.0, 2.0)
 REFERENCE_TAUS_US = (10.0, 22.0, 44.0)
+REFERENCE_POLARITIES = (-1.0, 1.0)
 PATHS = ("CONVENTIONAL", "ACTIVE_RESET", "BUCKING")
 DENOM_EPS_MV = 1e-9
 
@@ -51,14 +52,16 @@ def polarity_matches(candidate_mv: float, conventional_mv: float) -> bool | str:
 
 
 def build_path_deck(tx_template, switch_name, switch, polarity, path,
-                    ref_amp=0.0, ref_tau=22.0):
+                    ref_amp=0.0, ref_tau=22.0, ref_polarity=1.0):
     deck, diagnostics, windows = paired.make_base_deck(
         tx_template, switch_name, switch, polarity,
         "ACTIVE_INPUT_RESET" if path == "ACTIVE_RESET" else "NO_RESET",
     )
     if path == "BUCKING":
         turnoff_us = paired.extract_tx_turnoff_time_s(tx_template) * 1e6
-        deck = attach_bucking_branch(deck, ref_amp, ref_tau, turnoff_us)
+        deck = attach_bucking_branch(
+            deck, ref_amp, ref_tau, turnoff_us, reference_polarity=ref_polarity
+        )
     return deck, diagnostics, windows
 
 
@@ -74,7 +77,9 @@ def run_comparison(tx_template: str):
     for (target_name, target_r, target_l, mutual), (sw_name, switch), polarity in itertools.product(
         paired.TARGET_CASES, rx.SWITCH_CANDIDATES.items(), paired.CHARGE_POLARITIES
     ):
-        for amp, tau in itertools.product(REFERENCE_AMPLITUDES_V, REFERENCE_TAUS_US):
+        for amp, tau, ref_polarity in itertools.product(
+            REFERENCE_AMPLITUDES_V, REFERENCE_TAUS_US, REFERENCE_POLARITIES
+        ):
             case_id += 1
             path_pairs = {}
             for path in PATHS:
@@ -83,11 +88,12 @@ def run_comparison(tx_template: str):
                     target_name, target_r, target_l, mutual, sw_name, polarity,
                     path, selected_amp if path == "BUCKING" else None,
                     tau if path == "BUCKING" else None,
+                    ref_polarity if path == "BUCKING" else None,
                 )
                 if cache_key not in path_cache:
                     base, diag, win = build_path_deck(
                         tx_template, sw_name, switch, polarity, path,
-                        selected_amp, tau,
+                        selected_amp, tau, ref_polarity,
                     )
                     target, coupling = paired.append_target_loop(
                         base, coil_l, target_r, target_l, mutual, turnoff_s
@@ -133,6 +139,7 @@ def run_comparison(tx_template: str):
                             "switch": sw_name, "charge_polarity": polarity,
                             "path": path, "reference_amplitude_v": selected_amp,
                             "reference_tau_us": tau if path == "BUCKING" else "",
+                            "reference_polarity": ref_polarity if path == "BUCKING" else "",
                             "bucking_output_resistance_ohm": DEFAULT_OUTPUT_RESISTANCE_OHM if path == "BUCKING" else "",
                             "bucking_output_capacitance_pf": DEFAULT_OUTPUT_CAPACITANCE_PF if path == "BUCKING" else "",
                             "bucking_output_swing_limit_v": DEFAULT_OUTPUT_SWING_LIMIT_V if path == "BUCKING" else "",
@@ -182,7 +189,7 @@ def main():
         writer.writerows(rows)
     print(f"Three-path paired RX comparison: {len(rows)} rows")
     print(f"Paths: {', '.join(PATHS)}")
-    print(f"Bucking reference sweep: amplitude={REFERENCE_AMPLITUDES_V} V; tau={REFERENCE_TAUS_US} us")
+    print(f"Bucking reference sweep: amplitude={REFERENCE_AMPLITUDES_V} V; tau={REFERENCE_TAUS_US} us; polarity={REFERENCE_POLARITIES}")
     print("All reference values are sensitivity inputs, not selected component or calibration values.")
     print(f"CSV: {args.out}")
     print("No TX enablement, BOM, or hardware qualification is implied.")

@@ -78,3 +78,12 @@ logic only, not that ngspice generated a physically valid trace.
 
 ## Measurement reference correction
 The bucking output minimum and maximum are now measured relative to RX mid-bias (BUCKED_RX minus RX_BIAS), rather than as absolute ground-referenced node voltages. This makes the recorded values directly comparable with the declared positive and negative swing bounds. Clamp-current measurements remain separate.
+
+
+## Reference polarity sweep
+The synthetic bucking reference now has an explicit polarity input constrained
+to -1 or +1. The three-path comparison sweeps both polarities for every
+amplitude/tau corner and records the chosen sign in the CSV. This avoids
+assuming that the measured coil decay has the same sign as an arbitrarily
+positive reference. Neither polarity is preselected; the measured no-target
+coil waveform must ultimately determine which sign is physically appropriate.
