@@ -42,6 +42,7 @@ class TargetResponsePreservationTests(unittest.TestCase):
         self.assertIn("R_TARGET TARGET_B TARGET_C {ISLAM2_TARGET_R}", deck)
         self.assertIn("V_TARGET_LOOP TARGET_C TARGET_A 0", deck)
         self.assertIn("K_TARGET L_TX L_TARGET {ISLAM2_TARGET_K}", deck)
+        self.assertIn(".meas tran TARGET_CURRENT_PEAK MAX par('abs(I(L_TARGET))')", deck)
         self.assertIn("R_TARGET_GMIN TARGET_A 0 1G", deck)
         self.assertGreater(k, 0.0)
 

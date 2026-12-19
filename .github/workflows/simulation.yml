@@ -206,10 +206,14 @@ jobs:
           if not measurable:
               raise SystemExit("no paired active-reset/no-reset signal-retention ratios were generated")
           peak = max(float(row["target_response_amplitude_mv"]) for row in rows)
+          target_current_peak = max(float(row["target_current_peak_a"]) for row in rows)
           if peak <= 1e-9:
               raise SystemExit("no resolvable target response was captured")
+          if target_current_peak <= 0.0:
+              raise SystemExit("target RL loop did not develop a measurable induced current")
           print(f"Validated {len(rows)} rows, {len(grouped)} complete five-window groups.")
           print(f"Maximum paired target-response amplitude: {peak:.9f} mV")
+          print(f"Maximum induced RL target-loop current: {target_current_peak:.9f} A")
           print(f"Active-reset retention ratios: {len(measurable)}")
           print("Acceptance remains open: baseline recovery and target-signal preservation are reported separately.")
           PY

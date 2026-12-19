@@ -121,6 +121,7 @@ def append_target_loop(
         "* Large common-mode reference avoids an unreferenced floating-loop node.",
         "R_TARGET_GMIN TARGET_A 0 1G",
         "K_TARGET L_TX L_TARGET {ISLAM2_TARGET_K}",
+        ".meas tran TARGET_CURRENT_PEAK MAX par('abs(I(L_TARGET))')",
         "* ---- end reduced-order target loop ----",
         "",
     ]
@@ -259,6 +260,7 @@ def run_screen(tx_template: str) -> list[dict[str, float | str]]:
                     "baseline_five_window_ready": baseline_group["five_windows_including_confirmation_ready"],
                     "no_target_tx_peak_current_a": no_target_metrics["tx_current_peak_a"],
                     "target_tx_peak_current_a": target_metrics["tx_current_peak_a"],
+                    "target_current_peak_a": target_metrics["target_current_peak_a"],
                     "model_status": "paired shorted-RL target sensitivity; not a metal-material, FEM, depth or hardware model",
                 })
 
