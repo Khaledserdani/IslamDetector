@@ -24,6 +24,9 @@ def attach_bucking_branch(deck: str, reference_amplitude_v: float,
         raise ValueError("bucking branch is already attached")
     if deck.count(SWITCH_LINE) != 1:
         raise ValueError("expected exactly one integrated RX isolation-switch line")
+    switch_cap_line = "C_RX_SWITCH_OFF RX_PROTECTED AFE_IN {C_RX_SWITCH_OFF}"
+    if deck.count(switch_cap_line) != 1:
+        raise ValueError("expected exactly one RX isolation off-capacitance line")
     if len(re.findall(r"(?im)^\s*\.end\s*$", deck)) != 1:
         raise ValueError("expected exactly one final .end directive")
 
@@ -40,6 +43,9 @@ def attach_bucking_branch(deck: str, reference_amplitude_v: float,
     ]
     result = deck.replace(
         SWITCH_LINE, "S_RX_ISOLATE BUCKED_RX AFE_IN RX_SWITCH_CTRL 0 SW_RX", 1
+    )
+    result = result.replace(
+        switch_cap_line, "C_RX_SWITCH_OFF BUCKED_RX AFE_IN {C_RX_SWITCH_OFF}", 1
     )
     end_match = re.search(r"(?im)^\s*\.end\s*$", result)
     if not end_match:
