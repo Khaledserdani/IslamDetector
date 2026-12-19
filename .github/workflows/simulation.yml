@@ -166,6 +166,65 @@ jobs:
           echo "All switch values, reset resistances, release charge and capacitances are behavioural sensitivity assumptions only." >> "$GITHUB_STEP_SUMMARY"
           cat /tmp/islam2-rx-active-reset-screen.csv >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Run paired RX target-response preservation screen
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 -m unittest -v simulation/rx_recovery/test_target_response_preservation_screen.py
+          python3 simulation/rx_recovery/run_target_response_preservation_screen.py \
+            --tx-template hardware/spice/ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir \
+            --out /tmp/islam2-rx-target-preservation.csv
+          python3 - <<'PY'
+          import csv
+          from collections import defaultdict
+          from pathlib import Path
+
+          rows = list(csv.DictReader(Path("/tmp/islam2-rx-target-preservation.csv").open()))
+          expected = 3 * 2 * 2 * 2 * 9 * 5
+          if len(rows) != expected:
+              raise SystemExit(f"expected {expected} paired window rows, got {len(rows)}")
+          modes = {row["mode"] for row in rows}
+          targets = {row["target_case"] for row in rows}
+          if modes != {"NO_RESET", "ACTIVE_INPUT_RESET"} or len(targets) != 3:
+              raise SystemExit(f"unexpected mode/target dimensions: {modes}, {targets}")
+          grouped = defaultdict(list)
+          for row in rows:
+              key = (
+                  row["target_case"], row["switch_candidate"], row["charge_injection_polarity"],
+                  row["mode"], row["candidate_start_delay_us"],
+              )
+              grouped[key].append(row)
+          if len(grouped) != 3 * 2 * 2 * 2 * 9:
+              raise SystemExit(f"unexpected five-window group count: {len(grouped)}")
+          if any(len(group) != 5 for group in grouped.values()):
+              raise SystemExit("one or more groups do not contain four analysis windows plus confirmation")
+          measurable = [
+              row for row in rows
+              if row["mode"] == "ACTIVE_INPUT_RESET"
+              and row["target_response_preservation_pct_vs_no_reset"] != ""
+          ]
+          if not measurable:
+              raise SystemExit("no paired active-reset/no-reset signal-retention ratios were generated")
+          peak = max(float(row["target_response_amplitude_mv"]) for row in rows)
+          if peak <= 1e-9:
+              raise SystemExit("no resolvable target response was captured")
+          print(f"Validated {len(rows)} rows, {len(grouped)} complete five-window groups.")
+          print(f"Maximum paired target-response amplitude: {peak:.9f} mV")
+          print(f"Active-reset retention ratios: {len(measurable)}")
+          print("Acceptance remains open: baseline recovery and target-signal preservation are reported separately.")
+          PY
+          echo "## ISLAM 2 RX paired target-response preservation" >> "$GITHUB_STEP_SUMMARY"
+          echo "Reduced-order shorted-RL target sensitivity only; not material identification, FEM, depth or hardware qualification." >> "$GITHUB_STEP_SUMMARY"
+          echo "The CSV records no-target baseline, target-induced ADC deltas, four analysis windows and fifth confirmation, with and without AFE input reset." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload paired RX target-response CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: islam2-rx-target-response-preservation
+          path: /tmp/islam2-rx-target-preservation.csv
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Record analytical outputs
         working-directory: source
         run: |
