@@ -128,14 +128,14 @@ class IntegratedRxFrontendTests(unittest.TestCase):
 
     def test_parse_optional_bucking_measurements(self):
         log = (
-            "buck_output_min = 1.31\n"
-            "buck_output_max = 1.98\n"
+            "buck_output_min_from_bias = 1.31\n"
+            "buck_output_max_from_bias = 1.98\n"
             "buck_clamp_hi_current_peak = 2.5e-3\n"
             "buck_clamp_lo_current_peak = 1.0e-4\n"
         )
         parsed = parse_optional_measurements(log)
-        self.assertAlmostEqual(parsed["bucking_output_min_v"], 1.31)
-        self.assertAlmostEqual(parsed["bucking_output_max_v"], 1.98)
+        self.assertAlmostEqual(parsed["bucking_output_min_from_bias_v"], 1.31)
+        self.assertAlmostEqual(parsed["bucking_output_max_from_bias_v"], 1.98)
         self.assertAlmostEqual(parsed["bucking_clamp_hi_current_peak_a"], 2.5e-3)
         self.assertAlmostEqual(parsed["bucking_clamp_lo_current_peak_a"], 1.0e-4)
 

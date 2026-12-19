@@ -253,8 +253,8 @@ OPTIONAL_MEASURE_OUTPUTS = (
     ("afe_low_gain_pre_enable", "afe_low_gain_pre_enable_v"),
     ("afe_low_gain_previous", "afe_low_gain_previous_v"),
     ("target_post_turnoff_current_peak", "target_post_turnoff_current_peak_a"),
-    ("buck_output_min", "bucking_output_min_v"),
-    ("buck_output_max", "bucking_output_max_v"),
+    ("buck_output_min_from_bias", "bucking_output_min_from_bias_v"),
+    ("buck_output_max_from_bias", "bucking_output_max_from_bias_v"),
     ("buck_clamp_hi_current_peak", "bucking_clamp_hi_current_peak_a"),
     ("buck_clamp_lo_current_peak", "bucking_clamp_lo_current_peak_a"),
 )

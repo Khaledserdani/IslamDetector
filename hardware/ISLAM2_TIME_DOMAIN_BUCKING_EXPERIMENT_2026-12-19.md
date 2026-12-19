@@ -74,3 +74,7 @@ result parser accepts these as optional measurements, so conventional and
 active-reset decks remain compatible and leave Bucking-only fields blank.
 Focused tests cover extraction of these optional values; this proves parsing
 logic only, not that ngspice generated a physically valid trace.
+
+
+## Measurement reference correction
+The bucking output minimum and maximum are now measured relative to RX mid-bias (BUCKED_RX minus RX_BIAS), rather than as absolute ground-referenced node voltages. This makes the recorded values directly comparable with the declared positive and negative swing bounds. Clamp-current measurements remain separate.
