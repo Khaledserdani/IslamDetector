@@ -102,6 +102,10 @@ class TargetResponsePreservationTests(unittest.TestCase):
             )
         with self.assertRaises(ValueError):
             analytical_target_current_peak(4.9, -1.0, 0.08, 20e-6, 5e-6)
+        with self.assertRaises(ValueError):
+            analytical_target_current_peak(4.9, 3.62e-6, 0.0, 20e-6, 5e-6)
+        with self.assertRaises(ValueError):
+            analytical_target_current_peak(4.9, 3.62e-6, 0.08, 0.0, 5e-6)
 
     def test_target_delta_is_paired_against_the_no_target_baseline(self):
         self.assertAlmostEqual(target_delta_millivolts(1.652, 1.650), 2.0)
