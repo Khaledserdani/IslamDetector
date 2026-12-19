@@ -1,0 +1,67 @@
+import math
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from run_target_response_preservation_screen import (
+    append_target_loop,
+    extract_spice_parameter,
+    parse_spice_value,
+    target_coupling_coefficient,
+    target_delta_millivolts,
+)
+
+
+class TargetResponsePreservationTests(unittest.TestCase):
+    def test_spice_scale_suffixes_are_parsed(self):
+        self.assertAlmostEqual(parse_spice_value("171.42u"), 171.42e-6)
+        self.assertAlmostEqual(parse_spice_value("2.5meg"), 2.5e6)
+        self.assertAlmostEqual(parse_spice_value("47k"), 47e3)
+
+    def test_coil_inductance_is_read_from_the_actual_tx_template(self):
+        template = ".param VBAT=12\n.param LCOIL=171.42u\n.end\n"
+        self.assertAlmostEqual(extract_spice_parameter(template, "LCOIL"), 171.42e-6)
+
+    def test_mutual_coupling_is_bounded_and_finite(self):
+        k = target_coupling_coefficient(171.42e-6, 20e-6, 5e-6)
+        self.assertGreater(k, 0.0)
+        self.assertLess(k, 1.0)
+        with self.assertRaises(ValueError):
+            target_coupling_coefficient(171.42e-6, 20e-6, 100e-6)
+        with self.assertRaises(ValueError):
+            target_coupling_coefficient(float("nan"), 20e-6, 5e-6)
+
+    def test_target_loop_is_a_closed_series_rl_circuit_before_final_end(self):
+        source = ".param LCOIL=171.42u\nL_TX N_TX DRAIN {LCOIL}\n.end\n"
+        deck, k = append_target_loop(source, 171.42e-6, 0.08, 20e-6, 5e-6)
+        self.assertEqual(deck.lower().count(".end"), 1)
+        self.assertTrue(deck.rstrip().lower().endswith(".end"))
+        self.assertIn("L_TARGET TARGET_A TARGET_B {ISLAM2_TARGET_L}", deck)
+        self.assertIn("R_TARGET TARGET_B TARGET_C {ISLAM2_TARGET_R}", deck)
+        self.assertIn("V_TARGET_LOOP TARGET_C TARGET_A 0", deck)
+        self.assertIn("K_TARGET L_TX L_TARGET {ISLAM2_TARGET_K}", deck)
+        self.assertIn("R_TARGET_GMIN TARGET_A 0 1G", deck)
+        self.assertGreater(k, 0.0)
+
+    def test_invalid_target_values_are_rejected(self):
+        source = ".param LCOIL=171.42u\n.end\n"
+        for resistance, inductance, mutual in (
+            (0.0, 20e-6, 5e-6),
+            (0.08, 0.0, 5e-6),
+            (0.08, 20e-6, 0.0),
+        ):
+            with self.subTest(resistance=resistance, inductance=inductance, mutual=mutual):
+                with self.assertRaises(ValueError):
+                    append_target_loop(source, 171.42e-6, resistance, inductance, mutual)
+
+    def test_target_delta_is_paired_against_the_no_target_baseline(self):
+        self.assertAlmostEqual(target_delta_millivolts(1.652, 1.650), 2.0)
+        self.assertAlmostEqual(target_delta_millivolts(1.648, 1.650), -2.0)
+        with self.assertRaises(ValueError):
+            target_delta_millivolts(math.inf, 1.65)
+
+
+if __name__ == "__main__":
+    unittest.main()
