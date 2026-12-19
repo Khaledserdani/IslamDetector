@@ -52,7 +52,10 @@ def run_comparison(tx_template: str):
     coil_l = paired.extract_spice_parameter(tx_template, "LCOIL")
     turnoff_s = paired.extract_tx_turnoff_time_s(tx_template)
     case_id = 0
-    # Baseline and target decks are always built with identical path/corner parameters.
+    path_cache = {}
+    # Conventional and active-reset paths do not depend on bucking-reference
+    # amplitude/tau; cache their paired runs rather than repeating 9 identical
+    # ngspice pairs for every reference corner.
     for (target_name, target_r, target_l, mutual), (sw_name, switch), polarity in itertools.product(
         paired.TARGET_CASES, rx.SWITCH_CANDIDATES.items(), paired.CHARGE_POLARITIES
     ):
@@ -60,12 +63,13 @@ def run_comparison(tx_template: str):
             case_id += 1
             path_pairs = {}
             for path in PATHS:
-                if path == "BUCKING":
-                    amp_values = (amp,)
-                else:
-                    # One neutral placeholder key keeps the comparison rows aligned.
-                    amp_values = (0.0,)
-                for selected_amp in amp_values:
+                selected_amp = amp if path == "BUCKING" else 0.0
+                cache_key = (
+                    target_name, target_r, target_l, mutual, sw_name, polarity,
+                    path, selected_amp if path == "BUCKING" else None,
+                    tau if path == "BUCKING" else None,
+                )
+                if cache_key not in path_cache:
                     base, diag, win = build_path_deck(
                         tx_template, sw_name, switch, polarity, path,
                         selected_amp, tau,
@@ -79,7 +83,8 @@ def run_comparison(tx_template: str):
                     target_idx = {(float(x["candidate_start_delay_us"]), int(x["window_index"])): x for x in target_windows}
                     if len(base_idx) != len(rx.SAMPLE_DELAYS_US) * rx.TOTAL_WINDOW_COUNT or len(target_idx) != len(base_idx):
                         raise AssertionError("paired run did not produce all five ADC windows")
-                    path_pairs[path] = (base_idx, target_idx, base_metrics, target_metrics, coupling, selected_amp)
+                    path_cache[cache_key] = (base_idx, target_idx, base_metrics, target_metrics, coupling, selected_amp)
+                path_pairs[path] = path_cache[cache_key]
             for delay in rx.SAMPLE_DELAYS_US:
                 for window in range(1, rx.TOTAL_WINDOW_COUNT + 1):
                     key = (float(delay), window)
