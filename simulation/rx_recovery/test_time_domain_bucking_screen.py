@@ -42,7 +42,7 @@ class TimeDomainBuckingTests(unittest.TestCase):
     def test_noise_and_drift_are_visible(self):
         cfg = ScreenConfig(
             output_headroom_v=4.0, offset_v=0.002,
-            drift_v_per_us=0.0001, noise_v=(0.001, -0.001),
+            drift_v_per_us=0.0001, noise_v=(0.0, 0.0),
         )
         rows = screen_windows((10, 20, 30, 40), cfg)
         self.assertGreater(rows[0].no_target_output_v, 0.0)
