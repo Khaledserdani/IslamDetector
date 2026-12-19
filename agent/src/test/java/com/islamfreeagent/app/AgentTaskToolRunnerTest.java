@@ -1,4 +1,5 @@
 package com.islamfreeagent.app;
+import android.system.Os;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Rule;
@@ -70,7 +71,7 @@ public class AgentTaskToolRunnerTest {
         File protectedFile = new File(temporary.getRoot(), "protected.txt");
         Files.write(protectedFile.toPath(), "keep".getBytes(StandardCharsets.UTF_8));
         File link = new File(temporary.getRoot(), "alias.txt");
-        Files.createSymbolicLink(link.toPath(), protectedFile.toPath());
+        Os.symlink(protectedFile.getAbsolutePath(), link.getAbsolutePath());
 
         JSONObject plan = new JSONObject().put("action", "write_and_read_text_files").put("files", new JSONArray()
             .put(new JSONObject().put("filename", "first.txt").put("content", "الأول"))
