@@ -53,6 +53,18 @@ final class AgentTaskToolRunner {
         if(body.indexOf('\0')>=0||body.getBytes(StandardCharsets.UTF_8).length>MAX_CONTENT_BYTES)
             throw new IllegalArgumentException("محتوى الملف يتجاوز الحد المسموح");
     }
+    private static void rejectSymbolicLink(File candidate) {
+        try {
+            // Canonicalization resolves an existing symlink, including aliases whose
+            // target remains inside the workspace. Safe filenames contain no separators.
+            if (!candidate.getAbsoluteFile().equals(candidate.getCanonicalFile())) {
+                throw new SecurityException("الروابط الرمزية غير مسموحة داخل مساحة العمل");
+            }
+        } catch (java.io.IOException error) {
+            throw new SecurityException("تعذر التحقق من مسار الملف؛ أُوقف التنفيذ", error);
+        }
+    }
+
     JSONObject execute(JSONObject plan) throws Exception {
         validate(plan);
         JSONArray files;
@@ -63,7 +75,9 @@ final class AgentTaskToolRunner {
         File root=workspace.getCanonicalFile();
         List<File> targets=new ArrayList<>(); List<byte[]> backups=new ArrayList<>(); List<Boolean> existed=new ArrayList<>();
         for(int i=0;i<files.length();i++) {
-            File target=new File(root,files.getJSONObject(i).getString("filename")).getCanonicalFile();
+            File lexicalTarget = new File(root, files.getJSONObject(i).getString("filename"));
+            rejectSymbolicLink(lexicalTarget);
+            File target = lexicalTarget.getCanonicalFile();
             if(!root.equals(target.getParentFile())) throw new SecurityException("مسار الملف خارج مجلد العمل");
             if(target.exists() && !target.isFile())
                 throw new IllegalArgumentException("المسار موجود لكنه ليس ملفاً عادياً: " + target.getName());
