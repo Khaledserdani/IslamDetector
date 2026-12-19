@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Three-path paired RX comparison: conventional, active reset, and behavioral bucking.
+
+This is a reduced-order ngspice sensitivity screen only. The exponential
+bucking reference is a placeholder sweep, not a fitted coil waveform.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import itertools
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import run_target_response_preservation_screen as paired
+import run_integrated_rx_frontend_spice as rx
+import run_rx_active_reset_screen as active_reset
+from build_time_domain_bucking_branch import attach_bucking_branch
+
+# Deliberately broad, unselected reference placeholders for mismatch screening.
+REFERENCE_AMPLITUDES_V = (0.5, 1.0, 2.0)
+REFERENCE_TAUS_US = (10.0, 22.0, 44.0)
+PATHS = ("CONVENTIONAL", "ACTIVE_RESET", "BUCKING")
+DENOM_EPS_MV = 1e-9
+
+
+def response_delta_mv(target_v: float, baseline_v: float) -> float:
+    return (target_v - baseline_v) * 1000.0
+
+
+def retention_pct(candidate_mv: float, conventional_mv: float) -> float | str:
+    if abs(conventional_mv) <= DENOM_EPS_MV:
+        return ""
+    return 100.0 * abs(candidate_mv) / abs(conventional_mv)
+
+
+def build_path_deck(tx_template, switch_name, switch, polarity, path,
+                    ref_amp=0.0, ref_tau=22.0):
+    deck, diagnostics, windows = paired.make_base_deck(
+        tx_template, switch_name, switch, polarity,
+        "ACTIVE_INPUT_RESET" if path == "ACTIVE_RESET" else "NO_RESET",
+    )
+    if path == "BUCKING":
+        turnoff_us = paired.extract_tx_turnoff_time_s(tx_template) * 1e6
+        deck = attach_bucking_branch(deck, ref_amp, ref_tau, turnoff_us)
+    return deck, diagnostics, windows
+
+
+def run_comparison(tx_template: str):
+    rows = []
+    coil_l = paired.extract_spice_parameter(tx_template, "LCOIL")
+    turnoff_s = paired.extract_tx_turnoff_time_s(tx_template)
+    case_id = 0
+    # Baseline and target decks are always built with identical path/corner parameters.
+    for (target_name, target_r, target_l, mutual), (sw_name, switch), polarity in itertools.product(
+        paired.TARGET_CASES, rx.SWITCH_CANDIDATES.items(), paired.CHARGE_POLARITIES
+    ):
+        for amp, tau in itertools.product(REFERENCE_AMPLITUDES_V, REFERENCE_TAUS_US):
+            case_id += 1
+            path_pairs = {}
+            for path in PATHS:
+                if path == "BUCKING":
+                    amp_values = (amp,)
+                else:
+                    # One neutral placeholder key keeps the comparison rows aligned.
+                    amp_values = (0.0,)
+                for selected_amp in amp_values:
+                    base, diag, win = build_path_deck(
+                        tx_template, sw_name, switch, polarity, path,
+                        selected_amp, tau,
+                    )
+                    target, coupling = paired.append_target_loop(
+                        base, coil_l, target_r, target_l, mutual, turnoff_s
+                    )
+                    _, base_windows, base_metrics = rx.run_case(base, diag, win)
+                    _, target_windows, target_metrics = rx.run_case(target, diag, win)
+                    base_idx = {(float(x["candidate_start_delay_us"]), int(x["window_index"])): x for x in base_windows}
+                    target_idx = {(float(x["candidate_start_delay_us"]), int(x["window_index"])): x for x in target_windows}
+                    if len(base_idx) != len(rx.SAMPLE_DELAYS_US) * rx.TOTAL_WINDOW_COUNT or len(target_idx) != len(base_idx):
+                        raise AssertionError("paired run did not produce all five ADC windows")
+                    path_pairs[path] = (base_idx, target_idx, base_metrics, target_metrics, coupling, selected_amp)
+            for delay in rx.SAMPLE_DELAYS_US:
+                for window in range(1, rx.TOTAL_WINDOW_COUNT + 1):
+                    key = (float(delay), window)
+                    conventional = path_pairs["CONVENTIONAL"][0][key]
+                    for path in PATHS:
+                        base_idx, target_idx, base_metrics, target_metrics, coupling, selected_amp = path_pairs[path]
+                        baseline = base_idx[key]
+                        observed = target_idx[key]
+                        d1 = response_delta_mv(float(observed["adc1_voltage_v"]), float(baseline["adc1_voltage_v"]))
+                        d2 = response_delta_mv(float(observed["adc2_voltage_v"]), float(baseline["adc2_voltage_v"]))
+                        signal = max(abs(d1), abs(d2))
+                        conv_target = path_pairs["CONVENTIONAL"][1][key]
+                        conv_d = max(
+                            abs(response_delta_mv(float(conv_target["adc1_voltage_v"]), float(conventional["adc1_voltage_v"]))),
+                            abs(response_delta_mv(float(conv_target["adc2_voltage_v"]), float(conventional["adc2_voltage_v"]))),
+                        )
+                        rows.append({
+                            "case_id": case_id, "target_case": target_name,
+                            "target_r_ohm": target_r, "target_l_h": target_l,
+                            "target_m_h": mutual, "target_tau_us": target_l/target_r*1e6,
+                            "switch": sw_name, "charge_polarity": polarity,
+                            "path": path, "reference_amplitude_v": selected_amp,
+                            "reference_tau_us": tau if path == "BUCKING" else "",
+                            "start_delay_us": delay, "window_index": window,
+                            "baseline_adc1_v": baseline["adc1_voltage_v"],
+                            "baseline_adc2_v": baseline["adc2_voltage_v"],
+                            "baseline_worst_offset_mv": max(abs(float(baseline["adc1_baseline_error_mv"])), abs(float(baseline["adc2_baseline_error_mv"]))),
+                            "target_delta_adc1_mv": d1, "target_delta_adc2_mv": d2,
+                            "target_response_mv": signal,
+                            "retention_vs_conventional_pct": retention_pct(signal, conv_d),
+                            "afe_buffer_min_v": base_metrics["rx_afe_bw_min_v"],
+                            "afe_buffer_max_v": base_metrics["rx_afe_bw_max_v"],
+                            "target_afe_buffer_min_v": target_metrics["rx_afe_bw_min_v"],
+                            "target_afe_buffer_max_v": target_metrics["rx_afe_bw_max_v"],
+                            "coupling_k": coupling,
+                            "model_scope": "behavioral SPICE + shorted-RL surrogate; not hardware, material, FEM or depth evidence",
+                        })
+    if not rows:
+        raise AssertionError("comparison produced no rows")
+    return rows
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tx-template", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    rows = run_comparison(args.tx_template.read_text(encoding="utf-8"))
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"Three-path paired RX comparison: {len(rows)} rows")
+    print(f"Paths: {', '.join(PATHS)}")
+    print(f"Bucking reference sweep: amplitude={REFERENCE_AMPLITUDES_V} V; tau={REFERENCE_TAUS_US} us")
+    print("All reference values are sensitivity inputs, not selected component or calibration values.")
+    print(f"CSV: {args.out}")
+    print("No TX enablement, BOM, or hardware qualification is implied.")
+
+if __name__ == "__main__":
+    main()
