@@ -1,0 +1,30 @@
+name: ISLAM 2 Time-Domain Bucking Screen
+
+on:
+  pull_request:
+    paths:
+      - "simulation/rx_recovery/time_domain_bucking_screen.py"
+      - "simulation/rx_recovery/test_time_domain_bucking_screen.py"
+      - ".github/workflows/islam2-time-domain-bucking.yml"
+  push:
+    branches:
+      - "experiment/islam2-time-domain-bucking-screen"
+    paths:
+      - "simulation/rx_recovery/time_domain_bucking_screen.py"
+      - "simulation/rx_recovery/test_time_domain_bucking_screen.py"
+      - ".github/workflows/islam2-time-domain-bucking.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  bucking-model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run isolated bucking unit tests
+        working-directory: simulation/rx_recovery
+        run: python -m unittest -v test_time_domain_bucking_screen.py
