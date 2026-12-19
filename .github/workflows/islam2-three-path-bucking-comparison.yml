@@ -1,0 +1,29 @@
+name: ISLAM 2 Three-Path Bucking Comparison
+on:
+  pull_request:
+    paths:
+      - "simulation/rx_recovery/run_three_path_bucking_comparison.py"
+      - "simulation/rx_recovery/test_three_path_bucking_comparison.py"
+      - "simulation/rx_recovery/build_time_domain_bucking_branch.py"
+      - ".github/workflows/islam2-three-path-bucking-comparison.yml"
+  push:
+    branches:
+      - "experiment/islam2-time-domain-bucking-screen"
+    paths:
+      - "simulation/rx_recovery/run_three_path_bucking_comparison.py"
+      - "simulation/rx_recovery/test_three_path_bucking_comparison.py"
+      - "simulation/rx_recovery/build_time_domain_bucking_branch.py"
+      - ".github/workflows/islam2-three-path-bucking-comparison.yml"
+permissions:
+  contents: read
+jobs:
+  structural-and-metric-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run comparison helper tests
+        working-directory: simulation/rx_recovery
+        run: python -m unittest -v test_three_path_bucking_comparison.py test_build_time_domain_bucking_branch.py
