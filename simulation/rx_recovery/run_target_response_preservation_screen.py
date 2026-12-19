@@ -197,7 +197,6 @@ def analytical_target_current_peak(
     mutual_inductance_h: float,
 ) -> tuple[float, float]:
     """Return (peak time after TX off, peak target current) for the RL screen."""
-    tau_target_s = target_inductance_h / target_resistance_ohm
     if not all(math.isfinite(value) for value in (
         primary_current_at_turnoff_a, primary_decay_tau_s,
         target_resistance_ohm, target_inductance_h, mutual_inductance_h,
@@ -207,7 +206,7 @@ def analytical_target_current_peak(
         primary_decay_tau_s, target_resistance_ohm, target_inductance_h
     ) <= 0.0 or mutual_inductance_h < 0.0:
         raise ValueError("invalid analytical target peak inputs")
-
+    tau_target_s = target_inductance_h / target_resistance_ohm
     scale = max(primary_decay_tau_s, tau_target_s)
     if abs(primary_decay_tau_s - tau_target_s) <= 1e-10 * scale:
         peak_time_s = 0.5 * (primary_decay_tau_s + tau_target_s)
@@ -457,6 +456,7 @@ def main() -> None:
         )
     print(f"CSV: {args.out}")
     print("NOTE: the analytical RL result assumes an exponential primary flyback and a lumped series-RL target; it is an independent sanity reference only.")
+    print("NOTE: the analytical primary time constant ignores current sharing into the parallel TVS stack and nonlinear clamp/diode behaviour.")
     print("NOTE: ADC1/ADC2 share the same ideal AFE source in the parent model; channel mismatch remains unqualified.")
     print("NOTE: target R/L/M values are reduced-order sensitivity assumptions, not a metal identification model.")
     print("NOTE: no target material, depth, RX delay, component, or hardware setting is approved by this screen.")
