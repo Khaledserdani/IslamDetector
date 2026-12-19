@@ -1,25 +1,19 @@
 """Attach an isolated behavioral time-domain bucking branch to an integrated RX deck.
 
-This is a structural deck transformer only. It does not run ngspice and does not
-claim the exponential reference matches a physical coil or preserves target
-sensitivity. Reference amplitude and tau are explicit sweep inputs.
+Structural deck transformer only; not ngspice execution or physical evidence.
+Reference amplitude and tau are explicit sweep inputs.
 """
 from __future__ import annotations
 
 import math
 import re
 
-
 SWITCH_LINE = "S_RX_ISOLATE RX_PROTECTED AFE_IN RX_SWITCH_CTRL 0 SW_RX"
 BUCKING_MARKER = "* ---- ISLAM2 time-domain bucking reference (behavioral only) ----"
 
 
-def attach_bucking_branch(
-    deck: str,
-    reference_amplitude_v: float,
-    reference_tau_us: float,
-    tx_turnoff_us: float,
-) -> str:
+def attach_bucking_branch(deck: str, reference_amplitude_v: float,
+                          reference_tau_us: float, tx_turnoff_us: float) -> str:
     """Subtract a synthetic post-TX exponential reference before RX isolation."""
     values = (reference_amplitude_v, reference_tau_us, tx_turnoff_us)
     if not all(math.isfinite(value) for value in values):
@@ -30,7 +24,7 @@ def attach_bucking_branch(
         raise ValueError("bucking branch is already attached")
     if deck.count(SWITCH_LINE) != 1:
         raise ValueError("expected exactly one integrated RX isolation-switch line")
-    if len(re.findall(r"(?im)^\\s*\\.end\\s*$", deck)) != 1:
+    if len(re.findall(r"(?im)^\s*\.end\s*$", deck)) != 1:
         raise ValueError("expected exactly one final .end directive")
 
     branch = [
@@ -44,8 +38,10 @@ def attach_bucking_branch(
         "E_BUCK_SUBTRACT BUCKED_RX RX_BIAS RX_PROTECTED BUCK_REF 1",
         "* ---- end behavioral bucking branch ----",
     ]
-    result = deck.replace(SWITCH_LINE, "S_RX_ISOLATE BUCKED_RX AFE_IN RX_SWITCH_CTRL 0 SW_RX", 1)
-    end_match = re.search(r"(?im)^\\s*\\.end\\s*$", result)
+    result = deck.replace(
+        SWITCH_LINE, "S_RX_ISOLATE BUCKED_RX AFE_IN RX_SWITCH_CTRL 0 SW_RX", 1
+    )
+    end_match = re.search(r"(?im)^\s*\.end\s*$", result)
     if not end_match:
         raise ValueError("final .end directive disappeared during transformation")
-    return result[:end_match.start()] + "\\n".join(branch) + "\\n" + result[end_match.start():]
+    return result[:end_match.start()] + "\n".join(branch) + "\n" + result[end_match.start():]
