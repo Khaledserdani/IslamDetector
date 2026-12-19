@@ -78,8 +78,8 @@ def extract_spice_parameter(deck: str, name: str) -> float:
 def extract_tx_turnoff_time_s(tx_template: str) -> float:
     """Read the gate pulse timing and return the end of its falling edge."""
     match = re.search(
-        r"(?im)^\\s*V_GATE\\s+\\S+\\s+\\S+\\s+PULSE\\(\\s*\\S+\\s+\\S+\\s+"
-        r"([^\\s)]+)\\s+([^\\s)]+)\\s+([^\\s)]+)\\s+([^\\s)]+)",
+        r"(?im)^\s*V_GATE\s+\S+\s+\S+\s+PULSE\(\s*\S+\s+\S+\s+"
+        r"([^\s)]+)\s+([^\s)]+)\s+([^\s)]+)\s+([^\s)]+)",
         tx_template,
     )
     if not match:
