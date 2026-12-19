@@ -18,6 +18,8 @@ class BuckingBranchBuilderTests(unittest.TestCase):
         self.assertIn("B_BUCK_REFERENCE BUCK_REF RX_BIAS", result)
         self.assertIn("E_BUCK_SUBTRACT BUCKED_RX RX_BIAS RX_PROTECTED BUCK_REF 1", result)
         self.assertIn("S_RX_ISOLATE BUCKED_RX AFE_IN", result)
+        self.assertIn("C_RX_SWITCH_OFF BUCKED_RX AFE_IN {C_RX_SWITCH_OFF}", result)
+        self.assertNotIn("C_RX_SWITCH_OFF RX_PROTECTED AFE_IN", result)
         self.assertEqual(result.lower().count(".end"), 1)
         self.assertLess(result.index(BUCKING_MARKER), result.lower().rindex(".end"))
 
@@ -29,6 +31,8 @@ class BuckingBranchBuilderTests(unittest.TestCase):
     def test_rejects_missing_or_duplicate_switch_line(self):
         with self.assertRaises(ValueError):
             attach_bucking_branch(self.deck.replace(SWITCH_LINE, ""), 0.8, 22.0, 87.82)
+        with self.assertRaises(ValueError):
+            attach_bucking_branch(self.deck.replace("C_RX_SWITCH_OFF", "C_RX_SWITCH_OFF_MISSING"), 0.8, 22.0, 87.82)
         with self.assertRaises(ValueError):
             attach_bucking_branch(self.deck + SWITCH_LINE + "\n", 0.8, 22.0, 87.82)
 
