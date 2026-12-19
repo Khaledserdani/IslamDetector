@@ -217,7 +217,7 @@ jobs:
               raise SystemExit("SPICE/analytical target-current ratio must be positive")
           print(f"Maximum paired target-response amplitude: {peak:.9f} mV")
           print(f"Maximum induced RL target-loop current: {target_current_peak:.9f} A")
-          print(f"SPICE/analytical target-current peak ratio: {min(ratios):.6f} .. {max(ratios):.6f} (diagnostic only)")
+          print(f"SPICE/single-branch analytical target-current peak ratio: {min(ratios):.6f} .. {max(ratios):.6f} (diagnostic only)")
           print(f"Active-reset retention ratios: {len(measurable)}")
           print("Acceptance remains open: baseline recovery and target-signal preservation are reported separately.")
           PY

@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from run_target_response_preservation_screen import (
     analytical_target_current_peak,
-    estimate_primary_flyback_tau_s,
+    estimate_single_branch_primary_tau_s,
     target_current_from_exponential_primary,
     append_target_loop,
     extract_spice_parameter,
@@ -68,7 +68,7 @@ class TargetResponsePreservationTests(unittest.TestCase):
             ".param RCLAMP=47\n"
         )
         expected = 171.42e-6 / (0.3817 + 47.0 + 0.1)
-        self.assertAlmostEqual(estimate_primary_flyback_tau_s(tx), expected, places=12)
+        self.assertAlmostEqual(estimate_single_branch_primary_tau_s(tx), expected, places=12)
 
     def test_analytical_target_rl_response_starts_at_zero_and_has_positive_peak(self):
         current_at_zero = target_current_from_exponential_primary(

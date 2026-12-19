@@ -135,8 +135,8 @@ def append_target_loop(
 FLYBACK_DIODE_SERIES_R_OHM = 0.1
 
 
-def estimate_primary_flyback_tau_s(tx_template: str) -> float:
-    """First-order L/(Rcoil + Rclamp + diode Rs) flyback decay estimate."""
+def estimate_single_branch_primary_tau_s(tx_template: str) -> float:
+    """Single-branch L/(Rcoil + Rclamp + diode Rs) reference time constant.\n\n    This is not the effective decay constant of the full parallel TVS network.\n    """
     coil_l = extract_spice_parameter(tx_template, "LCOIL")
     coil_r = extract_spice_parameter(tx_template, "RCOIL")
     clamp_r = extract_spice_parameter(tx_template, "RCLAMP")
@@ -258,7 +258,7 @@ def make_base_deck(
 
 def run_screen(tx_template: str) -> list[dict[str, float | str]]:
     coil_inductance_h = extract_spice_parameter(tx_template, "LCOIL")
-    primary_flyback_tau_s = estimate_primary_flyback_tau_s(tx_template)
+    primary_flyback_tau_s = estimate_single_branch_primary_tau_s(tx_template)
     rows_out: list[dict[str, float | str]] = []
     case_index = 0
 
@@ -357,7 +357,7 @@ def run_screen(tx_template: str) -> list[dict[str, float | str]]:
                     "no_target_tx_peak_current_a": no_target_metrics["tx_current_peak_a"],
                     "target_tx_peak_current_a": target_metrics["tx_current_peak_a"],
                     "target_current_peak_a": target_metrics["target_current_peak_a"],
-                    "analytical_primary_flyback_tau_us": primary_flyback_tau_s * 1e6,
+                    "analytical_single_branch_primary_tau_us": primary_flyback_tau_s * 1e6,
                     "analytical_target_peak_time_after_tx_off_us": analytical_peak_time_s * 1e6,
                     "analytical_target_current_peak_a": analytical_target_peak_a,
                     "spice_to_analytical_target_peak_ratio": (
@@ -433,7 +433,7 @@ def main() -> None:
     ]
     print(
         "First-order analytical RL reference: "
-        f"primary tau={rows[0]['analytical_primary_flyback_tau_us']:.6f} us, "
+        f"primary tau={rows[0]['analytical_single_branch_primary_tau_us']:.6f} us, "
         f"target peak time={rows[0]['analytical_target_peak_time_after_tx_off_us']:.6f} us, "
         f"target current peak={rows[0]['analytical_target_current_peak_a']:.9f} A"
     )
@@ -456,7 +456,7 @@ def main() -> None:
         )
     print(f"CSV: {args.out}")
     print("NOTE: the analytical RL result assumes an exponential primary flyback and a lumped series-RL target; it is an independent sanity reference only.")
-    print("NOTE: the analytical primary time constant ignores current sharing into the parallel TVS stack and nonlinear clamp/diode behaviour.")
+    print("NOTE: the single-branch primary time constant is not the effective full-network decay constant; it ignores parallel TVS current sharing and nonlinear clamp/diode behaviour.")
     print("NOTE: ADC1/ADC2 share the same ideal AFE source in the parent model; channel mismatch remains unqualified.")
     print("NOTE: target R/L/M values are reduced-order sensitivity assumptions, not a metal identification model.")
     print("NOTE: no target material, depth, RX delay, component, or hardware setting is approved by this screen.")
