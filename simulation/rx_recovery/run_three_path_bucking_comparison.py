@@ -30,9 +30,17 @@ def response_delta_mv(target_v: float, baseline_v: float) -> float:
 
 
 def retention_pct(candidate_mv: float, conventional_mv: float) -> float | str:
+    """Magnitude retention; polarity is reported independently."""
     if abs(conventional_mv) <= DENOM_EPS_MV:
         return ""
     return 100.0 * abs(candidate_mv) / abs(conventional_mv)
+
+
+def polarity_matches(candidate_mv: float, conventional_mv: float) -> bool | str:
+    """Return whether paired target-response polarity is preserved."""
+    if abs(candidate_mv) <= DENOM_EPS_MV or abs(conventional_mv) <= DENOM_EPS_MV:
+        return ""
+    return candidate_mv * conventional_mv > 0.0
 
 
 def build_path_deck(tx_template, switch_name, switch, polarity, path,
@@ -97,10 +105,13 @@ def run_comparison(tx_template: str):
                         d2 = response_delta_mv(float(observed["adc2_voltage_v"]), float(baseline["adc2_voltage_v"]))
                         signal = max(abs(d1), abs(d2))
                         conv_target = path_pairs["CONVENTIONAL"][1][key]
-                        conv_d = max(
-                            abs(response_delta_mv(float(conv_target["adc1_voltage_v"]), float(conventional["adc1_voltage_v"]))),
-                            abs(response_delta_mv(float(conv_target["adc2_voltage_v"]), float(conventional["adc2_voltage_v"]))),
+                        conv_d1 = response_delta_mv(
+                            float(conv_target["adc1_voltage_v"]), float(conventional["adc1_voltage_v"])
                         )
+                        conv_d2 = response_delta_mv(
+                            float(conv_target["adc2_voltage_v"]), float(conventional["adc2_voltage_v"])
+                        )
+                        conv_d = max(abs(conv_d1), abs(conv_d2))
                         rows.append({
                             "case_id": case_id, "target_case": target_name,
                             "target_r_ohm": target_r, "target_l_h": target_l,
@@ -114,6 +125,10 @@ def run_comparison(tx_template: str):
                             "baseline_worst_offset_mv": max(abs(float(baseline["adc1_baseline_error_mv"])), abs(float(baseline["adc2_baseline_error_mv"]))),
                             "target_delta_adc1_mv": d1, "target_delta_adc2_mv": d2,
                             "target_response_mv": signal,
+                            "adc1_magnitude_retention_vs_conventional_pct": retention_pct(d1, conv_d1),
+                            "adc2_magnitude_retention_vs_conventional_pct": retention_pct(d2, conv_d2),
+                            "adc1_response_polarity_matches_conventional": polarity_matches(d1, conv_d1),
+                            "adc2_response_polarity_matches_conventional": polarity_matches(d2, conv_d2),
                             "retention_vs_conventional_pct": retention_pct(signal, conv_d),
                             "afe_buffer_min_v": base_metrics["rx_afe_bw_min_v"],
                             "afe_buffer_max_v": base_metrics["rx_afe_bw_max_v"],
