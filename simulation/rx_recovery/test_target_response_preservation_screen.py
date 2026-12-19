@@ -6,6 +6,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from run_target_response_preservation_screen import (
+    analytical_target_current_peak,
+    estimate_primary_flyback_tau_s,
+    target_current_from_exponential_primary,
     append_target_loop,
     extract_spice_parameter,
     parse_spice_value,
@@ -56,6 +59,49 @@ class TargetResponsePreservationTests(unittest.TestCase):
             with self.subTest(resistance=resistance, inductance=inductance, mutual=mutual):
                 with self.assertRaises(ValueError):
                     append_target_loop(source, 171.42e-6, resistance, inductance, mutual)
+
+
+    def test_first_order_primary_flyback_tau_uses_declared_template_values(self):
+        tx = (
+            ".param LCOIL=171.42u\n"
+            ".param RCOIL=0.3817\n"
+            ".param RCLAMP=47\n"
+        )
+        expected = 171.42e-6 / (0.3817 + 47.0 + 0.1)
+        self.assertAlmostEqual(estimate_primary_flyback_tau_s(tx), expected, places=12)
+
+    def test_analytical_target_rl_response_starts_at_zero_and_has_positive_peak(self):
+        current_at_zero = target_current_from_exponential_primary(
+            0.0, 4.9, 3.62e-6, 0.08, 20e-6, 5e-6
+        )
+        peak_time, peak_current = analytical_target_current_peak(
+            4.9, 3.62e-6, 0.08, 20e-6, 5e-6
+        )
+        self.assertAlmostEqual(current_at_zero, 0.0, places=12)
+        self.assertGreater(peak_time, 0.0)
+        self.assertGreater(peak_current, 0.0)
+        self.assertGreater(
+            peak_current,
+            target_current_from_exponential_primary(
+                10e-6, 4.9, 3.62e-6, 0.08, 20e-6, 5e-6
+            ),
+        )
+
+    def test_equal_primary_and_target_time_constants_have_finite_limit(self):
+        peak_time, peak_current = analytical_target_current_peak(
+            4.9, 250e-6, 0.08, 20e-6, 5e-6
+        )
+        expected_current = 5e-6 * 4.9 / (20e-6 * math.e)
+        self.assertAlmostEqual(peak_time, 250e-6, places=12)
+        self.assertAlmostEqual(peak_current, expected_current, places=12)
+
+    def test_analytical_target_model_rejects_invalid_inputs(self):
+        with self.assertRaises(ValueError):
+            target_current_from_exponential_primary(
+                -1e-6, 4.9, 3.62e-6, 0.08, 20e-6, 5e-6
+            )
+        with self.assertRaises(ValueError):
+            analytical_target_current_peak(4.9, -1.0, 0.08, 20e-6, 5e-6)
 
     def test_target_delta_is_paired_against_the_no_target_baseline(self):
         self.assertAlmostEqual(target_delta_millivolts(1.652, 1.650), 2.0)

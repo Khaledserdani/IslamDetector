@@ -129,6 +129,98 @@ def append_target_loop(
     return "\n".join(lines) + "\n", coupling
 
 
+
+# The generic flyback diode in ISLAM2_TX_CLAMP_1MM_FIRST_ORDER_TEMPLATE.cir
+# uses Rs=0.1 ohm. This remains an assumed behavioural parameter.
+FLYBACK_DIODE_SERIES_R_OHM = 0.1
+
+
+def estimate_primary_flyback_tau_s(tx_template: str) -> float:
+    """First-order L/(Rcoil + Rclamp + diode Rs) flyback decay estimate."""
+    coil_l = extract_spice_parameter(tx_template, "LCOIL")
+    coil_r = extract_spice_parameter(tx_template, "RCOIL")
+    clamp_r = extract_spice_parameter(tx_template, "RCLAMP")
+    total_r = coil_r + clamp_r + FLYBACK_DIODE_SERIES_R_OHM
+    if not math.isfinite(total_r) or total_r <= 0.0:
+        raise ValueError("primary flyback resistance must be finite and positive")
+    return coil_l / total_r
+
+
+def target_current_from_exponential_primary(
+    time_s: float,
+    primary_current_at_turnoff_a: float,
+    primary_decay_tau_s: float,
+    target_resistance_ohm: float,
+    target_inductance_h: float,
+    mutual_inductance_h: float,
+) -> float:
+    """Exact secondary RL current for Ip=Ip0*exp(-t/tau_p), it(0)=0."""
+    numeric = (
+        time_s, primary_current_at_turnoff_a, primary_decay_tau_s,
+        target_resistance_ohm, target_inductance_h, mutual_inductance_h,
+    )
+    if not all(math.isfinite(value) for value in numeric):
+        raise ValueError("analytical target inputs must be finite")
+    if time_s < 0.0 or primary_current_at_turnoff_a < 0.0:
+        raise ValueError("time and primary turn-off current must be non-negative")
+    if min(primary_decay_tau_s, target_resistance_ohm, target_inductance_h) <= 0.0:
+        raise ValueError("decay tau, target resistance and inductance must be positive")
+    if mutual_inductance_h < 0.0:
+        raise ValueError("mutual inductance must be non-negative")
+
+    tau_target_s = target_inductance_h / target_resistance_ohm
+    scale = max(primary_decay_tau_s, tau_target_s)
+    if abs(primary_decay_tau_s - tau_target_s) <= 1e-10 * scale:
+        tau = 0.5 * (primary_decay_tau_s + tau_target_s)
+        return (
+            mutual_inductance_h * primary_current_at_turnoff_a
+            / (target_inductance_h * tau)
+            * time_s * math.exp(-time_s / tau)
+        )
+
+    denominator = 1.0 / tau_target_s - 1.0 / primary_decay_tau_s
+    coefficient = (
+        mutual_inductance_h * primary_current_at_turnoff_a
+        / (target_inductance_h * primary_decay_tau_s)
+    )
+    return coefficient * (
+        math.exp(-time_s / primary_decay_tau_s)
+        - math.exp(-time_s / tau_target_s)
+    ) / denominator
+
+
+def analytical_target_current_peak(
+    primary_current_at_turnoff_a: float,
+    primary_decay_tau_s: float,
+    target_resistance_ohm: float,
+    target_inductance_h: float,
+    mutual_inductance_h: float,
+) -> tuple[float, float]:
+    """Return (peak time after TX off, peak target current) for the RL screen."""
+    tau_target_s = target_inductance_h / target_resistance_ohm
+    if not all(math.isfinite(value) for value in (
+        primary_current_at_turnoff_a, primary_decay_tau_s,
+        target_resistance_ohm, target_inductance_h, mutual_inductance_h,
+    )):
+        raise ValueError("analytical target peak inputs must be finite")
+    if primary_current_at_turnoff_a < 0.0 or min(
+        primary_decay_tau_s, target_resistance_ohm, target_inductance_h
+    ) <= 0.0 or mutual_inductance_h < 0.0:
+        raise ValueError("invalid analytical target peak inputs")
+
+    scale = max(primary_decay_tau_s, tau_target_s)
+    if abs(primary_decay_tau_s - tau_target_s) <= 1e-10 * scale:
+        peak_time_s = 0.5 * (primary_decay_tau_s + tau_target_s)
+    else:
+        denominator = 1.0 / tau_target_s - 1.0 / primary_decay_tau_s
+        peak_time_s = math.log(primary_decay_tau_s / tau_target_s) / denominator
+    peak_current_a = target_current_from_exponential_primary(
+        peak_time_s, primary_current_at_turnoff_a, primary_decay_tau_s,
+        target_resistance_ohm, target_inductance_h, mutual_inductance_h,
+    )
+    return peak_time_s, peak_current_a
+
+
 def target_delta_millivolts(target_voltage_v: float, no_target_voltage_v: float) -> float:
     if not math.isfinite(target_voltage_v) or not math.isfinite(no_target_voltage_v):
         raise ValueError("ADC voltages must be finite")
@@ -167,6 +259,7 @@ def make_base_deck(
 
 def run_screen(tx_template: str) -> list[dict[str, float | str]]:
     coil_inductance_h = extract_spice_parameter(tx_template, "LCOIL")
+    primary_flyback_tau_s = estimate_primary_flyback_tau_s(tx_template)
     rows_out: list[dict[str, float | str]] = []
     case_index = 0
 
@@ -208,6 +301,10 @@ def run_screen(tx_template: str) -> list[dict[str, float | str]]:
 
         case_index += 1
         target_tau_us = target_l / target_r * 1e6
+        analytical_peak_time_s, analytical_target_peak_a = analytical_target_current_peak(
+            target_metrics["tx_current_peak_a"], primary_flyback_tau_s,
+            target_r, target_l, mutual,
+        )
         for start_delay in rx.SAMPLE_DELAYS_US:
             baseline_group = baseline_groups[float(start_delay)]
             for window_index in range(1, rx.TOTAL_WINDOW_COUNT + 1):
@@ -261,6 +358,13 @@ def run_screen(tx_template: str) -> list[dict[str, float | str]]:
                     "no_target_tx_peak_current_a": no_target_metrics["tx_current_peak_a"],
                     "target_tx_peak_current_a": target_metrics["tx_current_peak_a"],
                     "target_current_peak_a": target_metrics["target_current_peak_a"],
+                    "analytical_primary_flyback_tau_us": primary_flyback_tau_s * 1e6,
+                    "analytical_target_peak_time_after_tx_off_us": analytical_peak_time_s * 1e6,
+                    "analytical_target_current_peak_a": analytical_target_peak_a,
+                    "spice_to_analytical_target_peak_ratio": (
+                        target_metrics["target_current_peak_a"] / analytical_target_peak_a
+                        if analytical_target_peak_a > 0.0 else ""
+                    ),
                     "model_status": "paired shorted-RL target sensitivity; not a metal-material, FEM, depth or hardware model",
                 })
 
@@ -323,6 +427,21 @@ def main() -> None:
             f"- {name}: R={resistance:g} ohm, L={inductance*1e6:g} uH, "
             f"M={mutual*1e6:g} uH, tau={inductance/resistance*1e6:g} us"
         )
+    analytic_ratios = [
+        float(row["spice_to_analytical_target_peak_ratio"])
+        for row in rows
+        if row["spice_to_analytical_target_peak_ratio"] != ""
+    ]
+    print(
+        "First-order analytical RL reference: "
+        f"primary tau={rows[0]['analytical_primary_flyback_tau_us']:.6f} us, "
+        f"target peak time={rows[0]['analytical_target_peak_time_after_tx_off_us']:.6f} us, "
+        f"target current peak={rows[0]['analytical_target_current_peak_a']:.9f} A"
+    )
+    print(
+        "SPICE / analytical peak-current ratio (diagnostic, not acceptance): "
+        f"{min(analytic_ratios):.6f} .. {max(analytic_ratios):.6f}"
+    )
     for mode in MODES:
         selected = [row for row in rows if row["mode"] == mode]
         peaks = [float(row["target_response_amplitude_mv"]) for row in selected]
@@ -337,6 +456,7 @@ def main() -> None:
             f"min={min(peaks):.6f}mV, mean active/no-reset retention={mean_retention:.2f}%"
         )
     print(f"CSV: {args.out}")
+    print("NOTE: the analytical RL result assumes an exponential primary flyback and a lumped series-RL target; it is an independent sanity reference only.")
     print("NOTE: ADC1/ADC2 share the same ideal AFE source in the parent model; channel mismatch remains unqualified.")
     print("NOTE: target R/L/M values are reduced-order sensitivity assumptions, not a metal identification model.")
     print("NOTE: no target material, depth, RX delay, component, or hardware setting is approved by this screen.")
