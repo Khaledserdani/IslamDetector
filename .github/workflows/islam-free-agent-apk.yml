@@ -28,6 +28,7 @@ on:
       - release/islam-unified-local-ai-lab
     paths:
       - 'agent/**'
+      - 'lab/**'
       - 'build.gradle'
       - 'settings.gradle'
       - 'gradle.properties'
