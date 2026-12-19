@@ -66,3 +66,11 @@ drift, switch charge injection at the subtractor, or PCB coupling. The offset
 parameter is exposed for later stress testing; its default zero must not be
 read as a noise-free hardware claim. The full runner has not been executed in
 ngspice, so no performance or headroom result is claimed.
+
+
+The three-path runner also records the synthetic subtractor's output minimum and
+maximum and peak current through each swing-clamp branch. The general ngspice
+result parser accepts these as optional measurements, so conventional and
+active-reset decks remain compatible and leave Bucking-only fields blank.
+Focused tests cover extraction of these optional values; this proves parsing
+logic only, not that ngspice generated a physically valid trace.

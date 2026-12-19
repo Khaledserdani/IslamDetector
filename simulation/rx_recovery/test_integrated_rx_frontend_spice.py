@@ -13,6 +13,7 @@ from run_integrated_rx_frontend_spice import (
     build_deck,
     build_rx_appendix,
     parse_measure,
+    parse_optional_measurements,
 )
 
 
@@ -123,6 +124,23 @@ class IntegratedRxFrontendTests(unittest.TestCase):
             parse_measure("adc1_sample_0 = 1.650402e+00\n", "adc1_sample_0"),
             1.650402,
         )
+
+
+    def test_parse_optional_bucking_measurements(self):
+        log = (
+            "buck_output_min = 1.31\n"
+            "buck_output_max = 1.98\n"
+            "buck_clamp_hi_current_peak = 2.5e-3\n"
+            "buck_clamp_lo_current_peak = 1.0e-4\n"
+        )
+        parsed = parse_optional_measurements(log)
+        self.assertAlmostEqual(parsed["bucking_output_min_v"], 1.31)
+        self.assertAlmostEqual(parsed["bucking_output_max_v"], 1.98)
+        self.assertAlmostEqual(parsed["bucking_clamp_hi_current_peak_a"], 2.5e-3)
+        self.assertAlmostEqual(parsed["bucking_clamp_lo_current_peak_a"], 1.0e-4)
+
+    def test_parse_optional_measurements_omits_absent_diagnostics(self):
+        self.assertEqual(parse_optional_measurements("ordinary RX log\n"), {})
 
     def test_parse_measure_rejects_missing_and_nonfinite_values(self):
         with self.assertRaises(RuntimeError):

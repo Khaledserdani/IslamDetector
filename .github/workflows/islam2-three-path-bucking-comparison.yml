@@ -5,6 +5,8 @@ on:
       - "simulation/rx_recovery/run_three_path_bucking_comparison.py"
       - "simulation/rx_recovery/test_three_path_bucking_comparison.py"
       - "simulation/rx_recovery/build_time_domain_bucking_branch.py"
+      - "simulation/rx_recovery/run_integrated_rx_frontend_spice.py"
+      - "simulation/rx_recovery/test_integrated_rx_frontend_spice.py"
       - ".github/workflows/islam2-three-path-bucking-comparison.yml"
   push:
     branches:
@@ -13,6 +15,8 @@ on:
       - "simulation/rx_recovery/run_three_path_bucking_comparison.py"
       - "simulation/rx_recovery/test_three_path_bucking_comparison.py"
       - "simulation/rx_recovery/build_time_domain_bucking_branch.py"
+      - "simulation/rx_recovery/run_integrated_rx_frontend_spice.py"
+      - "simulation/rx_recovery/test_integrated_rx_frontend_spice.py"
       - ".github/workflows/islam2-three-path-bucking-comparison.yml"
 permissions:
   contents: read
@@ -26,4 +30,4 @@ jobs:
           python-version: "3.12"
       - name: Run comparison helper tests
         working-directory: simulation/rx_recovery
-        run: python -m unittest -v test_three_path_bucking_comparison.py test_build_time_domain_bucking_branch.py
+        run: python -m unittest -v test_three_path_bucking_comparison.py test_build_time_domain_bucking_branch.py test_integrated_rx_frontend_spice.py
