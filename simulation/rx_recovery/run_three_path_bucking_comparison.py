@@ -16,7 +16,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_target_response_preservation_screen as paired
 import run_integrated_rx_frontend_spice as rx
 import run_rx_active_reset_screen as active_reset
-from build_time_domain_bucking_branch import attach_bucking_branch
+from build_time_domain_bucking_branch import (
+    attach_bucking_branch,
+    DEFAULT_OUTPUT_RESISTANCE_OHM,
+    DEFAULT_OUTPUT_CAPACITANCE_PF,
+    DEFAULT_OUTPUT_SWING_LIMIT_V,
+    DEFAULT_OUTPUT_GAIN,
+    DEFAULT_OUTPUT_OFFSET_V,
+)
 
 # Deliberately broad, unselected reference placeholders for mismatch screening.
 REFERENCE_AMPLITUDES_V = (0.5, 1.0, 2.0)
@@ -126,6 +133,11 @@ def run_comparison(tx_template: str):
                             "switch": sw_name, "charge_polarity": polarity,
                             "path": path, "reference_amplitude_v": selected_amp,
                             "reference_tau_us": tau if path == "BUCKING" else "",
+                            "bucking_output_resistance_ohm": DEFAULT_OUTPUT_RESISTANCE_OHM if path == "BUCKING" else "",
+                            "bucking_output_capacitance_pf": DEFAULT_OUTPUT_CAPACITANCE_PF if path == "BUCKING" else "",
+                            "bucking_output_swing_limit_v": DEFAULT_OUTPUT_SWING_LIMIT_V if path == "BUCKING" else "",
+                            "bucking_output_gain": DEFAULT_OUTPUT_GAIN if path == "BUCKING" else "",
+                            "bucking_output_offset_v": DEFAULT_OUTPUT_OFFSET_V if path == "BUCKING" else "",
                             "start_delay_us": delay, "window_index": window,
                             "baseline_adc1_v": baseline["adc1_voltage_v"],
                             "baseline_adc2_v": baseline["adc2_voltage_v"],
@@ -142,7 +154,7 @@ def run_comparison(tx_template: str):
                             "target_afe_buffer_min_v": target_metrics["rx_afe_bw_min_v"],
                             "target_afe_buffer_max_v": target_metrics["rx_afe_bw_max_v"],
                             "coupling_k": coupling,
-                            "model_scope": "behavioral SPICE + shorted-RL surrogate; not hardware, material, FEM or depth evidence",
+                            "model_scope": "synthetic reference + finite-RC/diode-clamped subtractor and shorted-RL surrogate; not hardware, vendor AFE, material, FEM or depth evidence",
                         })
     if not rows:
         raise AssertionError("comparison produced no rows")

@@ -43,3 +43,26 @@ coefficients or PCB layout. No component values, gyrator topology, BOM, KiCad
 schematic, purchase or production enablement are authorized by this experiment.
 Keep TX fail-closed and retain the previous recovery path unless later evidence
 shows a robust improvement.
+
+
+## Revision 3 addition — finite-output bucking-stage surrogate
+The three-path deck builder no longer uses an ideal unity-gain dependent source
+as the final subtraction output. It now represents the output with:
+- explicit gain and offset placeholders;
+- a finite series output resistance and output load capacitance;
+- upper/lower diode clamps referenced to RX mid-bias;
+- the existing synthetic exponential reference input.
+
+The runner records the output-model placeholders in each Bucking CSV row. The
+initial defaults (1 kΩ, 1 nF, ±0.35 V clamp, unity gain, zero offset) are only a
+reproducible structural/sensitivity starting point; they are not component
+choices, measured amplifier limits, or accepted operating conditions. The clamp
+is a simple diode surrogate and its knee includes diode-model behavior.
+
+This addition improves the behavioral topology but is not yet a completed
+analog model. It does not include vendor op-amp dynamics, slew rate, input
+common-mode limits, output-current foldback, broadband noise, temperature
+drift, switch charge injection at the subtractor, or PCB coupling. The offset
+parameter is exposed for later stress testing; its default zero must not be
+read as a noise-free hardware claim. The full runner has not been executed in
+ngspice, so no performance or headroom result is claimed.
