@@ -31,14 +31,14 @@ class TargetResponsePreservationTests(unittest.TestCase):
 
     def test_tx_turnoff_is_derived_from_gate_pulse_and_falling_edge(self):
         tx = (
-            ".param T_PULSE=77.8u\\n"
-            "V_GATE GATE 0 PULSE(0 10 10u 10n 10n {T_PULSE} 1m)\\n"
+            ".param T_PULSE=77.8u\n"
+            "V_GATE GATE 0 PULSE(0 10 10u 10n 10n {T_PULSE} 1m)\n"
         )
         self.assertAlmostEqual(extract_tx_turnoff_time_s(tx), 87.82e-6, places=12)
 
     def test_tx_turnoff_parser_rejects_missing_gate_pulse(self):
         with self.assertRaises(ValueError):
-            extract_tx_turnoff_time_s(".param T_PULSE=77.8u\\n")
+            extract_tx_turnoff_time_s(".param T_PULSE=77.8u\n")
 
     def test_mutual_coupling_is_bounded_and_finite(self):
         k = target_coupling_coefficient(171.42e-6, 20e-6, 5e-6)
