@@ -384,3 +384,22 @@ Artifacts المنشورة وغير منتهية الصلاحية وقت الت�
 - لا توجد قراءات في النموذج؛ كل الخانات تبدأ NOT MEASURED. لم يُضف DCR أو L/Q افتراضي.
 - آخر CI المتاح لا يزال #2151 على SHA 782731a؛ ليس على الرؤوس الأحدث. لا build evidence جديد.
 - الخطوة التالية: استكمال مراجعة source/test، ثم الحصول على CI حديث، وبعد توفر الملف وأجهزة القياس ملء السجل فعلياً قبل اعتماد AFE/TX.
+
+
+## متابعة Rev A — 2026-12-20 — إعادة تحقق GitHub وCI على HEAD
+
+- أُعيد حل مرجع الفرع مباشرة من GitHub: HEAD هو `111069b70cbbaad4df994959b51240acf4740cb1`، وآخر commit بتاريخ 2026-12-17 بعنوان `test(protocol): restore valid ADS8860 reference before session test`. تغييره البرمجي سطر واحد يعيد VREF صالحاً للاختبار بعد حالات الرفض السلبية في `test_rev_a_protocol.c`.
+- مقارنة `main...hardware/rev-a-measurement-design`: الحالة diverged، الفرع 842 commits ahead و44 behind؛ لا merge أو rebase أو تعديل main.
+- PR #6 مغلق منذ 2026-11-11 16:54:39 UTC، غير مدمج، وDraft flag ظاهر في metadata. PR #7 مفتوح Draft، آخر تحديث 2026-12-17؛ لم يتغير أي منهما.
+- CI #2310 / run ID `50062939725` اكتمل success على SHA المطابق تماماً `111069b...` بتاريخ 2026-12-17. الوظائف الأربع نجحت: android-app، protocol-tests، rp2040-firmware، esp32-s3-bridge. لا توجد وظائف فاشلة في هذا التشغيل.
+- protocol-tests: 107 اختبار Python نجحت؛ C protocol/session وmeasurement producer وbounded history نجحت. يتضمن مصدر الاختبار تغطية migration schema v1-v5 على SQLite host mirror؛ هذا ليس اختبار ترقية على Android runtime فعلي.
+- RP2040: build ناجح؛ UF2 تحقق من 156 blocks و39,936 payload bytes وFamily ID `0xE48BFF56`، العنوان `0x10000000..0x10009C00`، SHA-256 `36021b122d4b2bf36fd088c25cf1d6a5311dcb1352201eec3dd11c2f3c8d60e6`. Artifact ID `17121995715` وحجم ZIP المرفوع 31,350 bytes. هو Timing-Test فقط، لا Firmware قياس ميداني.
+- Android: Gradle BUILD SUCCESSFUL وAPK ZIP verification ناجح؛ SHA-256 للـAPK `262c93ea1ebab369ffce750285e6370fa41ea985c36e6a78a56cb9d25f51dfbc`. Artifact ID `17121144523` وحجم 30,336 bytes. ملاحظة deprecated API غير حاجبة.
+- ESP32-S3: ESP-IDF v5.4 build ناجح وesptool تحقق من صورة esp32s3 (6 segments، checksum/hash valid). Artifact ID `17122075614` وحجم 118,919 bytes، SHA-256 `bce30e7fe8805b753ff54b8e4757b6cbc55b9ff81436c3953ca69701a21a04eb`. الحزمة موسومة BUILD-ONLY؛ لا تسجلها كملف تفليش/تشغيل ميداني.
+- بوابات الأمان بقيت مغلقة في المصدر: `ENABLE_ADS8861_CAPTURE=0`, `ADS8861_HARDWARE_VALIDATED=0`, `REV_A_PHYSICAL_TX_VALIDATED=0`. DEVICE_INFO الافتراضي ADC_NONE وSTART يرفض TX_NOT_ARMED. ESP32 UART/SoftAP معطلان افتراضياً وGPIO TX/RX=-1.
+- مراجعة PIO الساكنة تؤكد أن تسلسل CONVST/SCLK في المصدر متوافق حسابياً مع تعليقات 125MHz؛ لا يوجد قياس logic-analyzer أو jitter فعلي، ولا اعتماد acquisition timing.
+- Android يحفظ RAW16 وmetadata عبر batch cursor وsession/generation guards؛ القيم التفسيرية signal/confidence/depth لا تُتاح قبل صلاحية القياس. اختبارات migration v1-v5 هي host SQLite mirror/source-contract، وليست إثباتاً لترقية DB على جهاز Android فعلي.
+- لم تظهر حزمة تصنيع قابلة للتجميع: لا schematic/PCB KiCad مع ERC/DRC، ولا BOM نهائي برقم مصنع/حزمة/قدرة، ولا Gerber/Drill/PCBA أو assembly/acceptance pack. لا توجد قياسات DD32 DCR/L/Q/قطبية/اقتران أو RX transient/clip-release؛ المخزون صفر ولوحة ESP32 الدقيقة غير محددة.
+- الحالة تبقى **NOT READY FOR FABRICATION**. لا تفعيل ADC/TX ولا اختيار GPIO ولا توصيل 220V أو مرحلة TX. الخطوة التالية: تحديد لوحة ESP32 ومراجعة مخططها، ثم continuity وUART loopback منخفض الجهد؛ بالتوازي تنفيذ سجل DD32 بقياسات موثقة، وبعدها اعتماد AFE/protection/TX ثم KiCad وBOM وGerber/PCBA واختبارات قبول.
+
+[CI #2310 / run 50062939725](https://github.com/Khaledserdani/IslamDetector/actions/runs/50062939725)
