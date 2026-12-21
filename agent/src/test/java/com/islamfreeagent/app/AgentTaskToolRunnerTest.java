@@ -66,6 +66,26 @@ public class AgentTaskToolRunnerTest {
         assertTrue(directory.isDirectory());
     }
 
+    @Test public void rejectsSymlinkAliasToWorkspaceFileBeforeWritingBatch() throws Exception {
+        File protectedFile = new File(temporary.getRoot(), "protected.txt");
+        Files.write(protectedFile.toPath(), "keep".getBytes(StandardCharsets.UTF_8));
+        File link = new File(temporary.getRoot(), "alias.txt");
+        Files.createSymbolicLink(link.toPath(), protectedFile.toPath());
+
+        JSONObject plan = new JSONObject().put("action", "write_and_read_text_files").put("files", new JSONArray()
+            .put(new JSONObject().put("filename", "first.txt").put("content", "الأول"))
+            .put(new JSONObject().put("filename", "alias.txt").put("content", "overwrite")));
+
+        try {
+            new AgentTaskToolRunner(temporary.getRoot()).execute(plan);
+            fail("symbolic links must be rejected even when their target is inside the workspace");
+        } catch (SecurityException expected) {
+            assertTrue(expected.getMessage().contains("الروابط الرمزية"));
+        }
+        assertFalse(new File(temporary.getRoot(), "first.txt").exists());
+        assertEquals("keep", new String(Files.readAllBytes(protectedFile.toPath()), StandardCharsets.UTF_8));
+    }
+
     @Test public void rejectsExtraFieldsAndEmptyFileLists() throws Exception {
         JSONObject extra=new JSONObject().put("action","write_and_read_text_files").put("files",new JSONArray()).put("command","rm -rf /");
         try { AgentTaskToolRunner.validate(extra); fail("extra fields must be rejected"); }
