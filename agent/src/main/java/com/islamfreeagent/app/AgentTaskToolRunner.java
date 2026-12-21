@@ -1,5 +1,6 @@
 package com.islamfreeagent.app;
 import android.content.Context;
+import android.os.Build;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
@@ -12,6 +13,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -58,23 +60,32 @@ final class AgentTaskToolRunner {
             throw new IllegalArgumentException("محتوى الملف يتجاوز الحد المسموح");
     }
     private static void rejectSymbolicLink(File candidate) {
+        // Files.isSymbolicLink uses the host filesystem implementation on API 26+.
+        // Keep Os.lstat for the application's API 24/25 compatibility floor.
+        if (Build.VERSION.SDK_INT >= 26) {
+            if (Files.isSymbolicLink(candidate.toPath())) {
+                throw new SecurityException("الروابط الرمزية غير مسموحة داخل مساحة العمل");
+            }
+            return;
+        }
         try {
             StructStat stat = Os.lstat(candidate.getAbsolutePath());
             if ((stat.st_mode & OsConstants.S_IFMT) == OsConstants.S_IFLNK) {
                 throw new SecurityException("الروابط الرمزية غير مسموحة داخل مساحة العمل");
             }
+            return;
         } catch (ErrnoException error) {
             if (error.errno != OsConstants.ENOENT) {
                 throw new SecurityException("تعذر التحقق من نوع الملف؛ أُوقف التنفيذ", error);
             }
-            // lstat reports ENOENT for a missing entry and for some dangling-link cases.
-            try {
-                Os.readlink(candidate.getAbsolutePath());
-                throw new SecurityException("الروابط الرمزية غير مسموحة داخل مساحة العمل");
-            } catch (ErrnoException readError) {
-                if (readError.errno != OsConstants.ENOENT && readError.errno != OsConstants.EINVAL) {
-                    throw new SecurityException("تعذر التحقق من الرابط الرمزي؛ أُوقف التنفيذ", readError);
-                }
+        }
+        // On API 24/25, detect dangling links without following them.
+        try {
+            Os.readlink(candidate.getAbsolutePath());
+            throw new SecurityException("الروابط الرمزية غير مسموحة داخل مساحة العمل");
+        } catch (ErrnoException readError) {
+            if (readError.errno != OsConstants.ENOENT && readError.errno != OsConstants.EINVAL) {
+                throw new SecurityException("تعذر التحقق من الرابط الرمزي؛ أُوقف التنفيذ", readError);
             }
         }
     }
