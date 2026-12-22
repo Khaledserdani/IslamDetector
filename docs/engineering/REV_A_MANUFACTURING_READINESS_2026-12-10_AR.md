@@ -162,3 +162,37 @@ Artifacts لهذا التشغيل:
 - **لا CI على HEAD الحالي**، ولا build/test نتيجة بعد هذه التغييرات. محاولة git clone في بيئة التنفيذ فشلت لعدم حل github.com، وواجهة GitHub المتاحة هنا للقراءة/تحديث الملفات لا تعرض workflow_dispatch. Workflow في المستودع active ويحتوي workflow_dispatch، لكن لم أشغّله من هذه الجلسة.
 - لا اختبار عتادي: لا UART loopback، لا RP2040 reset فعلي، لا قياس PIO/ADC، لا DCR/L/Q/اقتران أو RX transient/clip-release.
 - لا KiCad/PCB/BOM/Gerber/PCBA/assembly؛ الحالة لا تزال NOT READY FOR FABRICATION.
+
+
+## ملحق إعادة تحقق — 2026-12-22
+
+### GitHub وPR
+- HEAD الحالي عند بدء هذه الجولة: `e12ed0b24d95b8bb354e7967ba8635e680b7e542`، والفرع `hardware/rev-a-measurement-design`.
+- آخر commit: `docs(rev-a): record Dec 20 GitHub and CI verification` بتاريخ 2026-12-20. مقارنة هذا commit مع `111069b70cbbaad4df994959b51240acf4740cb1` تُظهر commit واحداً فقط يغيّر `docs/PROJECT_CHECKPOINT_AR.md` (19 إضافة، دون حذف)؛ لا تغيير في Firmware أو Android بين SHA الذي اجتاز CI والـHEAD الحالي.
+- المقارنة الحية مع `main`: diverged، الفرع 843 commits ahead و49 behind. لا merge أو rebase ولا تعديل على main.
+- PR #6: closed، merged=false، closed_at=2026-11-11T16:54:39Z، وdraft=true في metadata. لم يُفتح أو يُدمج.
+- PR #7: open، merged=false، draft=true؛ head SHA يطابق HEAD أعلاه. بقي Draft ولم يُدمج.
+
+### CI والـArtifacts — آخر تشغيل مثبت
+- CI #2310، run ID `50062939725`، اكتمل success في 2026-12-17 على SHA `111069b70cbbaad4df994959b51240acf4740cb1`، وليس على HEAD التوثيقي الحالي `e12ed0b...`. لا توجد check statuses منشورة على HEAD الحالي، ولا workflow run مطابق له.
+- الوظائف الأربع على SHA الاختبار: `protocol-tests` success، `rp2040-firmware` success، `android-app` success، `esp32-s3-bridge` success. لا وظائف فاشلة في هذا التشغيل؛ لذلك لا توجد failure logs تحتاج إصلاحاً ضمن هذا التشغيل.
+- RP2040 UF2: تحقق السجل من 156 blocks و39,936 payload bytes وFamily ID `0xE48BFF56`، العنوان `0x10000000..0x10009C00`. Artifact ID `17121995715`، الحجم 31,350 bytes، SHA-256 للـartifact المرفوع `ba14b1a7d16e478defb569a65aaca1f17f67ce0a72f0abc4a88410d2e75879d9`. الاسم يحدد بوضوح أنه Timing-Test UF2، وليس Firmware قياس/تشغيل ميداني.
+- Android APK: Gradle BUILD SUCCESSFUL وZIP verification ناجح. Artifact ID `17121144523`، الحجم 30,336 bytes، SHA-256 `a529f08aaf766442e0f5ffecbf55cb057a4299c807908c91092573ca65c227cc`.
+- ESP32-S3: ESP-IDF v5.4 build و`esptool image_info --chip esp32s3` نجحا؛ Artifact ID `17122075614`، الحجم 118,919 bytes، SHA-256 `bce30e7fe8805b753ff54b8e4757b6cbc55b9ff81436c3953ca69701a21a04eb`. الحزمة موسومة BUILD-ONLY-NOT-FOR-FLASH، وليست ملف تفليش ميدانياً.
+- رابط التشغيل: https://github.com/Khaledserdani/IslamDetector/actions/runs/50062939725
+
+### مراجعة المصدر والحواجز
+- بقيت `ENABLE_ADS8861_CAPTURE=0` و`ADS8861_HARDWARE_VALIDATED=0` و`REV_A_PHYSICAL_TX_VALIDATED=0`؛ RP2040 يعلن `ADC_NONE` ويرفض START بـ`TX_NOT_ARMED`.
+- Kconfig يبقي ESP32 UART وSoftAP معطلين افتراضياً؛ TX/RX GPIO الافتراضيان `-1`، وبدء UART يرفض الأرجل غير المحددة أو المتطابقة.
+- ESP32 queue consumer يطابق `info_generation` قبل إدخال القياس إلى history؛ endpoint batch يربط snapshot بـsession ID ويرفض تغير الجلسة/الهوية بـ409 قبل إرسال chunks.
+- Android يجلب صفحات RAW16 بالتتابع، وينتظر إتمام التخزين قبل مواصلة cursor، ويحفظ raw samples والـmetadata فقط. migrations v1-v5 ما زالت مثبتة باختبارات host SQLite mirror/source-contract؛ لم يثبت بعد اختبار migration على Android runtime فعلي.
+- مراجعة PIO في المصدر لا تزال حسابية/ساكنة: CONVST/SCLK/DOUT وDMA موجودة، لكن لا logic-analyzer، ولا قياس synchronizer offset أو jitter أو acquisition على ADC فعلي.
+
+### ما لم يُختبر وما يمنع التصنيع
+- لا continuity أو UART loopback 3.3V أو reconnect/reset end-to-end على لوحتين فعليتين؛ موديل/مراجعة لوحة ESP32-S3 ومخططها لم يُثبت بعد، ولذلك لا GPIO معتمدة.
+- لا قياسات DD32 فعلية لـKelvin DCR/L/Q/polarity/mutual coupling أو RX transient/common-mode/clip-release/first linear sample.
+- لا اعتماد نهائي لـAFE/ADC/VREF/protection/driver/RC أو حسابات TX المثبتة على حمل بديل مع قياسات VDS/current/SOA/thermal/interlock.
+- لا KiCad schematic/PCB ولا ERC/DRC؛ لا BOM تصنيع نهائي، ولا Gerber/Drill/PCBA أو assembly/acceptance package.
+- المخزون المؤكد ما زال صفراً. لا تشغيل TX عالي الطاقة ولا اتصال بجهد 220V.
+
+**الحكم في 2026-12-22: NOT READY FOR FABRICATION.** لم تتغير بوابات السلامة ولم يُدّعَ أي اختبار مادي. الأولوية التالية: تحديد لوحة ESP32 الدقيقة ومخططها، ثم continuity/loopback منخفض الجهد؛ وبالتوازي قياس DD32 فعلياً قبل إغلاق AFE والحماية وTX. لا تُنتج ملفات تصنيع قبل اكتمال هذه القياسات والاعتمادات.
