@@ -1,5 +1,8 @@
 package com.islamfreeagent.app;
 import android.content.Context;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.util.AtomicFile;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -50,8 +53,16 @@ final class AgentTaskToolRunner {
     }
     private static void validateFile(String name,String body) {
         if(!SAFE_NAME.matcher(name).matches()||name.contains("..")) throw new IllegalArgumentException("اسم الملف غير آمن؛ يسمح باسم TXT بسيط فقط");
-        if(body.indexOf('\0')>=0||body.getBytes(StandardCharsets.UTF_8).length>MAX_CONTENT_BYTES)
+        if(body.indexOf('\\0')>=0||body.getBytes(StandardCharsets.UTF_8).length>MAX_CONTENT_BYTES)
             throw new IllegalArgumentException("محتوى الملف يتجاوز الحد المسموح");
+    }
+    private static boolean isSymbolicLink(File file) throws Exception {
+        try {
+            return (Os.lstat(file.getPath()).st_mode & OsConstants.S_IFMT) == OsConstants.S_IFLNK;
+        } catch (ErrnoException error) {
+            if (error.errno == OsConstants.ENOENT) return false;
+            throw error;
+        }
     }
     JSONObject execute(JSONObject plan) throws Exception {
         validate(plan);
@@ -63,7 +74,9 @@ final class AgentTaskToolRunner {
         File root=workspace.getCanonicalFile();
         List<File> targets=new ArrayList<>(); List<byte[]> backups=new ArrayList<>(); List<Boolean> existed=new ArrayList<>();
         for(int i=0;i<files.length();i++) {
-            File target=new File(root,files.getJSONObject(i).getString("filename")).getCanonicalFile();
+            File rawTarget=new File(root,files.getJSONObject(i).getString("filename"));
+            if(isSymbolicLink(rawTarget)) throw new SecurityException("رابط رمزي غير مسموح داخل مجلد العمل: "+rawTarget.getName());
+            File target=rawTarget.getCanonicalFile();
             if(!root.equals(target.getParentFile())) throw new SecurityException("مسار الملف خارج مجلد العمل");
             if(target.exists() && !target.isFile())
                 throw new IllegalArgumentException("المسار موجود لكنه ليس ملفاً عادياً: " + target.getName());
