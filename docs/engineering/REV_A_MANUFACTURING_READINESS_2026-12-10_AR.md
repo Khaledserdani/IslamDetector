@@ -196,3 +196,39 @@ Artifacts لهذا التشغيل:
 - المخزون المؤكد ما زال صفراً. لا تشغيل TX عالي الطاقة ولا اتصال بجهد 220V.
 
 **الحكم في 2026-12-22: NOT READY FOR FABRICATION.** لم تتغير بوابات السلامة ولم يُدّعَ أي اختبار مادي. الأولوية التالية: تحديد لوحة ESP32 الدقيقة ومخططها، ثم continuity/loopback منخفض الجهد؛ وبالتوازي قياس DD32 فعلياً قبل إغلاق AFE والحماية وTX. لا تُنتج ملفات تصنيع قبل اكتمال هذه القياسات والاعتمادات.
+
+
+## ملحق إعادة تحقق — 2026-12-23
+
+### HEAD والتفرع
+- أُعيد جلب المرجع الحي للفرع hardware/rev-a-measurement-design: HEAD=afeae052ad19020f757b0fccca5622093ab0f342، بتاريخ 2026-12-22 13:43:54Z.
+- آخر commit: docs(rev-a): append Dec 22 manufacturing readiness audit. الأب: e12ed0b24d95b8bb354e7967ba8635e680b7e542.
+- مقارنة GitHub الحية مع main: diverged، 844 ahead و49 behind؛ merge-base 35581520cb7433a290c8bdcb34fad6f4e8625e46. لا merge/rebase ولا تعديل على main.
+- لا توجد تغييرات هندسية/firmware جديدة بعد ملحق 22 ديسمبر؛ هذا التشغيل يوثق إعادة التحقق والـCI history فقط.
+
+### PR
+- PR #6: state=closed، merged=false، draft=true، أُغلق 2026-11-11T16:54:39Z. metadata أعادت أيضاً قيمة غير متسقة merge_commit_sha=ddd0c923... رغم merged=false وmerged_at=null. لا نستنتج الدمج من الحقل المتعارض؛ يبقى مغلقاً ولا يعاد فتحه أو دمجه.
+- PR #7: state=open، merged=false، draft=true؛ head SHA يطابق HEAD الحالي أعلاه. بقي Draft دون دمج.
+
+### CI على HEAD الحالي
+- fetch_commit_workflow_runs لحدث push على SHA afeae052... أعاد قائمة فارغة؛ combined commit statuses فارغة أيضاً. لا CI مطابق للرأس الحالي.
+- أحدث تشغيل على الفرع هو CI #2310 / run ID 50062939725، بتاريخ 2026-12-17، على SHA 111069b70cbbaad4df994959b51240acf4740cb1، وليس HEAD الحالي.
+- وظائف #2310 الأربع نجحت: android-app، protocol-tests، rp2040-firmware، esp32-s3-bridge.
+- RP2040 UF2 من سجل الوظيفة: 156 blocks، payload=39,936 bytes، Family ID 0xE48BFF56، المجال 0x10000000..0x10009C00، SHA-256 للملف الخام 36021b122d4b2bf36fd088c25cf1d6a5311dcb1352201eec3dd11c2f3c8d60e6. Artifact المرفوع ID 17121995715، 31,350 bytes، SHA-256 للحزمة المرفوعة ba14b1a7d16e478defb569a65aaca1f17f67ce0a72f0abc4a88410d2e75879d9. إنه Timing-Test UF2 فقط، وليس firmware قياس ميداني.
+- Android APK: Artifact ID 17121144523، 30,336 bytes؛ Gradle build وZIP verification نجحا على SHA #2310.
+- ESP32-S3: Artifact ID 17122075614، 118,919 bytes؛ ESP-IDF build وesptool image_info نجحا، لكنه BUILD-ONLY-NOT-FOR-FLASH.
+- رابط #2310: https://github.com/Khaledserdani/IslamDetector/actions/runs/50062939725
+
+### سجلات فشل سابقة تمت قراءتها
+- #2307 / run 50062708588 (2026-12-17): فشلت الوظائف الأربع عند checkout قبل تنفيذ build؛ لا artifacts. لا يوجد دليل على فشل مصدر المشروع في ذلك التشغيل.
+- #2305 / run 49809346718 (2026-12-16): فشل Android بسبب عدم تطابق استدعاء DetectorDb.addRawSweep في MainActivity.java:601؛ وفشل C protocol decoder compile في وظيفة protocol-tests. RP2040 وESP32 نجحا ورفعا artifacts.
+- #2296 / run 49556001900 (2026-12-15): فشل C protocol decoder compile؛ Android build فشل بسبب EOF while parsing في MainActivity.java:1002. RP2040 وESP32 نجحا ورفعا artifacts.
+- #2295 / run 49297714632 (2026-12-14): فشل Android بسبب HTTP 429 من Maven Central أثناء dependency resolution؛ protocol test فشل في telemetry protocol regression. RP2040 وESP32 نجحا.
+- لا حاجة لإعادة تشغيل هذه الوظائف القديمة؛ #2310 الأحدث أصلح/تجاوز تلك الأعطال على SHA مختلف، لكنه لا يثبت HEAD الحالي.
+
+### حالة الاعتماد
+- بقيت بوابات السلامة كما هي: ENABLE_ADS8861_CAPTURE=0، ADS8861_HARDWARE_VALIDATED=0، REV_A_PHYSICAL_TX_VALIDATED=0؛ ADC_NONE وSTART مرفوض، ESP32 UART/SoftAP disabled وGPIO غير معينة.
+- لا يوجد قياس فعلي جديد للوحة أو الملف أو AFE/TX. لا توجد schematic/PCB KiCad مع ERC/DRC، ولا BOM تصنيع، ولا Gerber/Drill/PCBA أو تعليمات تجميع وقبول مكتملة.
+- المخزون المؤكد صفر. لا تُعلن الجاهزية للتصنيع.
+
+**الحكم — 2026-12-23: NOT READY FOR FABRICATION.** الخطوة التالية تبقى تحديد لوحة ESP32-S3 الفعلية ومخططها، ثم continuity وUART loopback منخفض الجهد، مع جمع قياسات DD32 قبل تثبيت AFE والحماية ومرحلة TX.
