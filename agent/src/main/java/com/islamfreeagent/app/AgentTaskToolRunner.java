@@ -53,7 +53,7 @@ final class AgentTaskToolRunner {
     }
     private static void validateFile(String name,String body) {
         if(!SAFE_NAME.matcher(name).matches()||name.contains("..")) throw new IllegalArgumentException("اسم الملف غير آمن؛ يسمح باسم TXT بسيط فقط");
-        if(body.indexOf('\\0')>=0||body.getBytes(StandardCharsets.UTF_8).length>MAX_CONTENT_BYTES)
+        if(body.indexOf('\0')>=0||body.getBytes(StandardCharsets.UTF_8).length>MAX_CONTENT_BYTES)
             throw new IllegalArgumentException("محتوى الملف يتجاوز الحد المسموح");
     }
     private static boolean isSymbolicLink(File file) throws Exception {
