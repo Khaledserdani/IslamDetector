@@ -66,6 +66,25 @@ public class AgentTaskToolRunnerTest {
         assertTrue(directory.isDirectory());
     }
 
+    @Test public void rejectsInternalSymlinkBeforeWritingEarlierBatchFiles() throws Exception {
+        File root=temporary.getRoot();
+        File protectedFile=new File(root,"protected.txt");
+        Files.write(protectedFile.toPath(),"keep".getBytes(StandardCharsets.UTF_8));
+        File alias=new File(root,"alias.txt");
+        Files.createSymbolicLink(alias.toPath(),protectedFile.toPath());
+        JSONObject plan=new JSONObject().put("action","write_and_read_text_files").put("files",new JSONArray()
+            .put(new JSONObject().put("filename","first.txt").put("content","must not be written"))
+            .put(new JSONObject().put("filename","alias.txt").put("content","overwrite")));
+        try {
+            new AgentTaskToolRunner(root).execute(plan);
+            fail("internal symbolic link must be rejected");
+        } catch (SecurityException expected) {
+            assertTrue(expected.getMessage().contains("رابط رمزي"));
+        }
+        assertFalse(new File(root,"first.txt").exists());
+        assertEquals("keep",new String(Files.readAllBytes(protectedFile.toPath()),StandardCharsets.UTF_8));
+    }
+
     @Test public void rejectsExtraFieldsAndEmptyFileLists() throws Exception {
         JSONObject extra=new JSONObject().put("action","write_and_read_text_files").put("files",new JSONArray()).put("command","rm -rf /");
         try { AgentTaskToolRunner.validate(extra); fail("extra fields must be rejected"); }
