@@ -1,5 +1,6 @@
 package com.islamfreeagent.app;
 import android.content.Context;
+import android.os.Build;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
@@ -11,6 +12,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -57,6 +59,9 @@ final class AgentTaskToolRunner {
             throw new IllegalArgumentException("محتوى الملف يتجاوز الحد المسموح");
     }
     private static boolean isSymbolicLink(File file) throws Exception {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return Files.isSymbolicLink(file.toPath());
+        }
         try {
             return (Os.lstat(file.getPath()).st_mode & OsConstants.S_IFMT) == OsConstants.S_IFLNK;
         } catch (ErrnoException error) {
