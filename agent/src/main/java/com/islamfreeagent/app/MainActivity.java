@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         store = new AgentTaskStore(this);
+        store.recoverInterruptedExecutions();
         localAi = new OnDeviceAiEngine(getCacheDir().getAbsolutePath());
         buildScreen();
         loadSavedGitHubSettings();
@@ -461,7 +462,7 @@ public class MainActivity extends Activity {
             return;
         }
         activeExecutionTaskId = task.id;
-        store.setExecutionResult(task.id, false, "");
+        store.setExecutionResult(task.id, false, AgentTaskStore.EXECUTION_IN_PROGRESS_PREFIX + "planning");
         aiReplyText.setText("جارٍ تحليل المهمة الحالية: " + task.title);
         renderTasks();
         localAi.planTask("عنوان المهمة: " + task.title + "\nالتفاصيل الكاملة: " + task.description, new OnDeviceAiEngine.Callback() {
@@ -540,6 +541,7 @@ public class MainActivity extends Activity {
                             synchronized (store) {
                                 if (!store.contains(task.id))
                                     throw new IllegalStateException("حُذفت المهمة قبل بدء الكتابة؛ لم تُنشأ ملفات.");
+                                store.setExecutionResult(task.id, false, AgentTaskStore.EXECUTION_IN_PROGRESS_PREFIX + "writing");
                                 JSONObject result = new AgentTaskToolRunner(this).execute(plan);
                                 JSONArray files = result.getJSONArray("files");
                                 StringBuilder report = new StringBuilder("تم التنفيذ والتحقق من جميع الملفات (")
