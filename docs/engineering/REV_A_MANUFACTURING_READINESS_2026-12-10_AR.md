@@ -271,3 +271,38 @@ Artifacts لهذا التشغيل:
 - لا KiCad schematic/PCB، ولا ERC/DRC، ولا BOM تصنيع نهائي، ولا Gerber/Drill/PCBA أو تعليمات تجميع واختبارات قبول مكتملة. المخزون المؤكد صفر.
 
 **الحكم — 2026-12-26: NOT READY FOR FABRICATION.** لا توجد أدلة جديدة تبرر فتح أي safety gate. الأولوية التالية: تحديد لوحة ESP32-S3 ومخططها، ثم continuity وUART loopback منخفض الجهد، وجمع قياسات DD32 الفعلية قبل تثبيت AFE والحماية ومرحلة TX. لا توصل TX عالي الطاقة ولا أي جانب أولي بجهد 220V غير معزول.
+
+
+
+## ملحق إعادة تحقق حي — 2026-12-27
+
+### HEAD والفرع وPR
+- HEAD الحالي: `1d76f5bed86fdb39c6f895b3ec1eff0172446928`، بتاريخ 2026-12-26 13:15:40Z، الرسالة: `docs(rev-a): append Dec 26 live manufacturing readiness audit`.
+- مقارنة GitHub مع `main`: الحالة diverged، الفرع متقدم 846 commit ومتأخر 49 commit، وmerge-base هو `35581520cb7433a290c8bdcb34fad6f4e8625e46`. لا merge أو rebase ولا تعديل main.
+- PR #6: closed، merged=false، draft=true، أُغلق 2026-11-11T16:54:39Z. لم يُفتح ولم يُدمج.
+- PR #7: open، merged=false، draft=true، آخر تحديث 2026-12-26T13:15:42Z. بقي Draft ولم يُدمج.
+- Commit HEAD تغييره توثيقي فقط: أضاف هذا النوع من ملحقات الجاهزية إلى ملف تقرير التصنيع؛ لا تعديل firmware أو Android أو KiCad في commit الحالي.
+
+### CI المطابق للرأس
+- GitHub Actions push runs على SHA `1d76f5bed86fdb39c6f895b3ec1eff0172446928`: لا نتائج. Pull-request runs على SHA نفسه: لا نتائج. Combined status checks: لا توجد statuses. لذلك HEAD غير مختبر عبر CI.
+- أحدث تشغيل ناجح ظاهر للفرع هو #2310 / run `50062939725` بتاريخ 2026-12-17 على SHA `111069b70cbbaad4df994959b51240acf4740cb1`، وليس HEAD الحالي. الوظائف الأربع android-app وprotocol-tests وrp2040-firmware وesp32-s3-bridge نجحت على ذلك SHA فقط.
+- Artifacts الفعلية في #2310، وكلها ما زالت غير منتهية عند هذا التحقق:
+  - `IslamDetector-RevA-RP2040-Timing-Test-UF2`: ID `17121995715`، 31,350 bytes؛ سجل الوظيفة يذكر 156 blocks، payload 39,936 bytes، Family ID `0xE48BFF56`، العنوان `0x10000000..0x10009C00`. هذا Timing-Test فقط وليس firmware قياس ميداني.
+  - `IslamDetector-Original-APK`: ID `17121144523`، 30,336 bytes؛ بناء APK على SHA #2310 فقط.
+  - `IslamDetector-RevA-ESP32S3-BUILD-ONLY`: ID `17122075614`، 118,919 bytes؛ حزمة BUILD-ONLY-NOT-FOR-FLASH وليست ملف تفليش معتمداً.
+
+### سجلات فشل راجعتها
+- #2307 / run `50062708588` (2026-12-17): الوظائف الأربع توقفت عند checkout؛ جلب الفرع أعاد commit `aee600b` بينما GITHUB_SHA المطلوب كان مختلفاً، ففشل فحص تطابق HEAD ولم يبدأ أي build.
+- #2305 / run `49809346718`: Android compile فشل لأن استدعاء `DetectorDb.addRawSweep` في `MainActivity.java:601` لا يطابق عدد/أنواع معاملات التوقيع. Protocol C فشل في `test_rev_a_protocol.c:524` عند قبول DEVICE_INFO. RP2040 وESP32 نجحا في ذلك التشغيل.
+- #2296 / run `49556001900`: Android compile فشل بـEOF while parsing عند `MainActivity.java:1002`، وProtocol C فشل عند قبول MEASUREMENT في session؛ RP2040 وESP32 نجحا.
+- #2295 / run `49297714632`: Android dependency resolution فشل بعد HTTP 429 من Maven Central، وProtocol test فشل في assertion قديم حول sample_count؛ RP2040 وESP32 نجحا.
+- هذه إخفاقات تاريخية على SHAs أقدم؛ لا أنسبها إلى HEAD الحالي. #2310 نجح لاحقاً على SHA مختلف، ولا يمحو الحاجة إلى CI مطابق للرأس.
+
+### إعادة فحص بوابات الأمان والمصدر
+- RP2040 source يثبت حالياً: `ENABLE_ADS8861_CAPTURE=0` و`ADS8861_HARDWARE_VALIDATED=0` و`REV_A_PHYSICAL_TX_VALIDATED=0`.
+- ESP32 Kconfig: `REV_A_UART_ENABLE` و`REV_A_WIFI_ENABLE` افتراضهما `n)، وUART TX/RX GPIO افتراضهما `-1`. لم تُحدد لوحة ESP32-S3 بموديل/مراجعة ومخطط رسميين.
+- Android source يتضمن جلب `/measurements` بالصفحات ومؤشرات cursor؛ هذا فحص مصدر لا اختبار تشغيل Android أو SQLite على جهاز فعلي. لا تُملأ signal/confidence/depth ولا يُرفع measurement_available إلى true دون خوارزمية تفسير ومعايرة مثبتة.
+- ما زالت القياسات المادية للـDD32 (DCR Kelvin/L/Q/قطبية/اقتران وRX transient/recovery) غير موجودة. لم يُغلق AFE/الحماية/ADC/VREF/driver/RC ولا حساب TX current/energy/flyback/VDS/SOA/thermal أو interlock على حمل بديل.
+- لا schematic/PCB KiCad، ولا ERC/DRC، ولا BOM تصنيع نهائي بأرقام MPN، ولا Gerber/Drill/PCBA أو تعليمات تجميع واختبارات قبول موثقة. المخزون المؤكد صفر.
+
+**الحكم — 2026-12-27: NOT READY FOR FABRICATION.** لا توجد أدلة تبرر فتح أي capture أو TX safety gate. الأولوية العملية التالية: تثبيت موديل ومراجعة لوحة ESP32-S3 ومخططها الرسمي، ثم continuity وUART loopback منخفض الجهد؛ بالتوازي يلزم سجل قياسات DD32 الفعلية قبل اعتماد AFE والحماية ومرحلة TX. لا توصل TX عالي الطاقة ولا أي جانب أولي بجهد 220V غير معزول.
