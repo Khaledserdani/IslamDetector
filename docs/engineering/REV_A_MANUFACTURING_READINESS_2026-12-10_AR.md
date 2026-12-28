@@ -348,3 +348,12 @@ Artifacts لهذا التشغيل:
 - لا schematic/PCB KiCad، ولا ERC/DRC، ولا BOM نهائي بأرقام MPN، ولا Gerber/Drill/PCBA أو تعليمات تجميع واختبارات قبول موثقة. المخزون المؤكد صفر.
 
 **الحكم — 2026-12-28: NOT READY FOR FABRICATION.** لم تُفتح أي بوابة capture أو TX. الخطوة التالية الآمنة هي تحديد موديل ومراجعة لوحة ESP32-S3 ومخططها الرسمي، ثم continuity وUART loopback منخفض الجهد؛ بالتوازي يلزم جمع قياسات DD32 الفعلية قبل اعتماد AFE والحماية والقدرة. لا توصل TX عالي الطاقة ولا أي جانب أولي لدائرة 220V غير معزولة.
+
+
+
+### تصحيح رأس الفرع بعد حفظ هذا الملحق — 2026-12-28
+- SHA الذي دقّقته كمدخل لهذا التشغيل كان `a38c2c002fcbec40ae13c79a3abaf5b89299a228`.
+- حفظ هذا الملحق أنشأ commit توثيقياً جديداً على فرع العمل: `e451a7076215f7fa5371c2e9221aafc959dd6028`، الرسالة `docs(rev-a): record Dec 28 live manufacturing readiness audit`. أصبح هذا هو HEAD الحالي بعد الحفظ ورأس PR #7.
+- بعد الحفظ أعدت الاستعلام: PR #7 ما زال open/Draft وغير مدمج؛ PR #6 ما زال closed وغير مدمج مع Draft metadata.
+- المقارنة بعد commit التوثيق: الفرع متقدم 848 ومتأخر 49 عن main، merge-base ما زال `35581520cb7433a290c8bdcb34fad6f4e8625e46`.
+- push runs وpull_request runs وcombined status على SHA `e451a7076215f7fa5371c2e9221aafc959dd6028` كلها فارغة؛ لا تنسب أي CI سابق لهذا الرأس.
