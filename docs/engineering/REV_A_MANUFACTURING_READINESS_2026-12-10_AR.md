@@ -357,3 +357,35 @@ Artifacts لهذا التشغيل:
 - بعد الحفظ أعدت الاستعلام: PR #7 ما زال open/Draft وغير مدمج؛ PR #6 ما زال closed وغير مدمج مع Draft metadata.
 - المقارنة بعد commit التوثيق: الفرع متقدم 848 ومتأخر 49 عن main، merge-base ما زال `35581520cb7433a290c8bdcb34fad6f4e8625e46`.
 - push runs وpull_request runs وcombined status على SHA `e451a7076215f7fa5371c2e9221aafc959dd6028` كلها فارغة؛ لا تنسب أي CI سابق لهذا الرأس.
+
+
+
+## ملحق إعادة تحقق حي — 2026-12-29
+
+### HEAD وPR والفرع
+- رأس الفرع عند بدء التدقيق: `9b01fb2bd5c4b9e541d51f56dd60e136a465ce5a`، الرسالة `docs(rev-a): clarify Dec 28 audit commit`، بتاريخ 2026-12-28T13:22:14Z.
+- commit السابق `e451a7076215f7fa5371c2e9221aafc959dd6028` سجّل تدقيق 28 ديسمبر. commit الحالي يضيف توضيحاً توثيقياً إلى تقرير الجاهزية؛ لا تعديل firmware/Android في آخر commit.
+- PR #6: closed، merged=false، draft=true، مغلق 2026-11-11T16:54:39Z. لم يُفتح ولم يُدمج.
+- PR #7: open، draft=true، merged=false، ورأسه يطابق SHA أعلاه. بقي Draft ولم يُدمج.
+- main عند `4c3f9fb24ca9a84d43d517970dd79aeae79935e2`. المقارنة: diverged، الفرع ahead 849 / behind 49، merge-base `35581520cb7433a290c8bdcb34fad6f4e8625e46`. لم يُعدل main ولم يحدث merge أو rebase.
+
+### CI على SHA الحالي
+- فحصت Actions runs المطابقة لـpush وpull_request على `9b01fb2bd5c4b9e541d51f56dd60e136a465ce5a`: لا توجد runs.
+- فحصت check-runs وcommit status على SHA نفسه: لا توجد check-runs؛ combined status يعرض pending مع total_count=0. لذلك لا توجد نتيجة CI تثبت HEAD الحالي.
+- أحدث run ناجح للفرع في سجل Actions هو #2310 / run ID `50062939725` على SHA الأقدم `111069b70cbbaad4df994959b51240acf4740cb1` بتاريخ 2026-12-17. الوظائف الأربع كلها success على ذلك SHA فقط.
+- في #2310: Android Gradle BUILD SUCCESSFUL، APK ZIP check ناجح، SHA-256 `262c93ea1ebab369ffce750285e6370fa41ea985c36e6a78a56cb9d25f51dfbc` داخل سجل البناء. protocol-tests: 107 اختباراً ناجحاً. RP2040: UF2 صالح 156 blocks، payload 39,936 bytes، Family ID `0xE48BFF56`، المجال `0x10000000..0x10009C00`، SHA-256 `36021b122d4b2bf36fd088c25cf1d6a5311dcb1352201eec3dd11c2f3c8d60e6`. ESP32-S3 image أُنشئت وفُحصت بـesptool.
+- artifacts الفعلية في #2310: APK ID `17121144523` (30,336 bytes، SHA-256 `a529f08aaf766442e0f5ffecbf55cb057a4299c807908c91092573ca65c227cc`)، Timing-Test UF2 ID `17121995715` (31,350 bytes، SHA-256 `ba14b1a7d16e478defb569a65aaca1f17f67ce0a72f0abc4a88410d2e75879d9`)، ESP32 BUILD-ONLY ID `17122075614` (118,919 bytes، SHA-256 `bce30e7fe8805b753ff54b8e4757b6cbc55b9ff81436c3953ca69701a21a04eb`). كلها تخص SHA #2310 الأقدم، وليست artifacts لـHEAD الحالي. UF2 اختبار توقيت فقط؛ ESP32 BUILD-ONLY غير معتمد للتفليش.
+
+### سجلات الفشل التي أعيدت قراءتها
+- #2307 / run `50062708588`: الوظائف الأربع فشلت في preflight لأن checkout جلب رأس الفرع `aee600b` ولم يطابق `GITHUB_SHA` الخاص بالتشغيل؛ فشل شرط تطابق HEAD قبل البناء. هذا ليس compile failure.
+- #2305 / run `49809346718`: Android compile فشل عند استدعاء `DetectorDb.addRawSweep` بسبب عدم توافق المعاملات؛ protocol C فشل في قبول DEVICE_INFO عند `test_rev_a_protocol.c:524`. RP2040 وESP32 نجحا في ذلك التشغيل.
+- #2296 / run `49556001900`: protocol regression فشل لأن اختبار source-contract كان يبحث عن شرط قديم `raw->sample_count > 8u` لم يعد موجوداً في HTTP API؛ Android compile فشل عند EOF أثناء parsing في MainActivity.java. RP2040 UF2 وESP32 نجحا في ذلك التشغيل.
+- #2295 / run `49297714632`: Android dependency resolution تعثر بسبب HTTP 429 من Maven Central؛ protocol test فشل في source-contract مشابه. هذه سجلات SHAs أقدم، ولا تُسقط نجاح #2310 اللاحق، لكنها لا تثبت HEAD الحالي.
+
+### حدود الهندسة والتصنيع
+- بقيت بوابات الأمان مغلقة: `ENABLE_ADS8861_CAPTURE=0` و`ADS8861_HARDWARE_VALIDATED=0` و`REV_A_PHYSICAL_TX_VALIDATED=0`. DEVICE_INFO الافتراضي ADC_NONE وSTART مرفوض. UART/SoftAP disabled وESP32 GPIO=-1 حتى تثبيت موديل اللوحة ومخططها.
+- لم يظهر دليل جديد على لوحة ESP32 محددة، continuity أو UART loopback، قياس logic-analyzer لـPIO/ADS8861، قياسات DD32 Kelvin/L/Q/قطبية/اقتران، أو RX transient/clip-release.
+- لا اعتماد نهائي لـAFE أو الحماية أو ADC/VREF/driver/RC أو TX power/interlock. لا KiCad schematic/PCB مع ERC/DRC، ولا BOM نهائي بأرقام MPN، ولا Gerber/Drill/PCBA أو تعليمات تجميع واختبارات قبول. المخزون المؤكد ما زال صفراً.
+- Android source يتضمن مسار صفحات cursor وتخزين RAW16 وmetadata وSQLite schema v5/CSV، لكن لا دليل هنا على اختبار migrations v1-v5 على جهاز Android فعلي أو اختبار end-to-end مع اللوحات.
+
+**الحكم — 2026-12-29: NOT READY FOR FABRICATION.** لا تُفتح أي بوابة capture/TX ولا تُعلن الجاهزية. الخطوة التالية: الحصول على موديل ومراجعة لوحة ESP32-S3 ومخططها الرسمي، ثم continuity و3.3V UART loopback؛ وبالتوازي جمع قياسات DD32 الفعلية قبل تثبيت AFE والحماية وتصميم KiCad. لا توصل TX عالي الطاقة ولا أي جانب أولي لدائرة 220V غير معزولة.
