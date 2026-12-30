@@ -389,3 +389,38 @@ Artifacts لهذا التشغيل:
 - Android source يتضمن مسار صفحات cursor وتخزين RAW16 وmetadata وSQLite schema v5/CSV، لكن لا دليل هنا على اختبار migrations v1-v5 على جهاز Android فعلي أو اختبار end-to-end مع اللوحات.
 
 **الحكم — 2026-12-29: NOT READY FOR FABRICATION.** لا تُفتح أي بوابة capture/TX ولا تُعلن الجاهزية. الخطوة التالية: الحصول على موديل ومراجعة لوحة ESP32-S3 ومخططها الرسمي، ثم continuity و3.3V UART loopback؛ وبالتوازي جمع قياسات DD32 الفعلية قبل تثبيت AFE والحماية وتصميم KiCad. لا توصل TX عالي الطاقة ولا أي جانب أولي لدائرة 220V غير معزولة.
+
+
+
+## ملحق إعادة تحقق حي — 2026-12-30
+
+### مرجع الفرع وPR
+- رأس فرع العمل الذي أعاده رأس PR #7: `f26295bbb65080122d5f722c32092b9928f1bbe2`، commit بتاريخ 2026-12-29T13:24:10Z، الرسالة: `docs(rev-a): record Dec 29 live manufacturing readiness audit`.
+- فحص commit نفسه يبين أن آخر commit غيّر ملفاً واحداً فقط: هذا التقرير الهندسي، 32 إضافة و0 حذف؛ لا تعديل Firmware أو Android في ذلك commit.
+- PR #7 ما زال open وDraft وmerged=false؛ head SHA مطابق للرأس أعلاه. PR #6 ما زال closed وDraft metadata وmerged=false، أُغلق 2026-11-11T16:54:39Z. لم يُفتح أو يُدمج أي PR.
+- المقارنة الحية مع main: main عند `4c3f9fb24ca9a84d43d517970dd79aeae79935e2`؛ الحالة diverged، ahead 850 وbehind 49، merge-base `35581520cb7433a290c8bdcb34fad6f4e8625e46`. لم يحدث merge أو rebase ولم يُعدل main.
+
+### CI على HEAD
+- استعلام push runs على SHA `f26295bbb65080122d5f722c32092b9928f1bbe2`: لا توجد runs.
+- استعلام pull_request runs على SHA نفسه: لا توجد runs.
+- Combined commit status: لا توجد statuses. لا يوجد إثبات CI على HEAD الحالي.
+- أحدث تشغيل كامل ناجح ظاهر للفرع هو #2310، run ID `50062939725`، بتاريخ 2026-12-17، على SHA الأقدم `111069b70cbbaad4df994959b51240acf4740cb1`. jobs الأربعة: android-app وprotocol-tests وrp2040-firmware وesp32-s3-bridge، وكلها success على ذلك SHA فقط.
+- فحص jobs في #2310 أكد: Android clean/assembleDebug وAPK verify/upload؛ protocol tests للـRev A وESP32 decoder وRP2040 producer وHTTP policy وbounded history؛ RP2040 build وUF2 structure/family verify؛ ESP-IDF bridge build-only bundle. لا يعني ذلك loopback أو اختبار لوحة أو قياساً تناظرياً.
+- Artifacts من API في #2310: APK artifact ID `17121144523`، 30,336 bytes، digest للحزمة `sha256:a529f08aaf766442e0f5ffecbf55cb057a4299c807908c91092573ca65c227cc`; RP2040 Timing-Test UF2 artifact ID `17121995715`، 31,350 bytes، digest للحزمة `sha256:ba14b1a7d16e478defb569a65aaca1f17f67ce0a72f0abc4a88410d2e75879d9`; ESP32 BUILD-ONLY artifact ID `17122075614`، 118,919 bytes، digest للحزمة `sha256:bce30e7fe8805b753ff54b8e4757b6cbc55b9ff81436c3953ca69701a21a04eb`. هذه digests للحزم المنشورة؛ لا تخلطها مع SHA-256 للملف الداخلي المذكور في سجلات البناء. UF2 اختبار توقيت وليس Firmware قياس فعلي، وحزمة ESP32 build-only ليست ملف تفليش معتمداً.
+
+### مراجعة الملفات والقيود
+- أُعيدت قراءة `ISLAM.md` و`REV_A_ARCHITECTURE_AR.md` و`REV_A_DATA_PROTOCOL_AR.md` و`REV_A_PINMAP_DRAFT_AR.md` من فرع العمل. DD32 TX/RX المنفصل baseline؛ أطوال اللفات وDCR أهداف/تقديرات لا قياسات؛ Mono Spiral بديل مستقل؛ THS4521 + matched RC + ADS8861 مسار دراسة لا AFE/BOM معتمد.
+- تبقى `ENABLE_ADS8861_CAPTURE=0` و`ADS8861_HARDWARE_VALIDATED=0` و`REV_A_PHYSICAL_TX_VALIDATED=0`، وDEVICE_INFO الافتراضي ADC_NONE وSTART مرفوض. ESP32 UART/SoftAP disabled وGPIO TX/RX=-1 حتى تحديد لوحة ESP32-S3 الدقيقة ومخططها.
+- سجلات #2307 أكدت أن الوظائف الأربع فشلت قبل البناء لأن checkout جلب `aee600b` ولم يطابق `GITHUB_SHA`؛ فشل preflight/HEAD consistency وليس فشل compiler.
+- سجلات #2305: Android compile فشل عند استدعاء `DetectorDb.addRawSweep` بسبب عدم توافق المعاملات؛ protocol C test فشل في قبول DEVICE_INFO. RP2040 وESP32 نجحا في ذلك التشغيل.
+- سجلات #2296: Android Java compile فشل عند EOF في `MainActivity.java` (missing closing structure)، وprotocol source-contract test كان يطابق شرطاً قديماً لم يعد موجوداً. RP2040 وESP32 نجحا.
+- سجلات #2295: Android dependency resolution فشل بسبب HTTP 429 من Maven Central بعد retries؛ protocol source-contract فشل أيضاً. هذه نتائج SHAs أقدم ولا تنفي نجاح #2310 اللاحق، لكنها لا تثبت HEAD الحالي.
+
+### ما لم يتغير في الجاهزية
+- لا دليل جديد على لوحة ESP32 محددة/مراجعة schematic أو continuity أو 3.3V UART loopback.
+- لا قياسات logic analyzer لـPIO/ADS8861 أو قياسات DD32 DCR Kelvin/L/Q/قطبية/اقتران أو RX transient/clip-release.
+- لا اعتماد AFE أو حماية أو ADC/VREF/driver/RC ولا حساب/اختبار TX محدود التيار مع interlock مستقل مثبت.
+- لا KiCad schematic/PCB ولا ERC/DRC ولا BOM نهائي بأرقام MPN ولا Gerber/Drill/PCBA وتعليمات تجميع واختبارات قبول موثقة. لا اختبار موثق لـSQLite migrations v1-v5 على Android فعلي أو إغلاق end-to-end على لوحتين.
+- المخزون المؤكد صفر.
+
+**الحكم بتاريخ 2026-12-30: NOT READY FOR FABRICATION.** الخطوة التالية هي تحديد موديل/مراجعة لوحة ESP32-S3 ومخططها الرسمي، ثم continuity وUART loopback آمن 3.3V؛ وبالتوازي قياس DD32 قبل اعتماد AFE والحماية ورسم KiCad. لا تفتح بوابات capture/TX ولا توصل مرحلة TX عالية الطاقة.
