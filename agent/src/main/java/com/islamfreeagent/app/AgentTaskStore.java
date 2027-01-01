@@ -14,6 +14,8 @@ final class AgentTaskStore {
     static final int MAX_TASKS = 500;
     static final int MAX_TITLE_CHARS = 80;
     static final int MAX_DESCRIPTION_CHARS = 65536;
+    static final String EXECUTION_IN_PROGRESS_PREFIX = "ISLAM_AGENT_EXECUTION_IN_PROGRESS:";
+    static final String INTERRUPTED_EXECUTION_RESULT = "توقفت المهمة قبل اكتمالها. راجع الملفات التي قد تكون أُنشئت، ثم أعد التنفيذ عند الحاجة.";
     private final SharedPreferences preferences;
     AgentTaskStore(Context context) {
         preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -67,6 +69,18 @@ final class AgentTaskStore {
             task.done=done; task.result=result==null?"":result; save(tasks); return true;
         }
         return false;
+    }
+    synchronized int recoverInterruptedExecutions() {
+        List<Task> tasks = all();
+        int recovered = 0;
+        for (Task task : tasks) {
+            if (!task.done && task.result != null && task.result.startsWith(EXECUTION_IN_PROGRESS_PREFIX)) {
+                task.result = INTERRUPTED_EXECUTION_RESULT;
+                recovered++;
+            }
+        }
+        if (recovered > 0) save(tasks);
+        return recovered;
     }
     synchronized boolean delete(String id) {
         List<Task> tasks=all(); boolean removed=tasks.removeIf(t->t.id.equals(id));

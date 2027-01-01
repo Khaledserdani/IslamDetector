@@ -89,6 +89,44 @@ public class AgentTaskStoreTest {
         }
     }
 
+    @Test public void interruptedExecutionIsRecoveredAfterStoreRecreation() {
+        AgentTaskStore.Task task = store.add("مهمة قابلة للاستئناف");
+        assertTrue(store.setExecutionResult(task.id, false,
+                AgentTaskStore.EXECUTION_IN_PROGRESS_PREFIX + "planning"));
+        AgentTaskStore restoredStore = new AgentTaskStore(context);
+        assertEquals(1, restoredStore.recoverInterruptedExecutions());
+        AgentTaskStore.Task restored = restoredStore.all().get(0);
+        assertFalse(restored.done);
+        assertEquals(AgentTaskStore.INTERRUPTED_EXECUTION_RESULT, restored.result);
+        assertEquals(0, restoredStore.recoverInterruptedExecutions());
+    }
+
+    @Test public void recoversPlanningAndWritingMarkersAcrossMultipleTasks() {
+        AgentTaskStore.Task planning = store.add("تحليل منقطع");
+        AgentTaskStore.Task writing = store.add("كتابة منقطعة");
+        assertTrue(store.setExecutionResult(planning.id, false,
+                AgentTaskStore.EXECUTION_IN_PROGRESS_PREFIX + "planning"));
+        assertTrue(store.setExecutionResult(writing.id, false,
+                AgentTaskStore.EXECUTION_IN_PROGRESS_PREFIX + "writing"));
+
+        AgentTaskStore restoredStore = new AgentTaskStore(context);
+        assertEquals(2, restoredStore.recoverInterruptedExecutions());
+        for (AgentTaskStore.Task task : restoredStore.all()) {
+            assertFalse(task.done);
+            assertEquals(AgentTaskStore.INTERRUPTED_EXECUTION_RESULT, task.result);
+        }
+    }
+
+    @Test public void recoveryDoesNotChangeCompletedOrOrdinaryFailedTasks() {
+        AgentTaskStore.Task completed = store.add("مكتملة");
+        AgentTaskStore.Task failed = store.add("فاشلة");
+        store.setExecutionResult(completed.id, true, "نجاح");
+        store.setExecutionResult(failed.id, false, "خطأ عادي");
+        assertEquals(0, store.recoverInterruptedExecutions());
+        assertEquals("نجاح", store.all().get(1).result);
+        assertEquals("خطأ عادي", store.all().get(0).result);
+    }
+
     @Test public void taskQueueHasABoundedCapacity() {
         for (int i = 0; i < AgentTaskStore.MAX_TASKS; i++) {
             store.add("مهمة " + i);
