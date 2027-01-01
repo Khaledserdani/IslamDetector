@@ -101,6 +101,22 @@ public class AgentTaskStoreTest {
         assertEquals(0, restoredStore.recoverInterruptedExecutions());
     }
 
+    @Test public void recoversPlanningAndWritingMarkersAcrossMultipleTasks() {
+        AgentTaskStore.Task planning = store.add("تحليل منقطع");
+        AgentTaskStore.Task writing = store.add("كتابة منقطعة");
+        assertTrue(store.setExecutionResult(planning.id, false,
+                AgentTaskStore.EXECUTION_IN_PROGRESS_PREFIX + "planning"));
+        assertTrue(store.setExecutionResult(writing.id, false,
+                AgentTaskStore.EXECUTION_IN_PROGRESS_PREFIX + "writing"));
+
+        AgentTaskStore restoredStore = new AgentTaskStore(context);
+        assertEquals(2, restoredStore.recoverInterruptedExecutions());
+        for (AgentTaskStore.Task task : restoredStore.all()) {
+            assertFalse(task.done);
+            assertEquals(AgentTaskStore.INTERRUPTED_EXECUTION_RESULT, task.result);
+        }
+    }
+
     @Test public void recoveryDoesNotChangeCompletedOrOrdinaryFailedTasks() {
         AgentTaskStore.Task completed = store.add("مكتملة");
         AgentTaskStore.Task failed = store.add("فاشلة");
